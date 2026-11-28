@@ -14,68 +14,53 @@ jobs:
     - name: Unzip Project
       run: unzip -q kesh-car-launcher-1.1.0.zip
       
-    - name: KUSURSUZ TEMIZLIK VE CEVIRI
+    - name: Nihai Buldozer (Kodu Kesip At)
       run: |
         python3 - <<EOF
-        import os, re
+        import os
         
         for root, dirs, files in os.walk('.'):
             if 'Home.java' in files:
                 path = os.path.join(root, 'Home.java')
                 with open(path, 'r', encoding='utf-8', errors='ignore') as f:
-                    content = f.read()
+                    lines = f.readlines()
+
+                new_lines = []
+                skip = False
                 
-                # 1. AŞAMA: Genel harf bozulmalarını düzelt
-                content = content.replace('>roid.content', 'android.content')
-                content = content.replace('}roid.content', 'android.content')
-                content = content.replace('}lor;', 'else { }')
-                content = content.replace('}lay;', 'play();')
-                
-                # 2. AŞAMA: bPlay'den showMedia'ya kadar HER ŞEYİ bul ve yok et
-                pattern = re.compile(r'bPlay\.setOnClickListener.*?showMedia\(\);', re.DOTALL)
-                
-                new_block = '''bPlay.setOnClickListener(v -> {
-            android.content.Intent musicIntent = new android.content.Intent(android.content.Intent.ACTION_MAIN);
-            musicIntent.addCategory(android.content.Intent.CATEGORY_APP_MUSIC);
-            try {
-                startActivity(android.content.Intent.createChooser(musicIntent, "Müzik Uygulaması Seçin"));
-            } catch (android.content.ActivityNotFoundException e) {
-                android.content.Intent fallbackIntent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
-                fallbackIntent.setType("audio/*");
-                startActivity(android.content.Intent.createChooser(fallbackIntent, "Müzik Uygulaması Seçin"));
-            }
-        });
-        showMedia();'''
-                
-                # Eğer regex bir şey bulursa değiştir
-                new_content, count = pattern.subn(new_block, content)
-                
-                # 3. AŞAMA: Eğer bPlay/showMedia yazıları da bozulduysa ve regex bulamazsa, 
-                # manuel olarak satır numaralarına göre temizle (son çare)
-                if count == 0:
-                    lines = new_content.split('\n')
-                    out_lines = []
-                    in_error_block = False
-                    for line in lines:
-                        if 'setOnClickListener(v -> {' in line:
-                            in_error_block = True
-                            out_lines.append(new_block.split('\n')[0]) # bPlay satırını ekle
-                        elif in_error_block:
-                            if 'showMedia();' in line or 'return c;' in line:
-                                in_error_block = False
-                                out_lines.append('        });\n        showMedia();\n')
-                            continue # Hatalı satırları atla
-                        else:
-                            out_lines.append(line)
-                    new_content = '\n'.join(out_lines)
-                    print("Regex bulamadi, manuel satir taramasi yapildi.")
-                else:
-                    print(f"BASARILI: {count} adet hatali blok temizlendi.")
+                for line in lines:
+                    # Eğer bPlay satırını bulursak, eski kodu yok saymaya başla
+                    if 'bPlay.setOnClickListener' in line:
+                        skip = True
+                        # Ve yerine tertemiz kodumuzu yaz
+                        new_lines.append('        bPlay.setOnClickListener(v -> {\n')
+                        new_lines.append('            android.content.Intent musicIntent = new android.content.Intent(android.content.Intent.ACTION_MAIN);\n')
+                        new_lines.append('            musicIntent.addCategory(android.content.Intent.CATEGORY_APP_MUSIC);\n')
+                        new_lines.append('            try {\n')
+                        new_lines.append('                startActivity(android.content.Intent.createChooser(musicIntent, "Müzik Uygulaması Seçin"));\n')
+                        new_lines.append('            } catch (android.content.ActivityNotFoundException e) {\n')
+                        new_lines.append('                android.content.Intent fallbackIntent = new android.content.Intent(android.content.Intent.ACTION_VIEW);\n')
+                        new_lines.append('                fallbackIntent.setType("audio/*");\n')
+                        new_lines.append('                startActivity(android.content.Intent.createChooser(fallbackIntent, "Müzik Uygulaması Seçin"));\n')
+                        new_lines.append('            }\n')
+                        new_lines.append('        });\n')
+                        continue
+
+                    # Eğer eski kodu atlama modundaysak
+                    if skip:
+                        # showMedia() satırını gördüğümüzde atlamayı bırak
+                        if 'showMedia();' in line:
+                            skip = False
+                            new_lines.append('        showMedia();\n')
+                        continue # Aradaki tüm bozuk satırları çöpe at
+
+                    new_lines.append(line)
 
                 with open(path, 'w', encoding='utf-8') as f:
-                    f.write(new_content)
-                    
-        # Çeviri
+                    f.writelines(new_lines)
+                print("Home.java KESIN olarak sifirdan yazildi.")
+                
+        # Türkçe Çeviri
         for root, dirs, files in os.walk('.'):
             if 'strings.xml' in files:
                 path = os.path.join(root, 'strings.xml')
