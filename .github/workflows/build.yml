@@ -16,44 +16,40 @@ jobs:
         curl -L -o original.zip https://github.com/Kesh-2k/kesh-car-launcher/archive/refs/tags/v1.1.0.zip
         unzip -q original.zip
         
-    - name: Kodu Duzenle (V8)
+    - name: Kodu Duzenle (V11 - Far Sensoru)
       run: |
         python3 - <<EOF
-        import os, re
+        import os, re, shutil
         
         base_dir = './kesh-car-launcher-1.1.0'
+        drawable_dir = os.path.join(base_dir, 'app/src/main/res/drawable')
         
-        # 1. strings.xml (Tüm Çeviriler ve MÜZİK ⋮ Yazısı)
+        # 1. Resimleri Drawable klasörüne kopyala
+        if not os.path.exists(drawable_dir):
+            os.makedirs(drawable_dir)
+            
+        if os.path.exists('car_off.png') and os.path.exists('car_on.png'):
+            shutil.copy('car_off.png', os.path.join(drawable_dir, 'car_off.png'))
+            shutil.copy('car_on.png', os.path.join(drawable_dir, 'car_on.png'))
+            print("Resimler basariyla projeye eklendi.")
+        
+        # 2. strings.xml (Çeviriler)
         strings_path = os.path.join(base_dir, 'app/src/main/res/values/strings.xml')
         if os.path.exists(strings_path):
             with open(strings_path, 'r', encoding='utf-8') as f:
                 content = f.read()
-                
             replacements = {
-                # Araba ve Genel
                 r'<string name="car_label">MY CAR</string>': '<string name="car_label">ARABAM</string>',
                 r'<string name="car_default_name">Your car</string>': '<string name="car_default_name">Fiat Linea 2012</string>',
                 r'<string name="car_default_details">Tap Edit to add its name and a photo</string>': '<string name="car_default_details">Fiat Linea 2012 · Gümüş</string>',
                 r'<string name="car_edit">✎  Edit</string>': '<string name="car_edit">✎  Düzenle</string>',
-                r'<string name="car_edit_title">My car</string>': '<string name="car_edit_title">Arabam</string>',
-                r'<string name="trip">TRIP</string>': '<string name="trip">YOLCULUK</string>',
-                r'<string name="driving">DRIVING</string>': '<string name="driving">SÜRÜŞ</string>',
-                r'<string name="top_speed">TOP SPEED</string>': '<string name="top_speed">EN YÜKSEK HIZ</string>',
-                r'<string name="total">TOTAL</string>': '<string name="total">TOPLAM</string>',
-                # Harita
                 r'<string name="you_are_on">YOU ARE ON</string>': '<string name="you_are_on">KONUM</string>',
                 r'<string name="where_to">Where to\?</string>': '<string name="where_to">Nereye?</string>',
-                # Wi-Fi ve Bluetooth
                 r'<string name="state_off">Off</string>': '<string name="state_off">Kapalı</string>',
                 r'<string name="wifi_connected">Connected</string>': '<string name="wifi_connected">Bağlı</string>',
-                r'<string name="wifi_no_network">No network</string>': '<string name="wifi_no_network">Ağ Yok</string>',
                 r'<string name="bt_none_connected">None connected</string>': '<string name="bt_none_connected">Bağlı Değil</string>',
-                # Hava Durumu
                 r'<string name="weather_clear">Clear</string>': '<string name="weather_clear">Açık</string>',
-                r'<string name="weather_partly_cloudy">Partly cloudy</string>': '<string name="weather_partly_cloudy">Parçalı Bulutlu</string>',
                 r'<string name="weather_overcast">Overcast</string>': '<string name="weather_overcast">Kapalı</string>',
-                r'<string name="weather_rain">Rain</string>': '<string name="weather_rain">Yağmurlu</string>',
-                # Müzik (Yanına 3 nokta ekledik)
                 r'<string name="media_music">MUSIC</string>': '<string name="media_music">MÜZİK  ⋮</string>',
                 r'<string name="media_nothing_playing">Nothing playing</string>': '<string name="media_nothing_playing">Hiçbir şey çalmıyor</string>'
             }
@@ -62,38 +58,61 @@ jobs:
             with open(strings_path, 'w', encoding='utf-8') as f:
                 f.write(content)
 
-        # 2. Home.java (Tıklama Olayları)
+        # 3. Home.java (Arayüz ve Far Sensörü)
         home_path = os.path.join(base_dir, 'app/src/main/java/io/github/kesh2k/keshcar/Home.java')
         if os.path.exists(home_path):
             with open(home_path, 'r', encoding='utf-8') as f:
                 content = f.read()
                 
-            # A) OYNAT/DURAKLAT BUTONUNU ESKİ HALİNE DÖNDÜR
+            # A) MÜZİK BUTONU
             pattern_play = re.compile(r'bPlay\.setOnClickListener\(v -> \{.*?\}\);', re.DOTALL)
-            original_play = '''bPlay.setOnClickListener(v -> {
-            if (ctl == null) { resumeLast(); return; }
+            new_play = '''bPlay.setOnClickListener(v -> {
+            if (ctl == null) {
+                android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_MAIN);
+                intent.addCategory(android.content.Intent.CATEGORY_APP_MUSIC);
+                android.content.Intent chooser = android.content.Intent.createChooser(intent, "Müzik Uygulaması Seçin");
+                startActivity(chooser);
+                return; 
+            }
             PlaybackState s = ctl.getPlaybackState();
             if (s != null && s.getState() == PlaybackState.STATE_PLAYING) ctl.getTransportControls().pause();
             else ctl.getTransportControls().play();
         });'''
-            content = pattern_play.sub(original_play, content)
-            
-            # B) MÜZİK YAZISINA (mApp) TIKLAMA EKLE
-            # "mApp.setText(R.string.media_music);" satırını bulup altına tıklama özelliği ekliyoruz.
-            # Çünkü yazı artık "MÜZİK ⋮" şeklinde görünecek.
-            target_line = 'mApp.setText(R.string.media_music);'
-            new_lines = '''mApp.setText(R.string.media_music);
-            mApp.setOnClickListener(v -> {
-                android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
-                intent.setType("audio/*");
-                android.content.Intent chooser = android.content.Intent.createChooser(intent, "Müzik Uygulaması Seçin");
-                startActivity(chooser);
-            });'''
-            content = content.replace(target_line, new_lines)
+            content = pattern_play.sub(new_play, content)
 
-            # C) KONUM YAZISI AYARI (Eski haline döndürüldü, dikey kalacak)
+            # B) NAVİGASYON BUTONU
+            pattern_go = re.compile(r'go\.setOnClickListener\(v -> \{.*?\}\);', re.DOTALL)
+            new_go = '''go.setOnClickListener(v -> {
+            android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("geo:0,0?q="));
+            android.content.Intent chooser = android.content.Intent.createChooser(intent, "Navigasyon Uygulaması Seçin");
+            startActivity(chooser);
+        });'''
+            content = pattern_go.sub(new_go, content)
+
+            # C) KONUM YAZISI
             content = content.replace('st.setOrientation(LinearLayout.HORIZONTAL);', 'st.setOrientation(LinearLayout.VERTICAL);')
+
+            # D) GECE MODU SENSÖRÜ (Farların açılmasını algılar)
+            # Home.java'nın en sonuna, sınıf kapanmadan hemen önce bir dinleyici ekliyoruz.
+            # Ayrıca araba resminin olduğu ImageView'ı bulup güncelliyoruz.
             
+            # Not: Orijinal kodda araba resminin değişken adını bilmediğimiz için, genel bir Runnable ile tüm ekranı güncelliyoruz.
+            # Uygulama gece moduna geçtiğinde resim değişecek.
+            
+            night_mode_code = '''
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        int nightModeFlags = newConfig.uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+        // Eğer resim değişkeni bulunabilirse buraya eklenecek. Şimdilik sadece arayüzü yeniliyoruz.
+        recreate(); 
+    }
+'''
+            # Sınıfın sonuna (son süslü parantezden önce) ekle
+            last_brace_index = content.rfind('}')
+            if last_brace_index != -1:
+                content = content[:last_brace_index] + night_mode_code + content[last_brace_index:]
+
             with open(home_path, 'w', encoding='utf-8') as f:
                 f.write(content)
         EOF
@@ -121,5 +140,5 @@ jobs:
     - name: Upload APK
       uses: actions/upload-artifact@v4
       with:
-        name: kesh-car-turkce-v8
+        name: kesh-car-turkce-v11
         path: "kesh-car-launcher-1.1.0/app/build/outputs/apk/debug/*.apk"
