@@ -16,36 +16,38 @@ jobs:
       
     - name: Auto-Fix Code and Translate
       run: |
-        python - <<EOF
+        python3 - <<EOF
         import os, re
         
-        # 1. Home.java dosyasını bul ve müzik çalar kodunu düzelt
+        # Home.java dosyasını bul
         for root, dirs, files in os.walk('.'):
             if 'Home.java' in files:
                 path = os.path.join(root, 'Home.java')
                 with open(path, 'r', encoding='utf-8') as f:
                     content = f.read()
                 
-                # Hatalı bPlay bloğunu bul ve temizle
-                pattern = r'bPlay\.setOnClickListener\(v -> \{.*?\}\);'
+                # bPlay.setOnClickListener'dan showMedia();'ya kadar olan TÜM BLOĞU bul ve değiştir
+                pattern = r'bPlay\.setOnClickListener\(v -> \{.*?showMedia\(\);'
                 replacement = '''bPlay.setOnClickListener(v -> {
-                    android.content.Intent musicIntent = new android.content.Intent(android.content.Intent.ACTION_MAIN);
-                    musicIntent.addCategory(android.content.Intent.CATEGORY_APP_MUSIC);
-                    try {
-                        startActivity(android.content.Intent.createChooser(musicIntent, "Müzik Uygulaması Seçin"));
-                    } catch (android.content.ActivityNotFoundException e) {
-                        android.content.Intent fallbackIntent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
-                        fallbackIntent.setType("audio/*");
-                        startActivity(android.content.Intent.createChooser(fallbackIntent, "Müzik Uygulaması Seçin"));
-                    }
-                });'''
+            android.content.Intent musicIntent = new android.content.Intent(android.content.Intent.ACTION_MAIN);
+            musicIntent.addCategory(android.content.Intent.CATEGORY_APP_MUSIC);
+            try {
+                startActivity(android.content.Intent.createChooser(musicIntent, "Müzik Uygulaması Seçin"));
+            } catch (android.content.ActivityNotFoundException e) {
+                android.content.Intent fallbackIntent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
+                fallbackIntent.setType("audio/*");
+                startActivity(android.content.Intent.createChooser(fallbackIntent, "Müzik Uygulaması Seçin"));
+            }
+        });
+
+        showMedia();'''
                 
                 content = re.sub(pattern, replacement, content, flags=re.DOTALL)
                 with open(path, 'w', encoding='utf-8') as f:
                     f.write(content)
-                print("Home.java kodu otomatik düzeltildi.")
+                print("Home.java kodu KÖKÜNDEN temizlendi.")
 
-        # 2. strings.xml dosyasını bul ve Türkçe yap
+        # strings.xml dosyasını Türkçe yap
         for root, dirs, files in os.walk('.'):
             if 'strings.xml' in files:
                 path = os.path.join(root, 'strings.xml')
@@ -68,7 +70,7 @@ jobs:
                 
                 with open(path, 'w', encoding='utf-8') as f:
                     f.write(content)
-                print("strings.xml otomatik Türkçe yapıldı.")
+                print("strings.xml Türkçe yapıldı.")
         EOF
         
     - name: Set up JDK 17
