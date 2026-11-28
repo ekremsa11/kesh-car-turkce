@@ -25,32 +25,22 @@ jobs:
       with:
         packages: ''
         
+    - name: Setup Gradle
+      uses: gradle/actions/setup-gradle@v3
+        
     - name: Build Debug APK
       run: |
-        # settings.gradle dosyasını bularak gerçek proje dizinini tespit et
         PROJECT_DIR=$(find . -name "settings.gradle*" -printf '%h\n' | head -n 1)
-        if [ -z "$PROJECT_DIR" ]; then
-          echo "settings.gradle bulunamadı!"
-          exit 1
-        fi
         echo "Proje dizini: $PROJECT_DIR"
-        
-        # Yanlış isimlendirilmiş gradlew dosyasını bul ve projenin içine taşı
-        if [ -f "kesh-car-launcher-1.1.0-gradlew" ]; then
-          echo "gradlew dosyası taşınıyor..."
-          mv "kesh-car-launcher-1.1.0-gradlew" "$PROJECT_DIR/gradlew"
-        fi
-        
         cd "$PROJECT_DIR"
         
-        if [ -f "gradlew" ]; then
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-        else
-          echo "gradlew bulunamadı!"
-          ls -la
-          exit 1
-        fi
+        # Eksik olan gradlew dosyasını otomatik oluştur
+        echo "gradlew oluşturuluyor..."
+        gradle wrapper
+        
+        # İzin ver ve derlemeyi başlat
+        chmod +x gradlew
+        ./gradlew assembleDebug --no-daemon
 
     - name: Upload APK
       uses: actions/upload-artifact@v4
