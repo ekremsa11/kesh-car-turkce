@@ -17,42 +17,46 @@ jobs:
     - name: Auto-Fix Code and Translate
       run: |
         python3 - <<EOF
-        import os, re
+        import os
         
+        # BULDOZER: Satır satır okur, bPlay'den showMedia'ya kadar her şeyi siler
         for root, dirs, files in os.walk('.'):
             if 'Home.java' in files:
                 path = os.path.join(root, 'Home.java')
                 with open(path, 'r', encoding='utf-8') as f:
-                    content = f.read()
-                
-                # bPlay ile showMedia arasındaki HER ŞEYİ kesip at
-                start_marker = 'bPlay.setOnClickListener(v -> {'
-                end_marker = 'showMedia();'
-                
-                start_idx = content.find(start_marker)
-                end_idx = content.find(end_marker, start_idx)
-                
-                if start_idx != -1 and end_idx != -1:
-                    new_code = '''bPlay.setOnClickListener(v -> {
-            android.content.Intent musicIntent = new android.content.Intent(android.content.Intent.ACTION_MAIN);
-            musicIntent.addCategory(android.content.Intent.CATEGORY_APP_MUSIC);
-            try {
-                startActivity(android.content.Intent.createChooser(musicIntent, "Müzik Uygulaması Seçin"));
-            } catch (android.content.ActivityNotFoundException e) {
-                android.content.Intent fallbackIntent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
-                fallbackIntent.setType("audio/*");
-                startActivity(android.content.Intent.createChooser(fallbackIntent, "Müzik Uygulaması Seçin"));
-            }
-        });\n\n        '''
-                    content = content[:start_idx] + new_code + content[end_idx:]
-                    
-                    with open(path, 'w', encoding='utf-8') as f:
-                        f.write(content)
-                    print("Home.java BLOK BAZLI KESİN temizlendi.")
-                else:
-                    print("HATA: bPlay veya showMedia bulunamadı!")
+                    lines = f.readlines()
 
-        # Türkçe çeviri
+                new_lines = []
+                skip = False
+                for line in lines:
+                    if 'bPlay.setOnClickListener' in line:
+                        skip = True
+                        new_lines.append("        bPlay.setOnClickListener(v -> {\n")
+                        new_lines.append("            android.content.Intent musicIntent = new android.content.Intent(android.content.Intent.ACTION_MAIN);\n")
+                        new_lines.append("            musicIntent.addCategory(android.content.Intent.CATEGORY_APP_MUSIC);\n")
+                        new_lines.append("            try {\n")
+                        new_lines.append("                startActivity(android.content.Intent.createChooser(musicIntent, \"Müzik Uygulaması Seçin\"));\n")
+                        new_lines.append("            } catch (android.content.ActivityNotFoundException e) {\n")
+                        new_lines.append("                android.content.Intent fallbackIntent = new android.content.Intent(android.content.Intent.ACTION_VIEW);\n")
+                        new_lines.append("                fallbackIntent.setType(\"audio/*\");\n")
+                        new_lines.append("                startActivity(android.content.Intent.createChooser(fallbackIntent, \"Müzik Uygulaması Seçin\"));\n")
+                        new_lines.append("            }\n")
+                        new_lines.append("        });\n")
+                        continue
+
+                    if skip:
+                        if 'showMedia();' in line:
+                            skip = False
+                            new_lines.append(line)
+                        continue
+
+                    new_lines.append(line)
+
+                with open(path, 'w', encoding='utf-8') as f:
+                    f.writelines(new_lines)
+                print("Home.java BLOK BAZLI KESİN temizlendi.")
+
+        # Türkçe Çeviri
         for root, dirs, files in os.walk('.'):
             if 'strings.xml' in files:
                 path = os.path.join(root, 'strings.xml')
