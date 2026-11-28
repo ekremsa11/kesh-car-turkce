@@ -22,7 +22,9 @@ jobs:
 
     - name: Setup Android SDK
       uses: android-actions/setup-android@v3
-
+      with:
+        packages: ''
+        
     - name: Build Debug APK
       run: |
         cd $(find . -name "gradlew" -printf '%h\n' | head -n 1)
