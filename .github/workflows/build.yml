@@ -14,6 +14,63 @@ jobs:
     - name: Unzip Project
       run: unzip -q kesh-car-launcher-1.1.0.zip
       
+    - name: Auto-Fix Code and Translate
+      run: |
+        python - <<EOF
+        import os, re
+        
+        # 1. Home.java dosyasını bul ve müzik çalar kodunu düzelt
+        for root, dirs, files in os.walk('.'):
+            if 'Home.java' in files:
+                path = os.path.join(root, 'Home.java')
+                with open(path, 'r', encoding='utf-8') as f:
+                    content = f.read()
+                
+                # Hatalı bPlay bloğunu bul ve temizle
+                pattern = r'bPlay\.setOnClickListener\(v -> \{.*?\}\);'
+                replacement = '''bPlay.setOnClickListener(v -> {
+                    android.content.Intent musicIntent = new android.content.Intent(android.content.Intent.ACTION_MAIN);
+                    musicIntent.addCategory(android.content.Intent.CATEGORY_APP_MUSIC);
+                    try {
+                        startActivity(android.content.Intent.createChooser(musicIntent, "Müzik Uygulaması Seçin"));
+                    } catch (android.content.ActivityNotFoundException e) {
+                        android.content.Intent fallbackIntent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
+                        fallbackIntent.setType("audio/*");
+                        startActivity(android.content.Intent.createChooser(fallbackIntent, "Müzik Uygulaması Seçin"));
+                    }
+                });'''
+                
+                content = re.sub(pattern, replacement, content, flags=re.DOTALL)
+                with open(path, 'w', encoding='utf-8') as f:
+                    f.write(content)
+                print("Home.java kodu otomatik düzeltildi.")
+
+        # 2. strings.xml dosyasını bul ve Türkçe yap
+        for root, dirs, files in os.walk('.'):
+            if 'strings.xml' in files:
+                path = os.path.join(root, 'strings.xml')
+                with open(path, 'r', encoding='utf-8') as f:
+                    content = f.read()
+                
+                replacements = {
+                    'YOU ARE ON': 'ŞU AN BURADASINIZ',
+                    'Where to?': 'Nereye?',
+                    'Rain': 'Yağmurlu',
+                    'None connected': 'Bağlı cihaz yok',
+                    'MUSIC': 'MÜZİK',
+                    'Nothing playing': 'Hiçbir şey çalmıyor',
+                    'Settings': 'Ayarlar',
+                    'Save': 'Kaydet',
+                    'Cancel': 'İptal'
+                }
+                for eng, tr in replacements.items():
+                    content = content.replace(eng, tr)
+                
+                with open(path, 'w', encoding='utf-8') as f:
+                    f.write(content)
+                print("strings.xml otomatik Türkçe yapıldı.")
+        EOF
+        
     - name: Set up JDK 17
       uses: actions/setup-java@v4
       with:
@@ -31,14 +88,8 @@ jobs:
     - name: Build Debug APK
       run: |
         PROJECT_DIR=$(find . -name "settings.gradle*" -printf '%h\n' | head -n 1)
-        echo "Proje dizini: $PROJECT_DIR"
         cd "$PROJECT_DIR"
-        
-        # Eksik olan gradlew dosyasını otomatik oluştur
-        echo "gradlew oluşturuluyor..."
         gradle wrapper
-        
-        # İzin ver ve derlemeyi başlat
         chmod +x gradlew
         ./gradlew assembleDebug --no-daemon
 
