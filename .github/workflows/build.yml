@@ -10,33 +10,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    
-    - name: Unzip Project
-      run: unzip -q kesh-car-launcher-1.1.0.zip
-      
-    - name: KUSURSUZ TEMIZLIK VE CEVIRI
+
+    - name: Orijinal Projeyi Indir (Temiz Kaynak)
+      run: |
+        curl -L -o original.zip https://github.com/Kesh-2k/kesh-car-launcher/archive/refs/tags/v1.1.0.zip
+        unzip -q original.zip
+        
+    - name: Kodu Duzenle ve Cevir
       run: |
         python3 - <<EOF
         import os, re
         
-        for root, dirs, files in os.walk('.'):
-            if 'Home.java' in files:
-                path = os.path.join(root, 'Home.java')
-                with open(path, 'r', encoding='utf-8', errors='ignore') as f:
-                    content = f.read()
+        base_dir = './kesh-car-launcher-1.1.0'
+        
+        # 1. Home.java dosyasini duzenle
+        home_path = os.path.join(base_dir, 'app/src/main/java/io/github/kesh2k/keshcar/Home.java')
+        if os.path.exists(home_path):
+            with open(home_path, 'r', encoding='utf-8') as f:
+                content = f.read()
                 
-                # 1. AŞAMA: Editörün yediği harfleri ve bıraktığı çöpleri temizle
-                content = content.replace('>roid.content', 'android.content')
-                content = content.replace('}roid.content', 'android.content')
-                content = content.replace('}lor;', '}') # }lor; çöpünü temizle
-                content = content.replace('}lay();', 'play();')
-                content = content.replace('}lay;', 'play();')
-                
-                # 2. AŞAMA: bPlay'den return c;'ye kadar olan HER ŞEYİ bul ve yok et
-                # (Regex ile aradaki tüm satırları, boşlukları ve bozuk kodları siliyoruz)
-                pattern = re.compile(r'bPlay\.setOnClickListener.*?return c;', re.DOTALL)
-                
-                new_block = '''bPlay.setOnClickListener(v -> {
+            # Orijinal koddaki muzik calar bolumunu bul ve degistir
+            pattern = re.compile(r'bPlay\.setOnClickListener\(v -> \{.*?\}\);', re.DOTALL)
+            new_block = '''bPlay.setOnClickListener(v -> {
             android.content.Intent musicIntent = new android.content.Intent(android.content.Intent.ACTION_MAIN);
             musicIntent.addCategory(android.content.Intent.CATEGORY_APP_MUSIC);
             try {
@@ -46,42 +41,38 @@ jobs:
                 fallbackIntent.setType("audio/*");
                 startActivity(android.content.Intent.createChooser(fallbackIntent, "Müzik Uygulaması Seçin"));
             }
-        });
-        showMedia();
-        return c;'''
+        });'''
+            
+            content = pattern.sub(new_block, content)
+            with open(home_path, 'w', encoding='utf-8') as f:
+                f.write(content)
+            print("Home.java basariyla duzenlendi.")
+            
+        # 2. strings.xml dosyasini Turkcelestir
+        strings_path = os.path.join(base_dir, 'app/src/main/res/values/strings.xml')
+        if os.path.exists(strings_path):
+            with open(strings_path, 'r', encoding='utf-8') as f:
+                content = f.read()
                 
-                # Eğer blok bulunursa değiştir
-                new_content, count = pattern.subn(new_block, content)
+            replacements = {
+                'YOU ARE ON': 'ŞU AN BURADASINIZ',
+                'Where to?': 'Nereye?',
+                'Rain': 'Yağmurlu',
+                'None connected': 'Bağlı cihaz yok',
+                'MUSIC': 'MÜZİK',
+                'Nothing playing': 'Hiçbir şey çalmıyor',
+                'Settings': 'Ayarlar',
+                'Save': 'Kaydet',
+                'Cancel': 'İptal'
+            }
+            for eng, tr in replacements.items():
+                content = content.replace(eng, tr)
                 
-                if count > 0:
-                    with open(path, 'w', encoding='utf-8') as f:
-                        f.write(new_content)
-                    print(f"BASARILI: {count} adet bozuk blok bulundu ve kokunden degistirildi.")
-                else:
-                    with open(path, 'w', encoding='utf-8') as f:
-                        f.write(content)
-                    print("BILGI: Regex bulamadi, genel temizlik yapildi.")
-                    
-        # Türkçe Çeviri
-        for root, dirs, files in os.walk('.'):
-            if 'strings.xml' in files:
-                path = os.path.join(root, 'strings.xml')
-                with open(path, 'r', encoding='utf-8') as f:
-                    content = f.read()
-                replacements = {
-                    'YOU ARE ON': 'ŞU AN BURADASINIZ',
-                    'Where to?': 'Nereye?',
-                    'Rain': 'Yağmurlu',
-                    'None connected': 'Bağlı cihaz yok',
-                    'MUSIC': 'MÜZİK',
-                    'Nothing playing': 'Hiçbir şey çalmıyor'
-                }
-                for eng, tr in replacements.items():
-                    content = content.replace(eng, tr)
-                with open(path, 'w', encoding='utf-8') as f:
-                    f.write(content)
+            with open(strings_path, 'w', encoding='utf-8') as f:
+                f.write(content)
+            print("strings.xml Turkcelestirildi.")
         EOF
-        
+
     - name: Set up JDK 17
       uses: actions/setup-java@v4
       with:
@@ -95,12 +86,10 @@ jobs:
         
     - name: Setup Gradle
       uses: gradle/actions/setup-gradle@v3
-        
+
     - name: Build Debug APK
       run: |
-        PROJECT_DIR=$(find . -name "settings.gradle*" -printf '%h\n' | head -n 1)
-        cd "$PROJECT_DIR"
-        gradle wrapper
+        cd kesh-car-launcher-1.1.0
         chmod +x gradlew
         ./gradlew assembleDebug --no-daemon
 
@@ -108,4 +97,4 @@ jobs:
       uses: actions/upload-artifact@v4
       with:
         name: kesh-car-turkce-apk
-        path: "**/app/build/outputs/apk/debug/*.apk"
+        path: "kesh-car-launcher-1.1.0/app/build/outputs/apk/debug/*.apk"
