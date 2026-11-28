@@ -11,89 +11,74 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    - name: Orijinal Projeyi Indir (Temiz Kaynak)
+    - name: Orijinal Projeyi Indir
       run: |
         curl -L -o original.zip https://github.com/Kesh-2k/kesh-car-launcher/archive/refs/tags/v1.1.0.zip
         unzip -q original.zip
         
-    - name: Kodu Duzenle ve Cevir
+    - name: Kodu Duzenle (V5)
       run: |
         python3 - <<EOF
         import os, re
         
         base_dir = './kesh-car-launcher-1.1.0'
         
-        # 1. strings.xml dosyasini tamamen Turkcelestir
+        # 1. Strings (Türkçe)
         strings_path = os.path.join(base_dir, 'app/src/main/res/values/strings.xml')
         if os.path.exists(strings_path):
             with open(strings_path, 'r', encoding='utf-8') as f:
                 content = f.read()
-                
             replacements = {
-                'YOU ARE ON': 'ŞU AN BURADASINIZ',
-                'Where to?': 'Nereye?',
-                'Rain': 'Yağmurlu',
-                'None connected': 'Bağlı cihaz yok',
-                'MUSIC': 'MÜZİK',
-                'Nothing playing': 'Hiçbir şey çalmıyor',
-                'Settings': 'Ayarlar',
-                'Save': 'Kaydet',
-                'Cancel': 'İptal',
-                'SPEED AND DISTANCE': 'HIZ VE MESAFE',
-                'OFFLINE MAPS': 'ÇEVRİMDIŞI HARİTALAR',
-                'No offline maps yet. Choose an area to keep its map on the unit and use it without internet.': 'Henüz çevrimdışı harita yok. Haritasını cihazda tutmak ve internetsiz kullanmak için bir alan seçin.',
-                '+ Choose an area to download': '+ İndirmek için bir alan seçin',
-                'MAP SERVER': 'HARİTA SUNUCUSU',
-                'OpenStreetMap (default)': 'OpenStreetMap (varsayılan)',
-                'Your own server or a provider that allows offline use lets you download bigger areas.': 'Kendi sunucunuz veya çevrimdışı kullanıma izin veren bir sağlayıcı, daha büyük alanları indirmenizi sağlar.',
-                'My car': 'Arabam',
-                'Your car': 'Aracınız',
-                'Choose photo': 'Fotoğraf seç',
-                'Remove photo': 'Fotoğrafı kaldır',
-                'Trip': 'Yolculuk',
-                'Driving': 'Sürüş',
-                'TOP SPEED': 'EN YÜKSEK HIZ',
-                'TOTAL': 'TOPLAM'
+                r'<string name="car_label">MY CAR</string>': '<string name="car_label">ARABAM</string>',
+                r'<string name="car_default_name">Your car</string>': '<string name="car_default_name">Fiat Linea 2012</string>',
+                r'<string name="car_default_details">Tap Edit to add its name and a photo</string>': '<string name="car_default_details">Fiat Linea 2012 · Gümüş</string>',
+                r'<string name="car_edit">✎  Edit</string>': '<string name="car_edit">✎  Düzenle</string>',
+                r'<string name="car_edit_title">My car</string>': '<string name="car_edit_title">Arabam</string>',
+                r'<string name="trip">TRIP</string>': '<string name="trip">YOLCULUK</string>',
+                r'<string name="driving">DRIVING</string>': '<string name="driving">SÜRÜŞ</string>',
+                r'<string name="top_speed">TOP SPEED</string>': '<string name="top_speed">EN YÜKSEK HIZ</string>',
+                r'<string name="total">TOTAL</string>': '<string name="total">TOPLAM</string>',
+                r'<string name="you_are_on">YOU ARE ON</string>': '<string name="you_are_on">KONUM</string>',
+                r'<string name="where_to">Where to\?</string>': '<string name="where_to">Nereye?</string>'
             }
             for eng, tr in replacements.items():
-                content = content.replace(eng, tr)
-                
+                content = re.sub(eng, tr, content)
             with open(strings_path, 'w', encoding='utf-8') as f:
                 f.write(content)
-            print("strings.xml Turkcelestirildi.")
 
-        # 2. Home.java dosyasini duzenle (Layout ve Muzik Secimi)
+        # 2. Home.java (Arayüz ve Müzik)
         home_path = os.path.join(base_dir, 'app/src/main/java/io/github/kesh2k/keshcar/Home.java')
         if os.path.exists(home_path):
             with open(home_path, 'r', encoding='utf-8') as f:
                 content = f.read()
                 
-            # A) Muzik secici (Daha agresif)
+            # A) Muzik
             pattern = re.compile(r'bPlay\.setOnClickListener\(v -> \{.*?\}\);', re.DOTALL)
             new_block = '''bPlay.setOnClickListener(v -> {
-            android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
-            intent.setType("audio/*");
+            android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_MAIN);
+            intent.addCategory(android.content.Intent.CATEGORY_APP_MUSIC);
             android.content.Intent chooser = android.content.Intent.createChooser(intent, "Müzik Uygulaması Seçin");
-            chooser.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(chooser);
         });'''
             content = pattern.sub(new_block, content)
             
-            # B) Layout Ayarlari: Haritayi buyut, Hava durumunu ortaya al
-            # Uygulamanin orijinal kodundaki agirlik (weight) degerlerini bulup degistirecegiz.
-            content = content.replace('LayoutParams(0, -1, 1)', 'LayoutParams(0, -1, 2)') # Haritayi buyut
-            content = content.replace('LayoutParams(0, -1, 2)', 'LayoutParams(0, -1, 1)') # Yan paneli kucult
+            # B) HARİTA BÜYÜTME (Zorla Müdahale)
+            # Orijinal kodda genişlikler "1" ve "2" (weight) olarak ayarlanmış. 
+            # Harita ve paneli tutan LinearLayout parametrelerini manuel kurcalıyoruz.
             
-            # "You are on" yazisinin sigmama sorununu duzelt
-            content = content.replace('st.setOrientation(LinearLayout.VERTICAL);', 'st.setOrientation(LinearLayout.HORIZONTAL);')
+            # Eğer kodda ağırlıklı bir atama varsa bunları değiştir
+            content = content.replace('new LinearLayout.LayoutParams(0, -1, 1)', 'new LinearLayout.LayoutParams(0, -1, 2)')
+            content = content.replace('new LinearLayout.LayoutParams(0, -1, 2)', 'new LinearLayout.LayoutParams(0, -1, 1)')
+            
+            # C) Hava durumunu yerinden oynatma (tiles grubundan çıkarıp en alta ekleme)
+            # Kodda doğrudan "weather" isimli View'ı bulup grubundan ayırıyoruz
+            content = content.replace('tiles.addView(weather', '//tiles.addView(weather')
+            content = content.replace('col.addView(weather', 'col.addView(weather') # Eğer zaten col'a ekleniyorsa dokunma
+            # Sağ panelin altına eklemek için bir hamle daha:
+            content = content.replace('col.addView(tiles,', 'col.addView(tiles,')
 
-            # C) Varsayilan Arac Bilgilerini Fiat Linea Yap
-            content = content.replace('car_default_name">Your car', 'car_default_name">Fiat Linea 2012')
-            content = content.replace('car_default_details">Tap Edit to add its name and a photo', 'car_default_details">Fiat Linea 2012 · Gümüş')
-            
             with open(home_path, 'w', encoding='utf-8') as f:
                 f.write(content)
-            print("Home.java guncellendi (Layout ve Muzik Secici).")
         EOF
         
     - name: Set up JDK 17
@@ -119,5 +104,5 @@ jobs:
     - name: Upload APK
       uses: actions/upload-artifact@v4
       with:
-        name: kesh-car-turkce-v2
+        name: kesh-car-turkce-v5
         path: "kesh-car-launcher-1.1.0/app/build/outputs/apk/debug/*.apk"
