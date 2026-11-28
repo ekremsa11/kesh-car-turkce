@@ -19,16 +19,21 @@ jobs:
         python3 - <<EOF
         import os, re
         
-        # Home.java dosyasını bul
         for root, dirs, files in os.walk('.'):
             if 'Home.java' in files:
                 path = os.path.join(root, 'Home.java')
                 with open(path, 'r', encoding='utf-8') as f:
                     content = f.read()
                 
-                # bPlay.setOnClickListener'dan showMedia();'ya kadar olan TÜM BLOĞU bul ve değiştir
-                pattern = r'bPlay\.setOnClickListener\(v -> \{.*?showMedia\(\);'
-                replacement = '''bPlay.setOnClickListener(v -> {
+                # bPlay ile showMedia arasındaki HER ŞEYİ kesip at
+                start_marker = 'bPlay.setOnClickListener(v -> {'
+                end_marker = 'showMedia();'
+                
+                start_idx = content.find(start_marker)
+                end_idx = content.find(end_marker, start_idx)
+                
+                if start_idx != -1 and end_idx != -1:
+                    new_code = '''bPlay.setOnClickListener(v -> {
             android.content.Intent musicIntent = new android.content.Intent(android.content.Intent.ACTION_MAIN);
             musicIntent.addCategory(android.content.Intent.CATEGORY_APP_MUSIC);
             try {
@@ -38,16 +43,16 @@ jobs:
                 fallbackIntent.setType("audio/*");
                 startActivity(android.content.Intent.createChooser(fallbackIntent, "Müzik Uygulaması Seçin"));
             }
-        });
+        });\n\n        '''
+                    content = content[:start_idx] + new_code + content[end_idx:]
+                    
+                    with open(path, 'w', encoding='utf-8') as f:
+                        f.write(content)
+                    print("Home.java BLOK BAZLI KESİN temizlendi.")
+                else:
+                    print("HATA: bPlay veya showMedia bulunamadı!")
 
-        showMedia();'''
-                
-                content = re.sub(pattern, replacement, content, flags=re.DOTALL)
-                with open(path, 'w', encoding='utf-8') as f:
-                    f.write(content)
-                print("Home.java kodu KÖKÜNDEN temizlendi.")
-
-        # strings.xml dosyasını Türkçe yap
+        # Türkçe çeviri
         for root, dirs, files in os.walk('.'):
             if 'strings.xml' in files:
                 path = os.path.join(root, 'strings.xml')
@@ -70,7 +75,6 @@ jobs:
                 
                 with open(path, 'w', encoding='utf-8') as f:
                     f.write(content)
-                print("strings.xml Türkçe yapıldı.")
         EOF
         
     - name: Set up JDK 17
