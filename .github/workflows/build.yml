@@ -12,10 +12,8 @@ jobs:
     - uses: actions/checkout@v4
     
     - name: Unzip Project
-      run: |
-        unzip -q kesh-car-launcher-1.1.0.zip
-        ls -la
-        
+      run: unzip -q kesh-car-launcher-1.1.0.zip
+      
     - name: Set up JDK 17
       uses: actions/setup-java@v4
       with:
@@ -29,15 +27,28 @@ jobs:
         
     - name: Build Debug APK
       run: |
-        if [ -d "kesh-car-launcher-1.1.0" ]; then
-          cd kesh-car-launcher-1.1.0
+        # settings.gradle dosyasını bularak gerçek proje dizinini tespit et
+        PROJECT_DIR=$(find . -name "settings.gradle*" -printf '%h\n' | head -n 1)
+        if [ -z "$PROJECT_DIR" ]; then
+          echo "settings.gradle bulunamadı!"
+          exit 1
         fi
-        ls -la
+        echo "Proje dizini: $PROJECT_DIR"
+        
+        # Yanlış isimlendirilmiş gradlew dosyasını bul ve projenin içine taşı
+        if [ -f "kesh-car-launcher-1.1.0-gradlew" ]; then
+          echo "gradlew dosyası taşınıyor..."
+          mv "kesh-car-launcher-1.1.0-gradlew" "$PROJECT_DIR/gradlew"
+        fi
+        
+        cd "$PROJECT_DIR"
+        
         if [ -f "gradlew" ]; then
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
         else
-          echo "gradlew not found!"
+          echo "gradlew bulunamadı!"
+          ls -la
           exit 1
         fi
 
