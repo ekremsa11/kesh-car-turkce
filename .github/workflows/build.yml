@@ -14,7 +14,7 @@ jobs:
     - name: Unzip Project
       run: unzip -q kesh-car-launcher-1.1.0.zip
       
-    - name: Nihai Kod Duzeltme ve Ceviri
+    - name: KUSURSUZ TEMIZLIK VE CEVIRI
       run: |
         python3 - <<EOF
         import os, re
@@ -25,7 +25,13 @@ jobs:
                 with open(path, 'r', encoding='utf-8', errors='ignore') as f:
                     content = f.read()
                 
-                # REGEX BULDOZER: bPlay kelimesinden showMedia kelimesine kadar HER SEYI siler (satirlar, bozuk parantezler, vs.)
+                # 1. AŞAMA: Genel harf bozulmalarını düzelt
+                content = content.replace('>roid.content', 'android.content')
+                content = content.replace('}roid.content', 'android.content')
+                content = content.replace('}lor;', 'else { }')
+                content = content.replace('}lay;', 'play();')
+                
+                # 2. AŞAMA: bPlay'den showMedia'ya kadar HER ŞEYİ bul ve yok et
                 pattern = re.compile(r'bPlay\.setOnClickListener.*?showMedia\(\);', re.DOTALL)
                 
                 new_block = '''bPlay.setOnClickListener(v -> {
@@ -41,16 +47,52 @@ jobs:
         });
         showMedia();'''
                 
-                # Eğer bozuk blok bulunursa değiştir, bulunamazsa loga yaz
+                # Eğer regex bir şey bulursa değiştir
                 new_content, count = pattern.subn(new_block, content)
                 
-                if count > 0:
-                    with open(path, 'w', encoding='utf-8') as f:
-                        f.write(new_content)
-                    print(f"BASARILI: {count} adet bozuk blok bulundu ve kokunden degistirildi.")
+                # 3. AŞAMA: Eğer bPlay/showMedia yazıları da bozulduysa ve regex bulamazsa, 
+                # manuel olarak satır numaralarına göre temizle (son çare)
+                if count == 0:
+                    lines = new_content.split('\n')
+                    out_lines = []
+                    in_error_block = False
+                    for line in lines:
+                        if 'setOnClickListener(v -> {' in line:
+                            in_error_block = True
+                            out_lines.append(new_block.split('\n')[0]) # bPlay satırını ekle
+                        elif in_error_block:
+                            if 'showMedia();' in line or 'return c;' in line:
+                                in_error_block = False
+                                out_lines.append('        });\n        showMedia();\n')
+                            continue # Hatalı satırları atla
+                        else:
+                            out_lines.append(line)
+                    new_content = '\n'.join(out_lines)
+                    print("Regex bulamadi, manuel satir taramasi yapildi.")
                 else:
-                    print("BILGI: Bozuk blok bulunamadi, kod zaten temiz olabilir.")
+                    print(f"BASARILI: {count} adet hatali blok temizlendi.")
+
+                with open(path, 'w', encoding='utf-8') as f:
+                    f.write(new_content)
                     
+        # Çeviri
+        for root, dirs, files in os.walk('.'):
+            if 'strings.xml' in files:
+                path = os.path.join(root, 'strings.xml')
+                with open(path, 'r', encoding='utf-8') as f:
+                    content = f.read()
+                replacements = {
+                    'YOU ARE ON': 'ŞU AN BURADASINIZ',
+                    'Where to?': 'Nereye?',
+                    'Rain': 'Yağmurlu',
+                    'None connected': 'Bağlı cihaz yok',
+                    'MUSIC': 'MÜZİK',
+                    'Nothing playing': 'Hiçbir şey çalmıyor'
+                }
+                for eng, tr in replacements.items():
+                    content = content.replace(eng, tr)
+                with open(path, 'w', encoding='utf-8') as f:
+                    f.write(content)
         EOF
         
     - name: Set up JDK 17
