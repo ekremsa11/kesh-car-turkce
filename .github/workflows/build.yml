@@ -16,7 +16,7 @@ jobs:
         curl -L -o original.zip https://github.com/Kesh-2k/kesh-car-launcher/archive/refs/tags/v1.1.0.zip
         unzip -q original.zip
         
-    - name: Kodu Duzenle ve Resimleri Ekle
+    - name: Kodu Duzenle (V12 - Akilli Far Sensoru)
       run: |
         cat << 'EOF' > fix.py
         import os, re, shutil
@@ -43,10 +43,12 @@ jobs:
                 r'<string name="car_default_name">Your car</string>': '<string name="car_default_name">Fiat Linea 2012</string>',
                 r'<string name="car_default_details">Tap Edit to add its name and a photo</string>': '<string name="car_default_details">Fiat Linea 2012 · Gümüş</string>',
                 r'<string name="car_edit">✎  Edit</string>': '<string name="car_edit">✎  Düzenle</string>',
+                r'<string name="car_remove_photo">Remove photo</string>': '<string name="car_remove_photo">Fotoğrafı Kaldır</string>',
                 r'<string name="you_are_on">YOU ARE ON</string>': '<string name="you_are_on">KONUM</string>',
                 r'<string name="where_to">Where to\?</string>': '<string name="where_to">Nereye?</string>',
                 r'<string name="state_off">Off</string>': '<string name="state_off">Kapalı</string>',
                 r'<string name="wifi_connected">Connected</string>': '<string name="wifi_connected">Bağlı</string>',
+                r'<string name="wifi_no_network">No network</string>': '<string name="wifi_no_network">Ağ Yok</string>',
                 r'<string name="bt_none_connected">None connected</string>': '<string name="bt_none_connected">Bağlı Değil</string>',
                 r'<string name="weather_clear">Clear</string>': '<string name="weather_clear">Açık</string>',
                 r'<string name="weather_overcast">Overcast</string>': '<string name="weather_overcast">Kapalı</string>',
@@ -58,7 +60,7 @@ jobs:
             with open(strings_path, 'w', encoding='utf-8') as f:
                 f.write(content)
 
-        # 3. Home.java (Arayüz ve Gece Modu)
+        # 3. Home.java (Arayüz, Navigasyon, Müzik ve Far Sensörü)
         home_path = os.path.join(base_dir, 'app/src/main/java/io/github/kesh2k/keshcar/Home.java')
         if os.path.exists(home_path):
             with open(home_path, 'r', encoding='utf-8') as f:
@@ -89,14 +91,39 @@ jobs:
         });'''
             content = pattern_go.sub(new_go, content)
 
-            # C) KONUM YAZISI
-            content = content.replace('st.setOrientation(LinearLayout.HORIZONTAL);', 'st.setOrientation(LinearLayout.VERTICAL);')
-
-            # D) GECE MODU (Farlar) SENSÖRÜ
-            night_code = "\n    @Override\n    public void onConfigurationChanged(android.content.res.Configuration newConfig) {\n        super.onConfigurationChanged(newConfig);\n        int nightModeFlags = newConfig.uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;\n        recreate();\n    }\n"
+            # C) GECE MODU DİNLEYİCİSİNİ EKLE (Farlar açılınca tetiklenir)
+            night_code = """
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // Gece modu değiştiğinde arayüzü yenile
+        recreate();
+    }
+"""
             last_brace = content.rfind('}')
             if last_brace != -1:
                 content = content[:last_brace] + night_code + content[last_brace:]
+
+            # D) ARABA RESMİNİ GECE/GÜNDÜZ MODUNA BAĞLA
+            # Orijinal kodda araba resminin gösterildiği ImageView'ı bulmaya çalışıyoruz.
+            # Kodda genellikle "carPhoto" veya "carImg" gibi bir değişken vardır.
+            # Varsayılan resim atamasını bulup, gece moduna göre değiştiriyoruz.
+            
+            target_image = 'carImg.setImageResource(R.drawable.ic_car);'
+            if target_image in content:
+                new_image_code = '''boolean isNightMode = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+            if (isNightMode) {
+                carImg.setImageResource(R.drawable.car_on);
+            } else {
+                carImg.setImageResource(R.drawable.car_off);
+            }'''
+                content = content.replace(target_image, new_image_code)
+            else:
+                # Eğer yukarıdaki isim yoksa, genel bir arama yapalım
+                # "R.drawable.ic_car" veya benzeri bir kullanım varsa
+                content = re.sub(r'setImageResource\(R\.drawable\.(ic_car|car_default|car)\)', 
+                                 'setImageResource((getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES ? R.drawable.car_on : R.drawable.car_off)', 
+                                 content)
 
             with open(home_path, 'w', encoding='utf-8') as f:
                 f.write(content)
@@ -126,5 +153,5 @@ jobs:
     - name: Upload APK
       uses: actions/upload-artifact@v4
       with:
-        name: kesh-car-turkce-v11
+        name: kesh-car-turkce-v12
         path: "kesh-car-launcher-1.1.0/app/build/outputs/apk/debug/*.apk"
