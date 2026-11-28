@@ -16,22 +16,22 @@ jobs:
         curl -L -o original.zip https://github.com/Kesh-2k/kesh-car-launcher/archive/refs/tags/v1.1.0.zip
         unzip -q original.zip
         
-    - name: Kodu Duzenle (V11 - Far Sensoru)
+    - name: Kodu Duzenle ve Resimleri Ekle
       run: |
-        python3 - <<EOF
+        cat << 'EOF' > fix.py
         import os, re, shutil
         
         base_dir = './kesh-car-launcher-1.1.0'
-        drawable_dir = os.path.join(base_dir, 'app/src/main/res/drawable')
         
         # 1. Resimleri Drawable klasörüne kopyala
+        drawable_dir = os.path.join(base_dir, 'app/src/main/res/drawable')
         if not os.path.exists(drawable_dir):
             os.makedirs(drawable_dir)
             
         if os.path.exists('car_off.png') and os.path.exists('car_on.png'):
             shutil.copy('car_off.png', os.path.join(drawable_dir, 'car_off.png'))
             shutil.copy('car_on.png', os.path.join(drawable_dir, 'car_on.png'))
-            print("Resimler basariyla projeye eklendi.")
+            print("Resimler projeye eklendi.")
         
         # 2. strings.xml (Çeviriler)
         strings_path = os.path.join(base_dir, 'app/src/main/res/values/strings.xml')
@@ -58,7 +58,7 @@ jobs:
             with open(strings_path, 'w', encoding='utf-8') as f:
                 f.write(content)
 
-        # 3. Home.java (Arayüz ve Far Sensörü)
+        # 3. Home.java (Arayüz ve Gece Modu)
         home_path = os.path.join(base_dir, 'app/src/main/java/io/github/kesh2k/keshcar/Home.java')
         if os.path.exists(home_path):
             with open(home_path, 'r', encoding='utf-8') as f:
@@ -92,30 +92,16 @@ jobs:
             # C) KONUM YAZISI
             content = content.replace('st.setOrientation(LinearLayout.HORIZONTAL);', 'st.setOrientation(LinearLayout.VERTICAL);')
 
-            # D) GECE MODU SENSÖRÜ (Farların açılmasını algılar)
-            # Home.java'nın en sonuna, sınıf kapanmadan hemen önce bir dinleyici ekliyoruz.
-            # Ayrıca araba resminin olduğu ImageView'ı bulup güncelliyoruz.
-            
-            # Not: Orijinal kodda araba resminin değişken adını bilmediğimiz için, genel bir Runnable ile tüm ekranı güncelliyoruz.
-            # Uygulama gece moduna geçtiğinde resim değişecek.
-            
-            night_mode_code = '''
-    @Override
-    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
-        super.onConfigurationChanged(newConfig);
-        int nightModeFlags = newConfig.uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
-        // Eğer resim değişkeni bulunabilirse buraya eklenecek. Şimdilik sadece arayüzü yeniliyoruz.
-        recreate(); 
-    }
-'''
-            # Sınıfın sonuna (son süslü parantezden önce) ekle
-            last_brace_index = content.rfind('}')
-            if last_brace_index != -1:
-                content = content[:last_brace_index] + night_mode_code + content[last_brace_index:]
+            # D) GECE MODU (Farlar) SENSÖRÜ
+            night_code = "\n    @Override\n    public void onConfigurationChanged(android.content.res.Configuration newConfig) {\n        super.onConfigurationChanged(newConfig);\n        int nightModeFlags = newConfig.uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;\n        recreate();\n    }\n"
+            last_brace = content.rfind('}')
+            if last_brace != -1:
+                content = content[:last_brace] + night_code + content[last_brace:]
 
             with open(home_path, 'w', encoding='utf-8') as f:
                 f.write(content)
         EOF
+        python3 fix.py
         
     - name: Set up JDK 17
       uses: actions/setup-java@v4
