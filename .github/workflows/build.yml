@@ -16,19 +16,21 @@ jobs:
         curl -L -o original.zip https://github.com/Kesh-2k/kesh-car-launcher/archive/refs/tags/v1.1.0.zip
         unzip -q original.zip
         
-    - name: Kodu Duzenle (V5)
+    - name: Kodu Duzenle (V8)
       run: |
         python3 - <<EOF
         import os, re
         
         base_dir = './kesh-car-launcher-1.1.0'
         
-        # 1. Strings (Türkçe)
+        # 1. strings.xml (Tüm Çeviriler ve MÜZİK ⋮ Yazısı)
         strings_path = os.path.join(base_dir, 'app/src/main/res/values/strings.xml')
         if os.path.exists(strings_path):
             with open(strings_path, 'r', encoding='utf-8') as f:
                 content = f.read()
+                
             replacements = {
+                # Araba ve Genel
                 r'<string name="car_label">MY CAR</string>': '<string name="car_label">ARABAM</string>',
                 r'<string name="car_default_name">Your car</string>': '<string name="car_default_name">Fiat Linea 2012</string>',
                 r'<string name="car_default_details">Tap Edit to add its name and a photo</string>': '<string name="car_default_details">Fiat Linea 2012 · Gümüş</string>',
@@ -38,45 +40,60 @@ jobs:
                 r'<string name="driving">DRIVING</string>': '<string name="driving">SÜRÜŞ</string>',
                 r'<string name="top_speed">TOP SPEED</string>': '<string name="top_speed">EN YÜKSEK HIZ</string>',
                 r'<string name="total">TOTAL</string>': '<string name="total">TOPLAM</string>',
+                # Harita
                 r'<string name="you_are_on">YOU ARE ON</string>': '<string name="you_are_on">KONUM</string>',
-                r'<string name="where_to">Where to\?</string>': '<string name="where_to">Nereye?</string>'
+                r'<string name="where_to">Where to\?</string>': '<string name="where_to">Nereye?</string>',
+                # Wi-Fi ve Bluetooth
+                r'<string name="state_off">Off</string>': '<string name="state_off">Kapalı</string>',
+                r'<string name="wifi_connected">Connected</string>': '<string name="wifi_connected">Bağlı</string>',
+                r'<string name="wifi_no_network">No network</string>': '<string name="wifi_no_network">Ağ Yok</string>',
+                r'<string name="bt_none_connected">None connected</string>': '<string name="bt_none_connected">Bağlı Değil</string>',
+                # Hava Durumu
+                r'<string name="weather_clear">Clear</string>': '<string name="weather_clear">Açık</string>',
+                r'<string name="weather_partly_cloudy">Partly cloudy</string>': '<string name="weather_partly_cloudy">Parçalı Bulutlu</string>',
+                r'<string name="weather_overcast">Overcast</string>': '<string name="weather_overcast">Kapalı</string>',
+                r'<string name="weather_rain">Rain</string>': '<string name="weather_rain">Yağmurlu</string>',
+                # Müzik (Yanına 3 nokta ekledik)
+                r'<string name="media_music">MUSIC</string>': '<string name="media_music">MÜZİK  ⋮</string>',
+                r'<string name="media_nothing_playing">Nothing playing</string>': '<string name="media_nothing_playing">Hiçbir şey çalmıyor</string>'
             }
             for eng, tr in replacements.items():
                 content = re.sub(eng, tr, content)
             with open(strings_path, 'w', encoding='utf-8') as f:
                 f.write(content)
 
-        # 2. Home.java (Arayüz ve Müzik)
+        # 2. Home.java (Tıklama Olayları)
         home_path = os.path.join(base_dir, 'app/src/main/java/io/github/kesh2k/keshcar/Home.java')
         if os.path.exists(home_path):
             with open(home_path, 'r', encoding='utf-8') as f:
                 content = f.read()
                 
-            # A) Muzik
-            pattern = re.compile(r'bPlay\.setOnClickListener\(v -> \{.*?\}\);', re.DOTALL)
-            new_block = '''bPlay.setOnClickListener(v -> {
-            android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_MAIN);
-            intent.addCategory(android.content.Intent.CATEGORY_APP_MUSIC);
-            android.content.Intent chooser = android.content.Intent.createChooser(intent, "Müzik Uygulaması Seçin");
-            startActivity(chooser);
+            # A) OYNAT/DURAKLAT BUTONUNU ESKİ HALİNE DÖNDÜR
+            pattern_play = re.compile(r'bPlay\.setOnClickListener\(v -> \{.*?\}\);', re.DOTALL)
+            original_play = '''bPlay.setOnClickListener(v -> {
+            if (ctl == null) { resumeLast(); return; }
+            PlaybackState s = ctl.getPlaybackState();
+            if (s != null && s.getState() == PlaybackState.STATE_PLAYING) ctl.getTransportControls().pause();
+            else ctl.getTransportControls().play();
         });'''
-            content = pattern.sub(new_block, content)
+            content = pattern_play.sub(original_play, content)
             
-            # B) HARİTA BÜYÜTME (Zorla Müdahale)
-            # Orijinal kodda genişlikler "1" ve "2" (weight) olarak ayarlanmış. 
-            # Harita ve paneli tutan LinearLayout parametrelerini manuel kurcalıyoruz.
-            
-            # Eğer kodda ağırlıklı bir atama varsa bunları değiştir
-            content = content.replace('new LinearLayout.LayoutParams(0, -1, 1)', 'new LinearLayout.LayoutParams(0, -1, 2)')
-            content = content.replace('new LinearLayout.LayoutParams(0, -1, 2)', 'new LinearLayout.LayoutParams(0, -1, 1)')
-            
-            # C) Hava durumunu yerinden oynatma (tiles grubundan çıkarıp en alta ekleme)
-            # Kodda doğrudan "weather" isimli View'ı bulup grubundan ayırıyoruz
-            content = content.replace('tiles.addView(weather', '//tiles.addView(weather')
-            content = content.replace('col.addView(weather', 'col.addView(weather') # Eğer zaten col'a ekleniyorsa dokunma
-            # Sağ panelin altına eklemek için bir hamle daha:
-            content = content.replace('col.addView(tiles,', 'col.addView(tiles,')
+            # B) MÜZİK YAZISINA (mApp) TIKLAMA EKLE
+            # "mApp.setText(R.string.media_music);" satırını bulup altına tıklama özelliği ekliyoruz.
+            # Çünkü yazı artık "MÜZİK ⋮" şeklinde görünecek.
+            target_line = 'mApp.setText(R.string.media_music);'
+            new_lines = '''mApp.setText(R.string.media_music);
+            mApp.setOnClickListener(v -> {
+                android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
+                intent.setType("audio/*");
+                android.content.Intent chooser = android.content.Intent.createChooser(intent, "Müzik Uygulaması Seçin");
+                startActivity(chooser);
+            });'''
+            content = content.replace(target_line, new_lines)
 
+            # C) KONUM YAZISI AYARI (Eski haline döndürüldü, dikey kalacak)
+            content = content.replace('st.setOrientation(LinearLayout.HORIZONTAL);', 'st.setOrientation(LinearLayout.VERTICAL);')
+            
             with open(home_path, 'w', encoding='utf-8') as f:
                 f.write(content)
         EOF
@@ -104,5 +121,5 @@ jobs:
     - name: Upload APK
       uses: actions/upload-artifact@v4
       with:
-        name: kesh-car-turkce-v5
+        name: kesh-car-turkce-v8
         path: "kesh-car-launcher-1.1.0/app/build/outputs/apk/debug/*.apk"
