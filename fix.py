@@ -305,35 +305,57 @@ def patch_home_java():
             count=1
         )
 
-        # 3. SAĞ ÜSTTEKİ HAVA DURUMU İKONUNU TEMİZLE VE DEĞİŞTİR
-        # Orijinal kod: View t = statusTile(circleBg(0xFFF59E0B), wIc, "--°", 2);
-        # Yeni kod: Hava durumu textlerini sıfırla, ikon olarak Glyph.NAV kullan (aşağıda ekliyoruz)
+        # 3. WI-FI / BLUETOOTH YANINDAKİ MİNİ KUTUYU KALDIR VE KENDİ UYGULAMA SEÇİCİNİ KOY
         src = src.replace(
             'View t = statusTile(circleBg(0xFF10B981), new Glyph(Glyph.SUN), "Navigasyon", 2); // İkonu ve rengi değiştirdik',
-            'View t = statusTile(circleBg(0xFF3B82F6), new Glyph(Glyph.NAV), "Navigasyon", 2);\n'
-            '        wVal.setVisibility(View.GONE); wSub.setVisibility(View.GONE);'
+            'View t = statusTile(circleBg(0xFF3B82F6), new Glyph(Glyph.NAV), "Uygulama", 2);\n'
+            '        if (wVal != null) wVal.setVisibility(View.GONE);\n'
+            '        if (wSub != null) wSub.setVisibility(View.GONE);'
         )
-        # Orijinal koddaki orijinal satırı da bulup değiştirelim (eğer ilk replace tutmazsa)
         src = src.replace(
             'View t = statusTile(circleBg(0xFFF59E0B), wIc, "--°", 2);',
-            'View t = statusTile(circleBg(0xFF3B82F6), new Glyph(Glyph.NAV), "Navigasyon", 2);\n'
-            '        wVal.setVisibility(View.GONE); wSub.setVisibility(View.GONE);'
+            'View t = statusTile(circleBg(0xFF3B82F6), new Glyph(Glyph.NAV), "Uygulama", 2);\n'
+            '        if (wVal != null) wVal.setVisibility(View.GONE);\n'
+            '        if (wSub != null) wSub.setVisibility(View.GONE);'
         )
-        
-        # Tıklama olayını değiştir
+        src = re.sub(
+            r"([ \t]*)quick\.addView\(\s*t\s*,[^\n]*\);",
+            r"\1// Wi-Fi ve Bluetooth yanındaki mavi simge kaldırıldı",
+            src,
+            count=1,
+        )
+        if "Intent.createChooser(pickAppIntent" not in src:
+            src = re.sub(
+                r"([ \t]*)(quick\.addView\(\s*btTile\b[^\n]*;)",
+                r"\1\2\n"
+                r"\1View appPickBtn = new View(this);\n"
+                r"\1GradientDrawable appPickBg = new GradientDrawable();\n"
+                r"\1appPickBg.setColor(0x33FFFFFF);\n"
+                r"\1appPickBg.setCornerRadius(dp(14));\n"
+                r"\1appPickBtn.setBackground(appPickBg);\n"
+                r"\1appPickBtn.setOnClickListener(v -> {\n"
+                r"\1    Intent pickAppIntent = new Intent(Intent.ACTION_MAIN);\n"
+                r"\1    pickAppIntent.addCategory(Intent.CATEGORY_LAUNCHER);\n"
+                r"\1    startActivity(Intent.createChooser(pickAppIntent, \"Uygulama Seç\"));\n"
+                r"\1});\n"
+                r"\1LinearLayout.LayoutParams apLp = new LinearLayout.LayoutParams(dp(44), dp(44));\n"
+                r"\1apLp.leftMargin = dp(8);\n"
+                r"\1quick.addView(appPickBtn, apLp);",
+                src,
+                count=1,
+            )
+
         src = re.sub(
             r"t\.setOnClickListener\(v\s*->\s*\{\s*lastWeatherAt\s*=\s*0;\s*maybeWeather\(\);\s*\}\);",
             "t.setOnClickListener(v -> {\n"
-            "                Intent launchIntent = getPackageManager().getLaunchIntentForPackage(\"app.comagic.magicearth\"); // BURAYA KENDİ UYGULAMANIN PAKET ADINI YAZ\n"
-            "                if (launchIntent != null) startActivity(launchIntent);\n"
+            "                Intent pickAppIntent = new Intent(Intent.ACTION_MAIN);\n"
+            "                pickAppIntent.addCategory(Intent.CATEGORY_LAUNCHER);\n"
+            "                startActivity(Intent.createChooser(pickAppIntent, \"Uygulama Seç\"));\n"
             "            });",
             src
         )
 
-        # Hava durumu arka plan güncellemesini durdur (wVal ve wSub'a yazmasın)
-        src = re.sub(r"wIc\.kind = code == 0.*?wSub\.setText\(weatherText\(code\)\);", "", src, flags=re.DOTALL)
-
-        # 4. BÜYÜK WIDGET'I (KIŞLIK LASTİK UYARISI) GERİ EKLE
+        # 4. KIŞ LASTİĞİ UYARI KARTINDA KONUMA GÖRE HAVA DURUMUNU DA GÖSTER
         winter_widget_method = """
     View buildWinterWidget() {
         LinearLayout card = new LinearLayout(this);
@@ -344,24 +366,41 @@ def patch_home_java():
         bg.setColor(0xFF831843); 
         bg.setCornerRadius(dp(20));
         card.setBackground(bg);
-        
+
+        if (wIc == null) wIc = new Glyph(Glyph.SUN);
         ImageView iv = new ImageView(this);
         iv.setBackground(circleBg(0xFFF59E0B));
-        iv.setImageDrawable(new Glyph(Glyph.SUN));
+        iv.setImageDrawable(wIc);
         iv.setPadding(dp(10), dp(10), dp(10), dp(10));
         card.addView(iv, new LinearLayout.LayoutParams(dp(44), dp(44)));
 
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         texts.setPadding(dp(12), 0, 0, 0);
-        TextView title = text(14, TXT, "sans-serif-medium");
-        title.setText("Kış Lastiği Uyarısı");
-        texts.addView(title);
-        TextView sub = text(11, 0xFFFBBF24, "sans-serif-medium");
-        sub.setText("15 Kasım - 15 Nisan arası kış lastiği zorunludur");
-        texts.addView(sub);
+        if (wSub == null) wSub = text(13, TXT, "sans-serif-medium");
+        else {
+            wSub.setTextColor(TXT);
+            wSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        }
+        wSub.setText(R.string.weather_searching);
+        texts.addView(wSub);
+        TextView winterSub = text(11, 0xFFFBBF24, "sans-serif-medium");
+        winterSub.setText("Kış Lastiği Uyarısı • 15 Kasım - 15 Nisan arası kış lastiği zorunludur");
+        texts.addView(winterSub);
         card.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
-        
+
+        if (wVal == null) wVal = text(20, TXT, "sans-serif-black");
+        else {
+            wVal.setTextColor(TXT);
+            wVal.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        }
+        wVal.setText("--°");
+        card.addView(wVal, new LinearLayout.LayoutParams(-2, -2));
+
+        card.setOnClickListener(v -> {
+            lastWeatherAt = 0;
+            maybeWeather();
+        });
         return card;
     }
     """
@@ -369,13 +408,12 @@ def patch_home_java():
             src = re.sub(r"(void\s+buildStatus\s*\(\s*\)\s*\{)", winter_widget_method + r"\n  \1", src, count=1)
             src = src.replace(
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(76));\n    wlp.topMargin = dp(12);\n    right.addView(buildWinterWidget(), wlp);"
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(84));\n    wlp.topMargin = dp(12);\n    right.addView(buildWinterWidget(), wlp);"
             )
 
         # 5. GLYPH SINIFINA NAVIGASYON OKU EKLE
         if "static final int NAV = 5;" not in src:
             src = src.replace("static final int WIFI = 0, BT = 1, SUN = 2, CLOUD = 3, RAIN = 4;", "static final int WIFI = 0, BT = 1, SUN = 2, CLOUD = 3, RAIN = 4, NAV = 5;")
-            # Glyph çizim kısmına NAV'ı ekle
             nav_draw = """
       } else if (kind == NAV) {
         p.setStyle(Paint.Style.FILL);
