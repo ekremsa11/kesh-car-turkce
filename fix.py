@@ -145,16 +145,8 @@ def patch_home_java():
     for hf in home_files:
         src = hf.read_text(encoding="utf-8", errors="ignore")
 
-        # 1. ESKİ YOL KODLARINI TEMİZLE (Sadece çizgiler için, widget'lara dokunmuyoruz)
-        src = re.sub(r"\n?\s*RoadMotionView\s+roadView;\s*\n\s*boolean\s+carMoving;\s*", "\n", src)
-        src = re.sub(r"\n?\s*void\s+updateCarMotion\s*\(\s*float\s+mps\s*\)\s*\{[\s\S]*?\n\s*\}\s*\n(?=\s*class\s+RoadMotionView\b)", "\n", src)
-        src = re.sub(r"\n?\s*class\s+RoadMotionView\s+extends\s+View\s*\{[\s\S]*?\n\s*\}\s*\n", "\n", src)
-        src = re.sub(r"\s*roadView\s*=\s*new\s+RoadMotionView\(this\);\s*\n\s*FrameLayout\.LayoutParams\s+rvl\s*=\s*new\s+FrameLayout\.LayoutParams\([^;]*\);\s*\n\s*rvl\.bottomMargin\s*=\s*dp\(\d+\);\s*\n\s*stage\.addView\(roadView,\s*rvl\);\s*\n", "\n", src)
-        src = re.sub(r"\n\s*updateCarMotion\(lastMps\);\s*", "\n", src)
-        src = re.sub(r"\n\s*carImg\.setTranslationY\([^;]*\);\s*", "\n", src)
-        
-        # 2. YENİ YOL KODLARINI EKLE
-        helper_methods = """  
+        # 1. YOL ÇİZGİLERİNİ (RoadMotionView) EKLE
+        road_motion = """
     RoadMotionView roadView;
     boolean carMoving;
 
@@ -280,11 +272,10 @@ def patch_home_java():
         }  
     }
     """
-
         if "RoadMotionView roadView;" not in src:
-            src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", helper_methods + r"\n  \1", src, count=1)
+            src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", road_motion + r"\n  \1", src, count=1)
 
-        # 3. ARABAYI VE YOLU STAGE'E EKLE
+        # Yolu arabanın arkasına yerleştir
         if "stage.addView(roadView" not in src:
             src = re.sub(
                 r"([ \t]*)stage\.addView\(\s*carImg\b([^\n]*\);)",  
@@ -293,24 +284,7 @@ def patch_home_java():
                 count=1,  
             )  
 
-        # 4. "NEREYE?" BUTONUNU TÜM UYGULAMALARI AÇACAK ŞEKİLDE DEĞİŞTİR
-        # Orijinal koddaki harita açma intentini bulup, tüm uygulamaları listeleyen chooser ile değiştiriyoruz.
-        if "Intent.createChooser" not in src:
-            src = re.sub(
-                r"navBtn\.setOnClickListener\(v\s*->\s*\{[\s\S]*?\}\);", 
-                "navBtn.setOnClickListener(v -> {\n            Intent intent = new Intent(Intent.ACTION_MAIN);\n            intent.addCategory(Intent.CATEGORY_LAUNCHER);\n            startActivity(Intent.createChooser(intent, \"Harita Uygulaması Seç\"));\n        });", 
-                src, 
-                count=1
-            )
-            # Eğer butonun adı navBtn değil de whereTo ise diye ikinci bir kontrol (yedek)
-            src = re.sub(
-                r"whereTo\.setOnClickListener\(v\s*->\s*\{[\s\S]*?\}\);", 
-                "whereTo.setOnClickListener(v -> {\n            Intent intent = new Intent(Intent.ACTION_MAIN);\n            intent.addCategory(Intent.CATEGORY_LAUNCHER);\n            startActivity(Intent.createChooser(intent, \"Harita Uygulaması Seç\"));\n        });", 
-                src, 
-                count=1
-            )
-
-        # Hız güncellemelerinde çizgilerin de hareket etmesini sağla
+        # Hız güncellenirken çizgilerin de dönmesini sağla
         if "updateCarMotion(lastMps);" not in src:
             src = re.sub(
                 r"(void\s+showSpeed\s*\(\s*\)\s*\{[\s\S]*?)(setIfChanged\(\s*speedNum\s*,[^;]+;\s*\n)(\s*\})",  
@@ -319,25 +293,76 @@ def patch_home_java():
                 count=1,  
             )  
 
-        # 5. SAĞ ÜSTTEKİ KÜÇÜK HAVA DURUMU İKONUNU KALDIR VE YERİNE KISAYOL KOY
-        # Orijinal kodda hava durumu ikonu genelde weatherIcon veya wIc değişkeniyle oluşturulur.
-        # Bunu bulup GONE yapıyoruz (gizliyoruz) ve tıklanabilir bir uygulama kısayoluna dönüştürüyoruz.
-        if "com.spotify.music" not in src: # Örnek olarak Spotify ekledim, sen kendi paket adını yazabilirsin
-            weather_shortcut_code = """
-        // HAVA DURUMU İKONUNU KISAYOLA ÇEVİR
-        if (findViewById(R.id.weather_icon) != null) {
-            findViewById(R.id.weather_icon).setOnClickListener(v -> {
-                Intent launchIntent = getPackageManager().getLaunchIntentForPackage("com.spotify.music"); // BURAYI DEĞİŞTİR
-                if (launchIntent != null) startActivity(launchIntent);
-            });
-        }
-        """
-            # Genelde buildStatus() metodunun sonuna eklenir
-            src = re.sub(r"(void\s+buildStatus\s*\(\s*\)\s*\{[\s\S]*?)(\n\s*\})", r"\1" + weather_shortcut_code + r"\2", src, count=1)
+        # 2. "NEREYE?" BUTONUNU TÜM UYGULAMALARI AÇACAK ŞEKİLDE DEĞİŞTİR
+        # Orijinal kodda "go.setOnClickListener(v -> { if (!open("com.waze", null)) open("com.google.android.apps.maps", null); });" yazıyor.
+        src = re.sub(
+            r"go\.setOnClickListener\(v\s*->\s*\{\s*if\s*\(!open\(\"com\.waze\",\s*null\)\)\s*open\(\"com\.google\.android\.apps\.maps\",\s*null\);\s*\}\);", 
+            "go.setOnClickListener(v -> {\n"
+            "                Intent intent = new Intent(Intent.ACTION_MAIN);\n"
+            "                intent.addCategory(Intent.CATEGORY_LAUNCHER);\n"
+            "                startActivity(Intent.createChooser(intent, \"Navigasyon Uygulaması Seç\"));\n"
+            "            });", 
+            src, 
+            count=1
+        )
 
-        # Araba ismini ve plakasını varsayılan yap
-        src = re.sub(r"carName\.setText\([^;]+\);", 'carName.setText(n.isEmpty() ? "Fiat Linea 2012" : n);', src, count=1)
-        src = re.sub(r"carDetails\.setText\([^;]+\);", 'carDetails.setText(d.isEmpty() ? "16 ALJ 169 • Beyaz" : d);', src, count=1)
+        # 3. KÜÇÜK HAVA DURUMU İKONUNU SENİN UYGULAMANI AÇACAK ŞEKİLDE DEĞİŞTİR
+        # Orijinal kodda: View t = statusTile(circleBg(0xFFF59E0B), wIc, "--°", 2);
+        src = src.replace(
+            'View t = statusTile(circleBg(0xFFF59E0B), wIc, "--°", 2);',
+            'View t = statusTile(circleBg(0xFF10B981), new Glyph(Glyph.SUN), "Navigasyon", 2); // İkonu ve rengi değiştirdik'
+        )
+        # Ve tıklama olayını değiştir
+        src = re.sub(
+            r"t\.setOnClickListener\(v\s*->\s*\{\s*lastWeatherAt\s*=\s*0;\s*maybeWeather\(\);\s*\}\);",
+            "t.setOnClickListener(v -> {\n"
+            "                Intent launchIntent = getPackageManager().getLaunchIntentForPackage(\"app.comagic.magicearth\"); // BURAYA KENDİ UYGULAMANIN PAKET ADINI YAZ\n"
+            "                if (launchIntent != null) startActivity(launchIntent);\n"
+            "            });",
+            src
+        )
+
+        # 4. BÜYÜK WIDGET'I (KIŞLIK LASTİK UYARISI) GERİ EKLE
+        # Bunu sağ panele, wifi/bluetooth'un hemen altına ekliyoruz.
+        winter_widget_method = """
+    View buildWinterWidget() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(16), dp(8), dp(18), dp(8));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF831843); 
+        bg.setCornerRadius(dp(20));
+        card.setBackground(bg);
+        
+        ImageView iv = new ImageView(this);
+        iv.setBackground(circleBg(0xFFF59E0B));
+        iv.setImageDrawable(new Glyph(Glyph.SUN));
+        iv.setPadding(dp(10), dp(10), dp(10), dp(10));
+        card.addView(iv, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setPadding(dp(12), 0, 0, 0);
+        TextView title = text(14, TXT, "sans-serif-medium");
+        title.setText("Konum bekleniyor");
+        texts.addView(title);
+        TextView sub = text(11, 0xFFFBBF24, "sans-serif-medium");
+        sub.setText("7°C altı • Kış lastiği dönemi (15 Kas-15 Nis)");
+        texts.addView(sub);
+        card.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
+        
+        return card;
+    }
+    """
+        if "buildWinterWidget()" not in src:
+            # Metodu sınıfa ekle
+            src = re.sub(r"(void\s+buildStatus\s*\(\s*\)\s*\{)", winter_widget_method + r"\n  \1", src, count=1)
+            # Ve ekrana bas (quick'in hemen altına)
+            src = src.replace(
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(76));\n    wlp.topMargin = dp(12);\n    right.addView(buildWinterWidget(), wlp);"
+            )
 
         hf.write_text(src, encoding="utf-8")
 
