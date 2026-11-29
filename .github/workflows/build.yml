@@ -47,5 +47,3 @@ uses: actions/checkout@v4
     with:  
       name: kesh-car-turkce-v15  
       path: kesh-car-launcher-1.1.0/app/build/outputs/apk/debug/*.apk
-
-Projede oncar off car resimleri ve bu build.yml var başka hiçbir dosyam yok
