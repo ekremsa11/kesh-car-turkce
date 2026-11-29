@@ -3,11 +3,6 @@ from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
 
-try:
-    from PIL import Image
-except ImportError:
-    Image = None
-
 ROOT = Path(".")
 
 TR_STRINGS = {
@@ -127,12 +122,6 @@ TR_STRINGS = {
 }
 
 HELPERS = """
-  TextView wLoc, wRange, wAlert, qAppVal, qAppSub;
-  ImageView qAppIv;
-  GradientDrawable qAppBg;
-  static final String PREF_QUICK_PKG = "quick_tile_pkg";
-  static final String PREF_QUICK_LBL = "quick_tile_lbl";
-
   boolean isWinterTireSeason() {
     Calendar cal = Calendar.getInstance();
     int m = cal.get(Calendar.MONTH);
@@ -296,6 +285,66 @@ HELPERS = """
 """
 
 
+def dedupe_fields(src: str) -> str:
+    # Sınıf gövdesindeki mükerrer alan tanımlarını temizle
+    lines = src.splitlines()
+    out = []
+    seen_vars = set()
+    for line in lines:
+        stripped = line.strip()
+        m_const = re.match(r"^(?:static\s+final\s+String\s+)(PREF_QUICK_PKG|PREF_QUICK_LBL)\s*=", stripped)
+        if m_const:
+            name = m_const.group(1)
+            if name in seen_vars:
+                continue
+            seen_vars.add(name)
+        m_field = re.match(r"^(?:TextView|ImageView|GradientDrawable)\s+([^;]+);$", stripped)
+        if m_field and not stripped.startswith("final "):
+            parts = [x.strip() for x in m_field.group(1).split(",")]
+            kept = []
+            for p in parts:
+                var_name = p.split("=")[0].strip()
+                if var_name in {"wLoc", "wRange", "wAlert", "qAppVal", "qAppSub", "qAppIv", "qAppBg"}:
+                    if var_name in seen_vars:
+                        continue
+                    seen_vars.add(var_name)
+                kept.append(p)
+            if not kept:
+                continue
+            indent = line[: len(line) - len(line.lstrip())]
+            prefix = stripped.split()[0]
+            out.append(f"{indent}{prefix} {', '.join(kept)};")
+            continue
+        out.append(line)
+    return "\n".join(out) + ("\n" if src.endswith("\n") else "")
+
+
+def dedupe_methods(src: str, method_name: str) -> str:
+    pattern = re.compile(rf"\n\s*(?:[\w<>[\]]+\s+)+{re.escape(method_name)}\s*\([^)]*\)\s*\{{")
+    matches = list(pattern.finditer(src))
+    if len(matches) <= 1:
+        return src
+    # İlk tanımı tut, sonrakileri kaldır
+    for m in reversed(matches[1:]):
+        start = m.start()
+        brace_idx = src.find("{", m.start())
+        depth = 0
+        i = brace_idx
+        while i < len(src):
+            if src[i] == "{":
+                depth += 1
+            elif src[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    end = i + 1
+                    while end < len(src) and src[end] in "\r\n":
+                        end += 1
+                    src = src[:start] + "\n" + src[end:]
+                    break
+            i += 1
+    return src
+
+
 def patch_strings_xml():
     for res_dir in ROOT.rglob("res"):
         if not res_dir.is_dir() or "build" in res_dir.parts:
@@ -316,7 +365,6 @@ def patch_strings_xml():
 
 def patch_home_java():
     home_files = [p for p in ROOT.rglob("Home.java") if "build" not in p.parts and ".git" not in p.parts]
-    print(f"[fix.py] Bulunan Home.java sayisi: {len(home_files)}")
     for p in home_files:
         src = p.read_text(encoding="utf-8", errors="ignore")
 
@@ -344,7 +392,6 @@ def patch_home_java():
                 count=1,
             )
 
-        # 3. kutu (statusTile(..., 2)) yerine buildQuickAppTile() koy
         if "buildQuickAppTile()" not in src:
             src, c_tile = re.subn(
                 r"View\s+t\s*=\s*statusTile\([^;]*,\s*2\s*\);\s*\n[^\n]*w\.setOnClickListener[^\n]*\n[^\n]*b\.setOnClickListener[^\n]*\n[^\n]*t\.setOnClickListener[^\n]*\n[^\n]*wSub\.setText[^\n]*",
@@ -364,9 +411,7 @@ def patch_home_java():
                     src,
                     count=1,
                 )
-            print(f"[fix.py] 3. kutu kısayola çevrildi: {c_tile > 0}")
 
-        # Hava durumu verisini alt karttaki wVal, wRange, wSub, wLoc, wAlert alanlarına bas
         if "buildWeatherAlertText(t, code)" not in src:
             src = re.sub(
                 r"(wSub\.setText\(weatherText\(code\)\);\s*)",
@@ -394,6 +439,17 @@ def patch_home_java():
             if idx != -1:
                 src = src[:idx] + HELPERS + "\n}\n"
 
+        for fn in (
+            "isWinterTireSeason",
+            "buildWeatherAlertText",
+            "openQuickAppPicker",
+            "refreshQuickAppTile",
+            "buildQuickAppTile",
+            "buildWeatherWidget",
+        ):
+            src = dedupe_methods(src, fn)
+
+        src = dedupe_fields(src)
         p.write_text(src, encoding="utf-8")
 
 
