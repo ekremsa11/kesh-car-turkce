@@ -72,8 +72,8 @@ TR_STRINGS = {
     "area_title": "SEÇİLİ BÖLGE",
     "area_detail": "Detay: %1$s",
     "area_download": "İndir",
-    "area_osm_limit": "OSM varsayılan sunucusunda yüksek detay için seçili alan çok büyük",
-    "area_too_big": "Seçili alan çok büyük, biraz yakınlaştırın",
+    "area_osm_limit": "OSM sunucusunda geniş alan için detay seviyesini düşürebilirsiniz",
+    "area_too_big": "Alan çok geniş, biraz daha yakınlaştırın",
     "area_size": "%1$s karo • Tahmini %2$s",
     "area_not_found": "Konum bulunamadı",
     "area_name_hint": "Bölge adı",
@@ -246,6 +246,7 @@ def patch_home_java():
     for hf in home_files:
         src = hf.read_text(encoding="utf-8", errors="ignore")
 
+        # 1) Sağ panel düzeni: [Wi-Fi | Bluetooth | Özel Uygulama (+)] -> [Hava Durumu Widget] -> [Müzik]
         old_right = """    quick = glassBg(dp(26));
     quick.setOrientation(LinearLayout.HORIZONTAL);
     quick.setGravity(Gravity.CENTER);
@@ -259,7 +260,7 @@ def patch_home_java():
     quick.setOrientation(LinearLayout.HORIZONTAL);
     quick.setGravity(Gravity.CENTER);
     right.addView(quick, new LinearLayout.LayoutParams(-1, dp(132)));
-    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(84));
+    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(92));
     wlp.topMargin = dp(12);
     right.addView(buildWeatherWidget(), wlp);
     buildStatus();
@@ -272,10 +273,11 @@ def patch_home_java():
 
         src = src.replace(
             "int quickH = shortScreen ? dp(124) : dp(170);\n    int mediaH = innerH - quickH - dp(14);",
-            "int quickH = shortScreen ? dp(108) : dp(132);\n    int weatherH = dp(84);\n    int mediaH = innerH - quickH - weatherH - dp(24);",
+            "int quickH = shortScreen ? dp(108) : dp(132);\n    int weatherH = dp(92);\n    int mediaH = innerH - quickH - weatherH - dp(24);",
             1,
         )
 
+        # 2) Hava durumu widget'ı: Don uyarısı (<=0°C), 7°C altı & kış lastiği dönem (15 Kas - 15 Nis) hatırlatması + kritik olaylar
         old_status = """  void buildStatus() {
     wifiIc = new Glyph(Glyph.WIFI);
     btIc = new Glyph(Glyph.BT);
@@ -291,23 +293,59 @@ def patch_home_java():
     wSub.setText(R.string.weather_searching);
   }"""
 
-        new_status = """  TextView wLoc, wRange, qAppVal, qAppSub;
+        new_status = """  TextView wLoc, wRange, wAlert, qAppVal, qAppSub;
   ImageView qAppIv;
   GradientDrawable qAppBg;
   static final int QUICK_SLOT = 99;
+
+  boolean isWinterTireSeason() {
+    java.util.Calendar cal = java.util.Calendar.getInstance();
+    int m = cal.get(java.util.Calendar.MONTH); // 0=Jan .. 10=Nov, 11=Dec, 3=Apr
+    int d = cal.get(java.util.Calendar.DAY_OF_MONTH);
+    if (m == java.util.Calendar.NOVEMBER && d >= 15) return true;
+    if (m == java.util.Calendar.DECEMBER || m == java.util.Calendar.JANUARY || m == java.util.Calendar.FEBRUARY || m == java.util.Calendar.MARCH) return true;
+    if (m == java.util.Calendar.APRIL && d <= 15) return true;
+    return false;
+  }
+
+  String buildWeatherAlertText(int tempC, int code) {
+    boolean frost = tempC <= 0;
+    boolean cold7 = tempC <= 7;
+    boolean winterPeriod = isWinterTireSeason();
+    boolean severe = code == 95 || code == 96 || code == 99 || code == 71 || code == 73 || code == 75 || code == 65 || code == 82 || code == 45 || code == 48;
+    if (frost) {
+      return winterPeriod ? "DON / BUZLANMA • Kış lastiği (15 Kas-15 Nis)" : "DON / BUZLANMA RİSKİ • 7°C altı kış lastiği";
+    }
+    if (severe && cold7) {
+      return "Kritik hava • Kış lastiği kontrolü önerilir";
+    }
+    if (severe) {
+      return "Dikkat: Önemli hava olayı uyarısı";
+    }
+    if (cold7 && winterPeriod) {
+      return "7°C altı • Kış lastiği dönemi (15 Kas-15 Nis)";
+    }
+    if (cold7) {
+      return "7°C altı • Kış lastiği kullanın";
+    }
+    if (winterPeriod) {
+      return "Kış lastiği dönemi (15 Kas–15 Nis)";
+    }
+    return "";
+  }
 
   View buildWeatherWidget() {
     LinearLayout card = glassBg(dp(24));
     card.setOrientation(LinearLayout.HORIZONTAL);
     card.setGravity(Gravity.CENTER_VERTICAL);
-    card.setPadding(dp(16), dp(10), dp(18), dp(10));
+    card.setPadding(dp(16), dp(8), dp(18), dp(8));
     wIc = new Glyph(Glyph.CLOUD);
     ImageView iv = new ImageView(this);
     iv.setBackground(circleBg(0xFFF59E0B));
     iv.setImageDrawable(wIc);
-    iv.setPadding(dp(12), dp(12), dp(12), dp(12));
+    iv.setPadding(dp(11), dp(11), dp(11), dp(11));
     iv.setElevation(dp(4));
-    card.addView(iv, new LinearLayout.LayoutParams(dp(52), dp(52)));
+    card.addView(iv, new LinearLayout.LayoutParams(dp(50), dp(50)));
 
     LinearLayout mid = new LinearLayout(this);
     mid.setOrientation(LinearLayout.VERTICAL);
@@ -317,17 +355,24 @@ def patch_home_java():
     wLoc.setSingleLine(true);
     wLoc.setEllipsize(TextUtils.TruncateAt.END);
     mid.addView(wLoc);
-    wSub = text(13, MUTED, "sans-serif");
+    wSub = text(12, MUTED, "sans-serif");
     wSub.setText(R.string.weather_searching);
     wSub.setSingleLine(true);
     wSub.setEllipsize(TextUtils.TruncateAt.END);
     mid.addView(wSub);
+    wAlert = text(11, 0xFFFBBF24, "sans-serif-medium");
+    String initAlert = buildWeatherAlertText(99, 0);
+    wAlert.setText(initAlert);
+    wAlert.setVisibility(initAlert.isEmpty() ? View.GONE : View.VISIBLE);
+    wAlert.setSingleLine(true);
+    wAlert.setEllipsize(TextUtils.TruncateAt.END);
+    mid.addView(wAlert);
     card.addView(mid, new LinearLayout.LayoutParams(0, -2, 1));
 
     LinearLayout rightTemp = new LinearLayout(this);
     rightTemp.setOrientation(LinearLayout.VERTICAL);
     rightTemp.setGravity(Gravity.END);
-    wVal = text(24, TXT, "sans-serif-black");
+    wVal = text(23, TXT, "sans-serif-black");
     wVal.setText("--°");
     wVal.setIncludeFontPadding(false);
     rightTemp.addView(wVal);
@@ -427,6 +472,7 @@ def patch_home_java():
         )
         src = src.replace("updateCanChip();", "updateCanChip(); updateQuickAppTile();", 1)
 
+        # Hava durumu güncellemesinde derece, alt/üst ve kış lastiği / don uyarısını yaz
         old_weather_ui = """          String extra = "   ↑" + max + "° ↓" + min + "°";
           android.text.SpannableString sp = new android.text.SpannableString(t + "°" + extra);
           int st = sp.length() - extra.length();
@@ -437,7 +483,13 @@ def patch_home_java():
 
         new_weather_ui = """          wVal.setText(t + "°");
           if (wRange != null) wRange.setText("↑" + max + "° ↓" + min + "°");
-          wSub.setText(weatherText(code));"""
+          wSub.setText(weatherText(code));
+          if (wAlert != null) {
+            String alertTxt = buildWeatherAlertText(t, code);
+            wAlert.setText(alertTxt);
+            wAlert.setVisibility(alertTxt.isEmpty() ? View.GONE : View.VISIBLE);
+            wAlert.setTextColor(t <= 0 ? 0xFF38BDF8 : (t <= 7 ? 0xFFFBBF24 : 0xFF93C5FD));
+          }"""
 
         if old_weather_ui in src:
             src = src.replace(old_weather_ui, new_weather_ui, 1)
@@ -451,6 +503,7 @@ def patch_home_java():
             "        if (!txt.equals(offlineShown)) { street.setText(txt); offlineShown = txt; if (wLoc != null && city != null) wLoc.setText(city); }",
         )
 
+        # Araç bilgisi
         old_car_info = """  void showCarInfo() {
     android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
     String n = sp.getString("car_name", ""), d = sp.getString("car_details", "");
@@ -472,17 +525,17 @@ def patch_home_java():
         if old_car_info in src:
             src = src.replace(old_car_info, new_car_info, 1)
 
-        # Arabanın lastikleri yol çizgilerinin tam tepe hizasıyla buluşacak şekilde hizalandı
+        # Yol ve araç hizası
         old_stage = """    FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
     cl.bottomMargin = dp(16);
     stage.addView(carImg, cl);"""
 
         new_stage = """    roadView = new RoadMotionView(this);
-    FrameLayout.LayoutParams rvl = new FrameLayout.LayoutParams(-1, dp(118), Gravity.BOTTOM);
+    FrameLayout.LayoutParams rvl = new FrameLayout.LayoutParams(-1, dp(104), Gravity.BOTTOM);
     rvl.bottomMargin = 0;
     stage.addView(roadView, rvl);
     FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-    cl.bottomMargin = dp(22);
+    cl.bottomMargin = dp(18);
     stage.addView(carImg, cl);"""
 
         if old_stage in src:
@@ -519,11 +572,11 @@ def patch_home_java():
 
     RoadMotionView(Context c) {
       super(c);
-      roadFill.setColor(0x52050914);
-      edgeLine.setColor(0xF2FFFFFF);
+      roadFill.setColor(0x48050914);
+      edgeLine.setColor(0xEEFFFFFF);
       edgeLine.setStyle(Paint.Style.STROKE);
       edgeLine.setStrokeCap(Paint.Cap.ROUND);
-      centerDash.setColor(0xFAFFFFFF);
+      centerDash.setColor(0xF8FFFFFF);
       centerDash.setStyle(Paint.Style.STROKE);
       centerDash.setStrokeCap(Paint.Cap.ROUND);
     }
@@ -540,11 +593,10 @@ def patch_home_java():
       float w = getWidth(), h = getHeight();
       if (w <= 0 || h <= 0) return;
       float cx = w * 0.5f;
-      // Arabanın alt lastik/tampon çizgisiyle tam hizalı başlangıç
-      float topY = h * 0.22f;
+      float topY = h * 0.14f;
       float botY = h * 0.98f;
-      float topHalf = w * 0.18f;
-      float botHalf = w * 0.44f;
+      float topHalf = w * 0.17f;
+      float botHalf = w * 0.43f;
 
       roadPath.reset();
       roadPath.moveTo(cx - topHalf, topY);
@@ -554,7 +606,7 @@ def patch_home_java():
       roadPath.close();
       cv.drawPath(roadPath, roadFill);
 
-      edgeLine.setStrokeWidth(dp(4));
+      edgeLine.setStrokeWidth(dp(3.5f));
       cv.drawLine(cx - topHalf, topY, cx - botHalf, botY, edgeLine);
       cv.drawLine(cx + topHalf, topY, cx + botHalf, botY, edgeLine);
 
@@ -657,6 +709,23 @@ def patch_home_java():
         hf.write_text(src, encoding="utf-8")
 
 
+def patch_map_limits():
+    for path in ROOT.rglob("*"):
+        if not path.is_file() or path.suffix.lower() not in {".java", ".kt"}:
+            continue
+        if "build" in path.parts or ".git" in path.parts:
+            continue
+        txt = path.read_text(encoding="utf-8", errors="ignore")
+        new_txt = txt
+        # Çevrimdışı harita bölge seçerken yüksek karo sınırlarını genişlet
+        new_txt = re.sub(r"\b(MAX_TILES|maxTiles)\s*=\s*\d+", r"\1 = 250000", new_txt)
+        new_txt = re.sub(r"\btiles\s*>\s*5000\b", "tiles > 120000", new_txt)
+        new_txt = re.sub(r"\btiles\s*>\s*15000\b", "tiles > 250000", new_txt)
+        new_txt = re.sub(r"\btiles\s*>\s*25000\b", "tiles > 250000", new_txt)
+        if new_txt != txt:
+            path.write_text(new_txt, encoding="utf-8")
+
+
 def patch_remaining_strings(present_keys: set):
     for path in ROOT.rglob("*"):
         if not path.is_file() or path.suffix.lower() not in {".java", ".kt"}:
@@ -686,6 +755,7 @@ def main():
     sync_car_assets()
     present_keys = patch_strings_xml()
     patch_home_java()
+    patch_map_limits()
     patch_remaining_strings(present_keys)
 
 
