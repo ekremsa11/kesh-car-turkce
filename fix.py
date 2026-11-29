@@ -75,7 +75,7 @@ for xml_path in glob.glob(os.path.join(base_dir, "app/src/main/res/layout*/*.xml
     with open(xml_path, "r", encoding="utf-8") as f:
         xml_content = f.read()
     new_xml = re.sub(r'android:src="@drawable/[^"]*car[^"]*"', 'android:src="@drawable/car_off"', xml_content, flags=re.IGNORECASE)
-    new_xml = re.sub(r'app:srcCompat="@drawable/[^"]*car[^"]*"', 'app:srcCompat="@drawable/car_off"', new_xml, flags=re.IGNORECASE)
+    new_xml = re.sub(r'app:srcCompat="@drawable/[^"]*car[^"]*"', 'app:srcCompat="@drawable/car_off"', xml_content, flags=re.IGNORECASE)
     xml_exact_map = {
         'android:text="Settings"': 'android:text="Ayarlar"',
         'android:text="SPEED AND DISTANCE"': 'android:text="HIZ VE MESAFE"',
@@ -150,12 +150,10 @@ public class RoadMotionView extends View {{
             float dt = lastTickMs > 0 ? Math.min((now - lastTickMs) / 1000f, 0.1f) : 0.016f;
             lastTickMs = now;
 
-            if (speedKmh > 1.0f) {{
-                float speedFactor = Math.min(speedKmh / 60f, 2.5f);
-                phase = (phase + dt * (0.55f + speedFactor * 1.25f)) % 1.0f;
-                invalidate();
-            }}
-            handler.postDelayed(this, 16);
+            float activeFactor = speedKmh > 1.0f ? Math.min(speedKmh / 60f, 2.5f) : 0.18f;
+            phase = (phase + dt * (0.35f + activeFactor * 1.15f)) % 1.0f;
+            invalidate();
+            handler.postDelayed(this, 24);
         }}
     }};
 
@@ -208,11 +206,11 @@ public class RoadMotionView extends View {{
         boolean isNight = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
 
-        float topY = h * 0.04f;
+        float topY = h * 0.06f;
         float botY = h * 0.98f;
 
-        float topHalfW = w * 0.14f;
-        float botHalfW = w * 0.46f;
+        float topHalfW = w * 0.16f;
+        float botHalfW = w * 0.48f;
         float cx = w * 0.5f;
 
         Path roadPath = new Path();
@@ -222,8 +220,8 @@ public class RoadMotionView extends View {{
         roadPath.lineTo(cx - botHalfW, botY);
         roadPath.close();
 
-        int topColor = isNight ? Color.parseColor("#161D31") : Color.parseColor("#2A354E");
-        int botColor = isNight ? Color.parseColor("#25314D") : Color.parseColor("#414F6E");
+        int topColor = isNight ? Color.parseColor("#182038") : Color.parseColor("#2E3B57");
+        int botColor = isNight ? Color.parseColor("#2B3858") : Color.parseColor("#47577A");
         roadPaint.setStyle(Paint.Style.FILL);
         roadPaint.setShader(new LinearGradient(cx, topY, cx, botY, topColor, botColor, Shader.TileMode.CLAMP));
         canvas.drawPath(roadPath, roadPaint);
@@ -243,13 +241,13 @@ public class RoadMotionView extends View {{
             float halfW0 = topHalfW + (botHalfW - topHalfW) * p0;
             float halfW1 = topHalfW + (botHalfW - topHalfW) * p1;
 
-            float thickness0 = Math.max(3.5f, (4f + p0 * 11f) * (w / 800f));
-            float thickness1 = Math.max(5f, (6f + p1 * 15f) * (w / 800f));
+            float thickness0 = Math.max(4f, (4.5f + p0 * 11f) * (w / 800f));
+            float thickness1 = Math.max(6f, (7f + p1 * 15f) * (w / 800f));
 
             boolean isWhite = ((i + (int) (phase * curbBlocks)) % 2) == 0;
             curbPaint.setColor(isWhite
-                    ? Color.argb(250, 250, 252, 255)
-                    : Color.argb(250, 12, 15, 22));
+                    ? Color.argb(252, 250, 252, 255)
+                    : Color.argb(252, 10, 13, 20));
 
             Path leftCurb = new Path();
             leftCurb.moveTo(cx - halfW0 - thickness0, y0);
@@ -268,7 +266,7 @@ public class RoadMotionView extends View {{
             canvas.drawPath(rightCurb, curbPaint);
         }}
 
-        edgeLinePaint.setColor(Color.argb(215, 240, 246, 255));
+        edgeLinePaint.setColor(Color.argb(225, 240, 246, 255));
         edgeLinePaint.setStrokeWidth(Math.max(3f, w * 0.004f));
         canvas.drawLine(cx - topHalfW, topY, cx - botHalfW, botY, edgeLinePaint);
         canvas.drawLine(cx + topHalfW, topY, cx + botHalfW, botY, edgeLinePaint);
@@ -277,7 +275,7 @@ public class RoadMotionView extends View {{
         for (int i = 0; i < segments; i++) {{
             float t0 = ((i + phase) / segments);
             t0 = t0 - (float) Math.floor(t0);
-            float t1 = Math.min(1.0f, t0 + 0.10f);
+            float t1 = Math.min(1.0f, t0 + 0.11f);
 
             float p0 = t0 * t0;
             float p1 = t1 * t1;
@@ -288,13 +286,13 @@ public class RoadMotionView extends View {{
             float halfW0 = topHalfW + (botHalfW - topHalfW) * p0;
             float halfW1 = topHalfW + (botHalfW - topHalfW) * p1;
 
-            dashPaint.setColor(Color.argb(245, 255, 255, 255));
+            dashPaint.setColor(Color.argb(250, 255, 255, 255));
             dashPaint.setStrokeWidth(Math.max(3f, (2.5f + p1 * 6.5f) * (w / 800f)));
             canvas.drawLine(cx, y0, cx, y1, dashPaint);
 
             float inner0 = halfW0 * 0.45f;
             float inner1 = halfW1 * 0.45f;
-            dashPaint.setColor(Color.argb(145, 225, 235, 255));
+            dashPaint.setColor(Color.argb(150, 225, 235, 255));
             dashPaint.setStrokeWidth(Math.max(2f, (1.5f + p1 * 4f) * (w / 800f)));
             canvas.drawLine(cx - inner0, y0, cx - inner1, y1, dashPaint);
             canvas.drawLine(cx + inner0, y0, cx + inner1, y1, dashPaint);
@@ -375,6 +373,94 @@ private RoadMotionView roadMotionView;
 private android.widget.LinearLayout midWeatherStrip;
 private android.widget.TextView midWeatherTempView;
 private android.widget.TextView midWeatherDescView;
+private AnimatedWeatherIconView midWeatherAnimIcon;
+private final android.os.Handler weatherAnimHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+private float weatherPhase = 0f;
+private final Runnable weatherAnimTicker = new Runnable() {
+    @Override
+    public void run() {
+        if (midWeatherStrip == null) return;
+        weatherPhase += 0.08f;
+        float bob = (float) Math.sin(weatherPhase) * dp(2.5f);
+        midWeatherStrip.setTranslationY(bob);
+        if (midWeatherAnimIcon != null) {
+            midWeatherAnimIcon.setPhase(weatherPhase);
+        }
+        weatherAnimHandler.postDelayed(this, 45);
+    }
+};
+
+private static class AnimatedWeatherIconView extends android.view.View {
+    private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    private int mode = 1; // 0: sun, 1: cloud, 2: rain
+    private float phase = 0f;
+
+    AnimatedWeatherIconView(android.content.Context c) {
+        super(c);
+    }
+
+    void setWeatherText(String desc) {
+        if (desc == null) {
+            mode = 1;
+        } else if (desc.contains("Yağmur") || desc.contains("Sağanak") || desc.contains("Çise")) {
+            mode = 2;
+        } else if (desc.contains("Açık") || desc.contains("Güneş")) {
+            mode = 0;
+        } else {
+            mode = 1;
+        }
+        invalidate();
+    }
+
+    void setPhase(float ph) {
+        this.phase = ph;
+        invalidate();
+    }
+
+    @Override
+    protected void onDraw(android.graphics.Canvas c) {
+        super.onDraw(c);
+        float w = getWidth(), h = getHeight();
+        if (w <= 0 || h <= 0) return;
+        float cx = w * 0.5f, cy = h * 0.52f;
+        if (mode == 0) {
+            p.setStyle(android.graphics.Paint.Style.FILL);
+            p.setColor(0xFFFBBF24);
+            c.drawCircle(cx, cy, w * 0.22f, p);
+            p.setStyle(android.graphics.Paint.Style.STROKE);
+            p.setStrokeWidth(Math.max(2f, w * 0.07f));
+            p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            for (int i = 0; i < 8; i++) {
+                double a = (phase * 0.25f) + (Math.PI / 4.0) * i;
+                float x1 = cx + (float) Math.cos(a) * w * 0.31f;
+                float y1 = cy + (float) Math.sin(a) * w * 0.31f;
+                float x2 = cx + (float) Math.cos(a) * w * 0.43f;
+                float y2 = cy + (float) Math.sin(a) * w * 0.43f;
+                c.drawLine(x1, y1, x2, y2, p);
+            }
+        } else {
+            float drift = (float) Math.sin(phase) * w * 0.04f;
+            p.setStyle(android.graphics.Paint.Style.FILL);
+            p.setColor(0xFFE2E8F0);
+            float by = mode == 2 ? h * 0.52f : h * 0.62f;
+            c.drawCircle(cx - w * 0.14f + drift, by - h * 0.05f, w * 0.16f, p);
+            c.drawCircle(cx + w * 0.08f + drift, by - h * 0.12f, w * 0.21f, p);
+            c.drawRoundRect(cx - w * 0.34f + drift, by - h * 0.06f, cx + w * 0.34f + drift, by + h * 0.12f, h * 0.09f, h * 0.09f, p);
+            if (mode == 2) {
+                p.setStyle(android.graphics.Paint.Style.STROKE);
+                p.setStrokeWidth(Math.max(2f, w * 0.06f));
+                p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                p.setColor(0xFF60A5FA);
+                float dropOffset = ((phase * 6f) % 10f) * (h * 0.012f);
+                for (int i = -1; i <= 1; i++) {
+                    float rx = cx + i * w * 0.15f + drift;
+                    float ry = by + h * 0.18f + dropOffset;
+                    c.drawLine(rx, ry, rx - w * 0.04f, ry + h * 0.12f, p);
+                }
+            }
+        }
+    }
+}
 
 private void translateRuntimeTexts(android.view.View root) {
     if (root == null) return;
@@ -405,18 +491,121 @@ private void translateRuntimeTexts(android.view.View root) {
     }
 }
 
+private void replaceWeatherTileWithAppSlot() {
+    try {
+        if (quick != null && quick.getChildCount() >= 3) {
+            android.view.View thirdTile = quick.getChildAt(2);
+            android.widget.LinearLayout slotTile = new android.widget.LinearLayout(this);
+            slotTile.setOrientation(android.widget.LinearLayout.VERTICAL);
+            slotTile.setGravity(android.view.Gravity.CENTER);
+            slotTile.setPadding(dp(6), 0, dp(6), 0);
+
+            android.widget.ImageView iv = new android.widget.ImageView(this);
+            iv.setBackground(circleBg(0x33FFFFFF));
+            iv.setImageDrawable(new Plus());
+            iv.setPadding(dp(16), dp(16), dp(16), dp(16));
+            iv.setElevation(dp(4));
+            slotTile.addView(iv, new android.widget.LinearLayout.LayoutParams(dp(64), dp(64)));
+
+            android.widget.TextView lbl = text(14, TXT, "sans-serif-medium");
+            lbl.setText("+");
+            lbl.setGravity(android.view.Gravity.CENTER);
+            lbl.setPadding(0, dp(8), 0, 0);
+            slotTile.addView(lbl, new android.widget.LinearLayout.LayoutParams(-1, -2));
+
+            android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
+            String savedPkg = sp.getString("extra_tile_pkg", null);
+            String savedAct = sp.getString("extra_tile_act", null);
+            String savedName = sp.getString("extra_tile_name", null);
+            if (savedPkg != null && launchIntent(savedPkg, savedAct) != null) {
+                try {
+                    iv.setImageDrawable(getPackageManager().getApplicationIcon(savedPkg));
+                    iv.setBackground(circleBg(0xFF10B981));
+                    lbl.setText(savedName != null ? savedName : pmLabel(savedPkg));
+                } catch (Exception ignored) {}
+            }
+
+            slotTile.setOnClickListener(v -> {
+                String pNow = sp.getString("extra_tile_pkg", null);
+                String aNow = sp.getString("extra_tile_act", null);
+                if (pNow != null && open(pNow, aNow)) return;
+                openExtraTilePicker(iv, lbl);
+            });
+            slotTile.setOnLongClickListener(v -> {
+                openExtraTilePicker(iv, lbl);
+                return true;
+            });
+            press(slotTile);
+
+            android.view.ViewGroup.LayoutParams lp = thirdTile.getLayoutParams();
+            quick.removeViewAt(2);
+            quick.addView(slotTile, 2, lp);
+        }
+    } catch (Exception ignored) {}
+}
+
+private void openExtraTilePicker(android.widget.ImageView iv, android.widget.TextView lbl) {
+    try {
+        android.content.pm.PackageManager pm = getPackageManager();
+        java.util.List<android.content.pm.ResolveInfo> all = pm.queryIntentActivities(
+                new android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER), 0);
+        final java.util.List<android.content.pm.ResolveInfo> apps = new java.util.ArrayList<>();
+        for (android.content.pm.ResolveInfo r : all) {
+            if (!r.activityInfo.packageName.equals(getPackageName())) apps.add(r);
+        }
+        java.util.Collections.sort(apps, (a, b) -> String.valueOf(a.loadLabel(pm)).compareToIgnoreCase(String.valueOf(b.loadLabel(pm))));
+        final String[] labels = new String[apps.size()];
+        for (int i = 0; i < apps.size(); i++) labels[i] = String.valueOf(apps.get(i).loadLabel(pm));
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Uygulama Seç")
+                .setItems(labels, (d, which) -> {
+                    android.content.pm.ResolveInfo chosen = apps.get(which);
+                    String pkg = chosen.activityInfo.packageName;
+                    String act = chosen.activityInfo.name;
+                    String title = labels[which];
+                    getSharedPreferences("home", MODE_PRIVATE).edit()
+                            .putString("extra_tile_pkg", pkg)
+                            .putString("extra_tile_act", act)
+                            .putString("extra_tile_name", title)
+                            .apply();
+                    try {
+                        iv.setImageDrawable(chosen.loadIcon(pm));
+                        iv.setBackground(circleBg(0xFF10B981));
+                        lbl.setText(title);
+                    } catch (Exception ignored) {}
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    } catch (Exception ignored) {}
+}
+
 private void attachRoadMotionToCarStage() {
     try {
         if (carImg != null && carImg.getParent() instanceof android.widget.FrameLayout && roadMotionView == null) {
             android.widget.FrameLayout stage = (android.widget.FrameLayout) carImg.getParent();
+            for (int i = stage.getChildCount() - 1; i >= 0; i--) {
+                android.view.View ch = stage.getChildAt(i);
+                if (ch != carImg) {
+                    stage.removeViewAt(i);
+                }
+            }
             roadMotionView = new RoadMotionView(this);
             android.widget.FrameLayout.LayoutParams rlp = new android.widget.FrameLayout.LayoutParams(
                     android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-                    dp(120),
+                    dp(160),
                     android.view.Gravity.BOTTOM);
-            rlp.bottomMargin = dp(4);
-            int imgIdx = stage.indexOfChild(carImg);
-            stage.addView(roadMotionView, Math.max(0, imgIdx), rlp);
+            rlp.bottomMargin = dp(0);
+            stage.addView(roadMotionView, 0, rlp);
+
+            clip(carImg, dp(20));
+            android.widget.FrameLayout.LayoutParams clp = (android.widget.FrameLayout.LayoutParams) carImg.getLayoutParams();
+            if (clp != null) {
+                clp.gravity = android.view.Gravity.CENTER_HORIZONTAL | android.view.Gravity.BOTTOM;
+                clp.bottomMargin = dp(26);
+                carImg.setLayoutParams(clp);
+            }
+            carImg.setElevation(dp(8));
+            carImg.bringToFront();
         }
     } catch (Exception ignored) {}
 }
@@ -429,22 +618,30 @@ private void attachWeatherStripAboveMusic() {
                 midWeatherStrip = new android.widget.LinearLayout(this);
                 midWeatherStrip.setOrientation(android.widget.LinearLayout.HORIZONTAL);
                 midWeatherStrip.setGravity(android.view.Gravity.CENTER_VERTICAL);
-                midWeatherStrip.setPadding(dp(16), dp(8), dp(16), dp(8));
+                midWeatherStrip.setPadding(dp(14), dp(6), dp(16), dp(6));
 
                 android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-                bg.setColor(0x40000000);
+                bg.setColor(0x550F172A);
                 bg.setCornerRadius(dp(18));
                 bg.setStroke(1, LINE);
                 midWeatherStrip.setBackground(bg);
 
-                midWeatherTempView = text(18, TXT, "sans-serif-medium");
-                midWeatherTempView.setText("--°");
+                midWeatherAnimIcon = new AnimatedWeatherIconView(this);
+                midWeatherStrip.addView(midWeatherAnimIcon, new android.widget.LinearLayout.LayoutParams(dp(34), dp(34)));
 
-                midWeatherDescView = text(14, MUTED, "sans-serif");
+                midWeatherTempView = text(19, TXT, "sans-serif-black");
+                midWeatherTempView.setText("--°");
+                android.widget.LinearLayout.LayoutParams tempLp = new android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+                tempLp.leftMargin = dp(10);
+                midWeatherTempView.setLayoutParams(tempLp);
+
+                midWeatherDescView = text(14, MUTED, "sans-serif-medium");
                 midWeatherDescView.setText(getString(R.string.weather_searching));
                 android.widget.LinearLayout.LayoutParams descLp = new android.widget.LinearLayout.LayoutParams(
                         0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-                descLp.leftMargin = dp(12);
+                descLp.leftMargin = dp(10);
                 midWeatherDescView.setLayoutParams(descLp);
 
                 midWeatherStrip.addView(midWeatherTempView);
@@ -455,9 +652,11 @@ private void attachWeatherStripAboveMusic() {
                 });
 
                 android.widget.LinearLayout.LayoutParams slp = new android.widget.LinearLayout.LayoutParams(
-                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT, dp(46));
+                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
                 slp.topMargin = dp(10);
                 rightPanel.addView(midWeatherStrip, quickIdx + 1, slp);
+                weatherAnimHandler.removeCallbacks(weatherAnimTicker);
+                weatherAnimHandler.post(weatherAnimTicker);
                 syncWeatherStrip();
             }
         }
@@ -474,7 +673,11 @@ private void syncWeatherStrip() {
         }
     }
     if (wSub != null && wSub.getText() != null && !wSub.getText().toString().trim().isEmpty()) {
-        midWeatherDescView.setText(wSub.getText().toString().trim());
+        String desc = wSub.getText().toString().trim();
+        midWeatherDescView.setText(desc);
+        if (midWeatherAnimIcon != null) {
+            midWeatherAnimIcon.setWeatherText(desc);
+        }
     }
 }
 
@@ -490,7 +693,7 @@ private void updateRoadSpeedFromGps() {
 
     content = re.sub(
         r"(setContentView\(build\(\)\);)",
-        r"\1\n        attachRoadMotionToCarStage();\n        attachWeatherStripAboveMusic();\n        updateRoadSpeedFromGps();\n        syncWeatherStrip();\n        translateRuntimeTexts(getWindow().getDecorView());",
+        r"\1\n        replaceWeatherTileWithAppSlot();\n        attachRoadMotionToCarStage();\n        attachWeatherStripAboveMusic();\n        updateRoadSpeedFromGps();\n        syncWeatherStrip();\n        translateRuntimeTexts(getWindow().getDecorView());",
         content,
         count=1,
     )
