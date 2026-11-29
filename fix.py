@@ -213,6 +213,45 @@ def patch_strings_xml():
     return present_keys
 
 
+def replace_status_tile_block(src: str) -> str:
+    lines = src.splitlines(keepends=True)
+    out = []
+    in_build_status = False
+    brace_depth = 0
+    replaced = False
+
+    for line in lines:
+        if not in_build_status and re.search(r"\bvoid\s+buildStatus\s*\(\s*\)\s*\{", line):
+            in_build_status = True
+            brace_depth = line.count("{") - line.count("}")
+            out.append(line)
+            continue
+
+        if in_build_status and not replaced:
+            stripped = line.strip()
+            if "statusTile(" in stripped and ("\"--°\"" in stripped or ", 2)" in stripped):
+                out.append("    buildQuickPlusTile();\n")
+                brace_depth += line.count("{") - line.count("}")
+                if brace_depth <= 0:
+                    in_build_status = False
+                continue
+            if stripped.startswith("t.setOnClickListener("):
+                replaced = True
+                out.append("    if (wSub != null) wSub.setText(R.string.weather_searching);\n")
+                brace_depth += line.count("{") - line.count("}")
+                if brace_depth <= 0:
+                    in_build_status = False
+                continue
+
+        out.append(line)
+        if in_build_status:
+            brace_depth += line.count("{") - line.count("}")
+            if brace_depth <= 0:
+                in_build_status = False
+
+    return "".join(out)
+
+
 def patch_home_java():
     home_files = [p for p in ROOT.rglob("Home.java") if "build" not in p.parts]
     for hf in home_files:
@@ -429,7 +468,7 @@ def patch_home_java():
                 1,
             )
 
-        # 4. SAĞ ÜST 3. KUTUYU '+' VE UYGULAMA SEÇİCİ YAP (ORİJİNAL buildStatus ÜZERİNDEN)
+        # 4. SAĞ ÜST 3. KUTUYU '+' VE UYGULAMA SEÇİCİ YAP
         plus_tile_helper = """
   ImageView quickPlusIv;
 
@@ -442,7 +481,7 @@ def patch_home_java():
     if (i != null) {
       try {
         quickPlusIv.setPadding(dp(12), dp(12), dp(12), dp(12));
-        quickPlusIv.setImageDrawable(getPackageManager().getActivityIcon(i));
+        quickPlusIv.setImageDrawable(getPackageManager().getApplicationIcon(pkg));
         return;
       } catch (Exception ignored) {}
     }
@@ -502,12 +541,7 @@ def patch_home_java():
 """
         if "buildQuickPlusTile()" not in src:
             src = re.sub(r"(void\s+buildStatus\s*\(\s*\)\s*\{)", plus_tile_helper + r"\n  \1", src, count=1)
-            src = re.sub(
-                r"[ \t]*View\s+t\s*=\s*statusTile\([^\n;]+;\s*\n([ \t]*w\.setOnClickListener[^\n;]+;\s*\n[ \t]*b\.setOnClickListener[^\n;]+;\s*\n)[ \t]*t\.setOnClickListener[^\n;]+;\s*\n[ \t]*wSub\.setText\(R\.string\.weather_searching\);\s*\n",
-                r"\1    buildQuickPlusTile();\n    if (wSub != null) wSub.setText(R.string.weather_searching);\n",
-                src,
-                count=1,
-            )
+            src = replace_status_tile_block(src)
 
         hf.write_text(src, encoding="utf-8")
 
