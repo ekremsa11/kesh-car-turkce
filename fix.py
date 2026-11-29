@@ -246,7 +246,6 @@ def patch_home_java():
     for hf in home_files:
         src = hf.read_text(encoding="utf-8", errors="ignore")
 
-        # 1) Sağ panel düzeni: [Wi-Fi | Bluetooth | Özel Uygulama (+)] -> [Hava Durumu Widget] -> [Müzik]
         old_right = """    quick = glassBg(dp(26));
     quick.setOrientation(LinearLayout.HORIZONTAL);
     quick.setGravity(Gravity.CENTER);
@@ -277,7 +276,6 @@ def patch_home_java():
             1,
         )
 
-        # 2) Hava durumu widget'ı: Don uyarısı (<=0°C), 7°C altı & kış lastiği dönem (15 Kas - 15 Nis) hatırlatması + kritik olaylar
         old_status = """  void buildStatus() {
     wifiIc = new Glyph(Glyph.WIFI);
     btIc = new Glyph(Glyph.BT);
@@ -300,7 +298,7 @@ def patch_home_java():
 
   boolean isWinterTireSeason() {
     java.util.Calendar cal = java.util.Calendar.getInstance();
-    int m = cal.get(java.util.Calendar.MONTH); // 0=Jan .. 10=Nov, 11=Dec, 3=Apr
+    int m = cal.get(java.util.Calendar.MONTH);
     int d = cal.get(java.util.Calendar.DAY_OF_MONTH);
     if (m == java.util.Calendar.NOVEMBER && d >= 15) return true;
     if (m == java.util.Calendar.DECEMBER || m == java.util.Calendar.JANUARY || m == java.util.Calendar.FEBRUARY || m == java.util.Calendar.MARCH) return true;
@@ -472,7 +470,6 @@ def patch_home_java():
         )
         src = src.replace("updateCanChip();", "updateCanChip(); updateQuickAppTile();", 1)
 
-        # Hava durumu güncellemesinde derece, alt/üst ve kış lastiği / don uyarısını yaz
         old_weather_ui = """          String extra = "   ↑" + max + "° ↓" + min + "°";
           android.text.SpannableString sp = new android.text.SpannableString(t + "°" + extra);
           int st = sp.length() - extra.length();
@@ -503,7 +500,6 @@ def patch_home_java():
             "        if (!txt.equals(offlineShown)) { street.setText(txt); offlineShown = txt; if (wLoc != null && city != null) wLoc.setText(city); }",
         )
 
-        # Araç bilgisi
         old_car_info = """  void showCarInfo() {
     android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
     String n = sp.getString("car_name", ""), d = sp.getString("car_details", "");
@@ -525,17 +521,17 @@ def patch_home_java():
         if old_car_info in src:
             src = src.replace(old_car_info, new_car_info, 1)
 
-        # Yol ve araç hizası
+        # Uzun perspektifli yol görünümü + zemin gölgesi + araç yerleşimi
         old_stage = """    FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
     cl.bottomMargin = dp(16);
     stage.addView(carImg, cl);"""
 
         new_stage = """    roadView = new RoadMotionView(this);
-    FrameLayout.LayoutParams rvl = new FrameLayout.LayoutParams(-1, dp(104), Gravity.BOTTOM);
-    rvl.bottomMargin = 0;
+    FrameLayout.LayoutParams rvl = new FrameLayout.LayoutParams(-1, dp(156), Gravity.BOTTOM);
+    rvl.bottomMargin = dp(4);
     stage.addView(roadView, rvl);
     FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-    cl.bottomMargin = dp(18);
+    cl.bottomMargin = dp(68);
     stage.addView(carImg, cl);"""
 
         if old_stage in src:
@@ -552,7 +548,10 @@ def patch_home_java():
 
   void updateCarMotion(float mps) {
     boolean moving = mps > 0.6f;
-    if (roadView != null) roadView.setSpeedMps(moving ? mps : 0f);
+    if (roadView != null) {
+      roadView.setSpeedMps(moving ? mps : 0f);
+      roadView.setHeadlightGlow(moving);
+    }
     if (moving != carMoving) {
       carMoving = moving;
       if (carImg != null && !new File(getFilesDir(), CAR_PHOTO).isFile()) {
@@ -564,19 +563,24 @@ def patch_home_java():
 
   class RoadMotionView extends View {
     final Paint roadFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint groundShadow = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint beamPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint edgeLine = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint centerDash = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Path roadPath = new Path();
+    final RectF shadowRect = new RectF();
     float phase = 0f, speedMps = 0f;
+    boolean headlightGlow = false;
     long lastFrame = 0L;
 
     RoadMotionView(Context c) {
       super(c);
-      roadFill.setColor(0x48050914);
-      edgeLine.setColor(0xEEFFFFFF);
+      roadFill.setColor(0x52050914);
+      groundShadow.setColor(0xAA02040A);
+      edgeLine.setColor(0xF2FFFFFF);
       edgeLine.setStyle(Paint.Style.STROKE);
       edgeLine.setStrokeCap(Paint.Cap.ROUND);
-      centerDash.setColor(0xF8FFFFFF);
+      centerDash.setColor(0xFAFFFFFF);
       centerDash.setStyle(Paint.Style.STROKE);
       centerDash.setStrokeCap(Paint.Cap.ROUND);
     }
@@ -589,15 +593,27 @@ def patch_home_java():
       }
     }
 
+    void setHeadlightGlow(boolean active) {
+      if (headlightGlow != active) {
+        headlightGlow = active;
+        invalidate();
+      }
+    }
+
     @Override protected void onDraw(Canvas cv) {
       float w = getWidth(), h = getHeight();
       if (w <= 0 || h <= 0) return;
       float cx = w * 0.5f;
-      float topY = h * 0.14f;
-      float botY = h * 0.98f;
-      float topHalf = w * 0.17f;
-      float botHalf = w * 0.43f;
+      float topY = h * 0.03f;
+      float botY = h * 0.99f;
+      float topHalf = w * 0.13f;
+      float botHalf = w * 0.47f;
 
+      // Aracın altına zemine basma hissi veren koyu gölge
+      shadowRect.set(cx - w * 0.17f, 0f, cx + w * 0.17f, dp(14f));
+      cv.drawOval(shadowRect, groundShadow);
+
+      // Uzatılmış perspektif yol yüzeyi
       roadPath.reset();
       roadPath.moveTo(cx - topHalf, topY);
       roadPath.lineTo(cx + topHalf, topY);
@@ -606,20 +622,40 @@ def patch_home_java():
       roadPath.close();
       cv.drawPath(roadPath, roadFill);
 
+      // Hareket / far ışığı aktifken yol önünde yayılan ışık parlaması
+      if (headlightGlow || speedMps > 0.6f) {
+        float beamTop = topY + dp(4f);
+        float beamBot = h * 0.72f;
+        float beamRadius = w * 0.34f;
+        android.graphics.RadialGradient rg = new android.graphics.RadialGradient(
+            cx, beamTop + (beamBot - beamTop) * 0.25f, beamRadius,
+            new int[]{0x66FFF3C4, 0x2EE0F2FE, 0x00000000},
+            new float[]{0f, 0.55f, 1f},
+            android.graphics.Shader.TileMode.CLAMP
+        );
+        beamPaint.setShader(rg);
+        cv.save();
+        cv.clipPath(roadPath);
+        cv.drawRect(cx - beamRadius, beamTop, cx + beamRadius, beamBot, beamPaint);
+        cv.restore();
+      }
+
+      // Sol ve sağ perspektif yol kenar çizgileri
       edgeLine.setStrokeWidth(dp(3.5f));
       cv.drawLine(cx - topHalf, topY, cx - botHalf, botY, edgeLine);
       cv.drawLine(cx + topHalf, topY, cx + botHalf, botY, edgeLine);
 
+      // Orta kesikli çizgi
       float span = botY - topY;
-      int segs = 4;
+      int segs = 5;
       for (int i = -1; i <= segs; i++) {
         float t0 = (i + phase) / (float) segs;
-        float t1 = t0 + 0.14f;
+        float t1 = t0 + 0.13f;
         float ct0 = Math.max(0f, Math.min(1f, t0));
         float ct1 = Math.max(0f, Math.min(1f, t1));
         if (ct1 > ct0) {
-          float p0 = ct0 * ct0 * 0.45f + ct0 * 0.55f;
-          float p1 = ct1 * ct1 * 0.45f + ct1 * 0.55f;
+          float p0 = ct0 * ct0 * 0.5f + ct0 * 0.5f;
+          float p1 = ct1 * ct1 * 0.5f + ct1 * 0.5f;
           float y0 = topY + span * p0;
           float y1 = topY + span * p1;
           centerDash.setStrokeWidth(dp(2.5f) + dp(3.5f) * p1);
@@ -631,7 +667,7 @@ def patch_home_java():
         long now = SystemClock.uptimeMillis();
         float dt = Math.min(0.05f, (now - lastFrame) / 1000f);
         lastFrame = now;
-        phase = (phase + speedMps * 0.22f * dt) % 1.0f;
+        phase = (phase + speedMps * 0.24f * dt) % 1.0f;
         postInvalidateOnAnimation();
       }
     }
@@ -717,7 +753,6 @@ def patch_map_limits():
             continue
         txt = path.read_text(encoding="utf-8", errors="ignore")
         new_txt = txt
-        # Çevrimdışı harita bölge seçerken yüksek karo sınırlarını genişlet
         new_txt = re.sub(r"\b(MAX_TILES|maxTiles)\s*=\s*\d+", r"\1 = 250000", new_txt)
         new_txt = re.sub(r"\btiles\s*>\s*5000\b", "tiles > 120000", new_txt)
         new_txt = re.sub(r"\btiles\s*>\s*15000\b", "tiles > 250000", new_txt)
