@@ -521,6 +521,7 @@ def patch_home_java():
         if old_car_info in src:
             src = src.replace(old_car_info, new_car_info, 1)
 
+        # Aracı bize doğru (aşağı) çekip arka lastiklerini yolun başlangıç çizgisine oturtma
         old_stage = """    FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
     cl.bottomMargin = dp(16);
     stage.addView(carImg, cl);"""
@@ -530,7 +531,7 @@ def patch_home_java():
     rvl.bottomMargin = dp(4);
     stage.addView(roadView, rvl);
     FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-    cl.bottomMargin = dp(68);
+    cl.bottomMargin = dp(50);
     stage.addView(carImg, cl);"""
 
         if old_stage in src:
@@ -603,7 +604,7 @@ def patch_home_java():
       float w = getWidth(), h = getHeight();
       if (w <= 0 || h <= 0) return;
       float cx = w * 0.5f;
-      float topY = h * 0.03f;
+      float topY = h * 0.04f;
       float botY = h * 0.99f;
       float topHalf = w * 0.13f;
       float botHalf = w * 0.47f;
