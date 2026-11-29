@@ -18,27 +18,28 @@ jobs:
           curl -L -o original.zip https://github.com/Kesh-2k/kesh-car-launcher/archive/refs/tags/v1.1.0.zip
           unzip -q original.zip
 
-      - name: Edit project (V12 - Smart Headlight Sensor)
+      - name: Edit project (V13 - Kesin Araba Gorseli Yamasi)
         run: |
           cat << 'EOF' > fix.py
           import os
           import re
+          import glob
           import shutil
 
           base_dir = "./kesh-car-launcher-1.1.0"
 
-          # 1. Copy car drawables if present in repository root
+          # 1. Resimleri drawable klasörüne kopyala
           drawable_dir = os.path.join(base_dir, "app/src/main/res/drawable")
           os.makedirs(drawable_dir, exist_ok=True)
 
           for img_name in ("car_off.png", "car_on.png"):
               if os.path.exists(img_name):
                   shutil.copy(img_name, os.path.join(drawable_dir, img_name))
-                  print(f"Copied {img_name} to drawable/")
+                  print(f"Kopyalandi: {img_name}")
               else:
-                  print(f"Warning: {img_name} not found in repo root.")
+                  raise FileNotFoundError(f"HATA: {img_name} bulunamadi!")
 
-          # 2. Update strings.xml
+          # 2. strings.xml Türkçe çeviriler
           strings_path = os.path.join(base_dir, "app/src/main/res/values/strings.xml")
           if os.path.exists(strings_path):
               with open(strings_path, "r", encoding="utf-8") as f:
@@ -47,7 +48,7 @@ jobs:
               replacements = {
                   r'<string name="car_label">MY CAR</string>': '<string name="car_label">ARABAM</string>',
                   r'<string name="car_default_name">Your car</string>': '<string name="car_default_name">Fiat Linea 2012</string>',
-                  r'<string name="car_default_details">Tap Edit to add its name and a photo</string>': '<string name="car_default_details">Fiat Linea 2012 · Gümüş</string>',
+                  r'<string name="car_default_details">Tap Edit to add its name and a photo</string>': '<string name="car_default_details">16 ALJ 169 · Gümüş</string>',
                   r'<string name="car_edit">✎  Edit</string>': '<string name="car_edit">✎  Düzenle</string>',
                   r'<string name="car_remove_photo">Remove photo</string>': '<string name="car_remove_photo">Fotoğrafı Kaldır</string>',
                   r'<string name="you_are_on">YOU ARE ON</string>': '<string name="you_are_on">KONUM</string>',
@@ -68,15 +69,30 @@ jobs:
               with open(strings_path, "w", encoding="utf-8") as f:
                   f.write(content)
 
-          # 3. Update Home.java
-          home_path = os.path.join(
-              base_dir, "app/src/main/java/io/github/kesh2k/keshcar/Home.java"
-          )
+          # 3. Layout XML dosyalarındaki varsayılan araba görselini bul ve değiştir
+          for xml_path in glob.glob(os.path.join(base_dir, "app/src/main/res/layout/*.xml")):
+              with open(xml_path, "r", encoding="utf-8") as f:
+                  xml_content = f.read()
+              # Varsayılan araba vektörünü car_off ile değiştir ve fitCenter yap
+              new_xml = re.sub(r'android:src="@drawable/[^"]*car[^"]*"', 'android:src="@drawable/car_off"', xml_content, flags=re.IGNORECASE)
+              new_xml = re.sub(r'app:srcCompat="@drawable/[^"]*car[^"]*"', 'app:srcCompat="@drawable/car_off"', new_xml, flags=re.IGNORECASE)
+              if new_xml != xml_content:
+                  print(f"XML guncellendi: {xml_path}")
+                  with open(xml_path, "w", encoding="utf-8") as f:
+                      f.write(new_xml)
+
+          # 4. Home.java içindeki tüm araba görseli atamalarını bul ve Gece/Gündüz moduna bağla
+          home_path = os.path.join(base_dir, "app/src/main/java/io/github/kesh2k/keshcar/Home.java")
           if os.path.exists(home_path):
               with open(home_path, "r", encoding="utf-8") as f:
                   content = f.read()
 
-              # Music button
+              print("--- Home.java icindeki setImageResource satirlari ---")
+              for line in content.splitlines():
+                  if "setImage" in line or "drawable" in line:
+                      print(line.strip())
+
+              # Müzik butonu
               pattern_play = re.compile(r"bPlay\.setOnClickListener\(v -> \{.*?\}\);", re.DOTALL)
               new_play = """bPlay.setOnClickListener(v -> {
               if (ctl == null) {
@@ -92,7 +108,7 @@ jobs:
           });"""
               content = pattern_play.sub(new_play, content)
 
-              # Navigation button
+              # Navigasyon butonu
               pattern_go = re.compile(r"go\.setOnClickListener\(v -> \{.*?\}\);", re.DOTALL)
               new_go = """go.setOnClickListener(v -> {
               android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("geo:0,0?q="));
@@ -101,7 +117,16 @@ jobs:
           });"""
               content = pattern_go.sub(new_go, content)
 
-              # Night mode listener
+              # Gece modu ifadesi
+              night_expr = (
+                  "((getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) "
+                  "== android.content.res.Configuration.UI_MODE_NIGHT_YES ? R.drawable.car_on : R.drawable.car_off)"
+              )
+
+              # R.drawable içinde "car" geçen her türlü varsayılan kaynağı yakala
+              content = re.sub(r"R\.drawable\.[a-zA-Z0-9_]*car[a-zA-Z0-9_]*", night_expr, content, flags=re.IGNORECASE)
+
+              # Gece modu değişince ekranı yenile
               night_code = """
           @Override
           public void onConfigurationChanged(android.content.res.Configuration newConfig) {
@@ -112,22 +137,6 @@ jobs:
               last_brace = content.rfind("}")
               if last_brace != -1:
                   content = content[:last_brace] + night_code + content[last_brace:]
-
-              # Car image binding
-              target_image = "carImg.setImageResource(R.drawable.ic_car);"
-              night_expr = (
-                  "(getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) "
-                  "== android.content.res.Configuration.UI_MODE_NIGHT_YES ? R.drawable.car_on : R.drawable.car_off"
-              )
-              if target_image in content:
-                  new_image_code = f"carImg.setImageResource({night_expr});"
-                  content = content.replace(target_image, new_image_code)
-              else:
-                  content = re.sub(
-                      r"setImageResource\(R\.drawable\.(ic_car|car_default|car)\)",
-                      f"setImageResource({night_expr})",
-                      content,
-                  )
 
               with open(home_path, "w", encoding="utf-8") as f:
                   f.write(content)
@@ -158,5 +167,5 @@ jobs:
         uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: kesh-car-turkce-v12
+          name: kesh-car-turkce-v13
           path: kesh-car-launcher-1.1.0/app/build/outputs/apk/debug/*.apk
