@@ -241,57 +241,51 @@ def patch_strings_xml():
     return present_keys
 
 
+def strip_old_road_and_car_blocks(src: str) -> str:
+    src = re.sub(
+        r"\n?\s*RoadMotionView\s+roadView;\s*\n\s*boolean\s+carMoving;\s*",
+        "\n",
+        src,
+    )
+    src = re.sub(
+        r"\n?\s*void\s+updateCarMotion\s*\(\s*float\s+mps\s*\)\s*\{[\s\S]*?\n\s*\}\s*\n(?=\s*class\s+RoadMotionView\b)",
+        "\n",
+        src,
+    )
+    src = re.sub(
+        r"\n?\s*class\s+RoadMotionView\s+extends\s+View\s*\{[\s\S]*?\n\s*\}\s*\n",
+        "\n",
+        src,
+    )
+    src = re.sub(
+        r"\s*roadView\s*=\s*new\s+RoadMotionView\(this\);\s*\n\s*FrameLayout\.LayoutParams\s+rvl\s*=\s*new\s+FrameLayout\.LayoutParams\([^;]*\);\s*\n\s*rvl\.bottomMargin\s*=\s*dp\(\d+\);\s*\n\s*stage\.addView\(roadView,\s*rvl\);\s*\n",
+        "\n",
+        src,
+    )
+    src = re.sub(
+        r"\n\s*updateCarMotion\(lastMps\);\s*",
+        "\n",
+        src,
+    )
+    return src
+
+
 def patch_home_java():
     home_files = [p for p in ROOT.rglob("Home.java") if "build" not in p.parts]
     for hf in home_files:
         src = hf.read_text(encoding="utf-8", errors="ignore")
+        src = strip_old_road_and_car_blocks(src)
 
-        old_right = """    quick = glassBg(dp(26));
-    quick.setOrientation(LinearLayout.HORIZONTAL);
-    quick.setGravity(Gravity.CENTER);
-    right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));
-    buildStatus();
-    LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, 0, 1);
-    mlp.topMargin = dp(14);
-    right.addView(buildMedia(), mlp);"""
+        if "buildWeatherWidget()" not in src:
+            src = re.sub(
+                r"(right\.addView\(quick,\s*new\s+LinearLayout\.LayoutParams\(-1,\s*dp\(\d+\)\)\);)",
+                r"\1\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(92));\n    wlp.topMargin = dp(12);\n    right.addView(buildWeatherWidget(), wlp);",
+                src,
+                count=1,
+            )
 
-        new_right = """    quick = glassBg(dp(26));
-    quick.setOrientation(LinearLayout.HORIZONTAL);
-    quick.setGravity(Gravity.CENTER);
-    right.addView(quick, new LinearLayout.LayoutParams(-1, dp(132)));
-    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(92));
-    wlp.topMargin = dp(12);
-    right.addView(buildWeatherWidget(), wlp);
-    buildStatus();
-    LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, 0, 1);
-    mlp.topMargin = dp(12);
-    right.addView(buildMedia(), mlp);"""
-
-        if old_right in src:
-            src = src.replace(old_right, new_right, 1)
-
-        src = src.replace(
-            "int quickH = shortScreen ? dp(124) : dp(170);\n    int mediaH = innerH - quickH - dp(14);",
-            "int quickH = shortScreen ? dp(108) : dp(132);\n    int weatherH = dp(92);\n    int mediaH = innerH - quickH - weatherH - dp(24);",
-            1,
-        )
-
-        old_status = """  void buildStatus() {
-    wifiIc = new Glyph(Glyph.WIFI);
-    btIc = new Glyph(Glyph.BT);
-    wIc = new Glyph(Glyph.CLOUD);
-    wifiBg = circleBg(0xFF3B82F6);
-    btBg = circleBg(0xFF6366F1);
-    View w = statusTile(wifiBg, wifiIc, getString(R.string.wifi), 0);
-    View b = statusTile(btBg, btIc, getString(R.string.bluetooth), 1);
-    View t = statusTile(circleBg(0xFFF59E0B), wIc, "--°", 2);
-    w.setOnClickListener(v -> { if (!start(new Intent("android.settings.panel.action.WIFI"))) start(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)); });
-    b.setOnClickListener(v -> { if (!open("com.jancar.bluetooth", "com.jancar.bluetooth.activity.MainActivity")) start(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); });
-    t.setOnClickListener(v -> { lastWeatherAt = 0; maybeWeather(); });
-    wSub.setText(R.string.weather_searching);
-  }"""
-
-        new_status = """  TextView wLoc, wRange, wAlert, qAppVal, qAppSub;
+        if "boolean isWinterTireSeason()" not in src:
+            helper_methods = """  TextView wLoc, wRange, wAlert, qAppVal, qAppSub;
   ImageView qAppIv;
   GradientDrawable qAppBg;
   static final int QUICK_SLOT = 99;
@@ -384,166 +378,7 @@ def patch_home_java():
     return card;
   }
 
-  void updateQuickAppTile() {
-    if (qAppIv == null) return;
-    android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
-    String pkg = sp.getString("quick_app_pkg", null);
-    String cls = sp.getString("quick_app_cls", null);
-    String lbl = sp.getString("quick_app_lbl", null);
-    Intent it = pkg == null ? null : launchIntent(pkg, cls);
-    Drawable ic = null;
-    if (it != null) {
-      try { ic = getPackageManager().getActivityIcon(it); } catch (Exception ignored) {}
-    }
-    if (ic != null) {
-      qAppIv.setPadding(dp(8), dp(8), dp(8), dp(8));
-      qAppIv.setImageDrawable(ic);
-      qAppBg.setColor(0x26FFFFFF);
-      qAppVal.setText(lbl != null && !lbl.isEmpty() ? lbl : pmLabel(pkg));
-      qAppSub.setText("Kısayol");
-    } else {
-      qAppIv.setPadding(dp(18), dp(18), dp(18), dp(18));
-      qAppIv.setImageDrawable(new Plus());
-      qAppBg.setColor(0x33FFFFFF);
-      qAppVal.setText("Uygulama");
-      qAppSub.setText("Ekle");
-    }
-  }
-
-  void buildStatus() {
-    wifiIc = new Glyph(Glyph.WIFI);
-    btIc = new Glyph(Glyph.BT);
-    wifiBg = circleBg(0xFF3B82F6);
-    btBg = circleBg(0xFF6366F1);
-    qAppBg = circleBg(0x33FFFFFF);
-    View w = statusTile(wifiBg, wifiIc, getString(R.string.wifi), 0);
-    View b = statusTile(btBg, btIc, getString(R.string.bluetooth), 1);
-
-    LinearLayout q = new LinearLayout(this);
-    q.setOrientation(LinearLayout.VERTICAL);
-    q.setGravity(Gravity.CENTER);
-    q.setPadding(dp(6), 0, dp(6), 0);
-    qAppIv = new ImageView(this);
-    qAppIv.setBackground(qAppBg);
-    qAppIv.setElevation(dp(6));
-    q.addView(qAppIv, new LinearLayout.LayoutParams(dp(64), dp(64)));
-    qAppVal = text(15, TXT, "sans-serif-medium");
-    qAppVal.setSingleLine(true);
-    qAppVal.setEllipsize(TextUtils.TruncateAt.END);
-    qAppVal.setGravity(Gravity.CENTER);
-    qAppVal.setPadding(0, dp(8), 0, 0);
-    q.addView(qAppVal, new LinearLayout.LayoutParams(-1, -2));
-    qAppSub = text(12, MUTED, "sans-serif");
-    qAppSub.setSingleLine(true);
-    qAppSub.setEllipsize(TextUtils.TruncateAt.END);
-    qAppSub.setGravity(Gravity.CENTER);
-    q.addView(qAppSub, new LinearLayout.LayoutParams(-1, -2));
-    press(q);
-    quick.addView(q, new LinearLayout.LayoutParams(0, -1, 1));
-    updateQuickAppTile();
-
-    q.setOnClickListener(v -> {
-      android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
-      String pkg = sp.getString("quick_app_pkg", null);
-      String cls = sp.getString("quick_app_cls", null);
-      if (pkg != null && open(pkg, cls)) return;
-      openDrawer(QUICK_SLOT);
-    });
-    q.setOnLongClickListener(v -> { openDrawer(QUICK_SLOT); return true; });
-
-    w.setOnClickListener(v -> { if (!start(new Intent("android.settings.panel.action.WIFI"))) start(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)); });
-    b.setOnClickListener(v -> { if (!open("com.jancar.bluetooth", "com.jancar.bluetooth.activity.MainActivity")) start(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); });
-  }"""
-
-        if old_status in src:
-            src = src.replace(old_status, new_status, 1)
-
-        src = src.replace(
-            "if (slot >= 0 && loadFavs()[slot] != null) {",
-            "if (slot == QUICK_SLOT && getSharedPreferences(\"home\", MODE_PRIVATE).getString(\"quick_app_pkg\", null) != null) {\n      TextView rmQ = text(17, 0xFFFDA4AF, \"sans-serif-medium\");\n      rmQ.setText(R.string.remove_shortcut);\n      rmQ.setPadding(dp(20), dp(10), dp(20), dp(10));\n      rmQ.setOnClickListener(v -> { closeDrawer(); getSharedPreferences(\"home\", MODE_PRIVATE).edit().remove(\"quick_app_pkg\").remove(\"quick_app_cls\").remove(\"quick_app_lbl\").apply(); updateQuickAppTile(); });\n      head.addView(rmQ);\n    } else if (slot >= 0 && slot < SLOTS && loadFavs()[slot] != null) {",
-            1,
-        )
-        src = src.replace(
-            "if (slot >= 0) { saveFav(slot, new String[]{names.get(idx.get(p)), r.activityInfo.packageName, r.activityInfo.name}); return; }",
-            "if (slot == QUICK_SLOT) { getSharedPreferences(\"home\", MODE_PRIVATE).edit().putString(\"quick_app_pkg\", r.activityInfo.packageName).putString(\"quick_app_cls\", r.activityInfo.name).putString(\"quick_app_lbl\", names.get(idx.get(p))).apply(); updateQuickAppTile(); return; }\n      if (slot >= 0) { saveFav(slot, new String[]{names.get(idx.get(p)), r.activityInfo.packageName, r.activityInfo.name}); return; }",
-            1,
-        )
-        src = src.replace("updateCanChip();", "updateCanChip(); updateQuickAppTile();", 1)
-
-        old_weather_ui = """          String extra = "   ↑" + max + "° ↓" + min + "°";
-          android.text.SpannableString sp = new android.text.SpannableString(t + "°" + extra);
-          int st = sp.length() - extra.length();
-          sp.setSpan(new android.text.style.RelativeSizeSpan(0.75f), st, sp.length(), 0);
-          sp.setSpan(new android.text.style.ForegroundColorSpan(MUTED), st, sp.length(), 0);
-          wVal.setText(sp);
-          wSub.setText(weatherText(code));"""
-
-        new_weather_ui = """          wVal.setText(t + "°");
-          if (wRange != null) wRange.setText("↑" + max + "° ↓" + min + "°");
-          wSub.setText(weatherText(code));
-          if (wAlert != null) {
-            String alertTxt = buildWeatherAlertText(t, code);
-            wAlert.setText(alertTxt);
-            wAlert.setVisibility(alertTxt.isEmpty() ? View.GONE : View.VISIBLE);
-            wAlert.setTextColor(t <= 0 ? 0xFF38BDF8 : (t <= 7 ? 0xFFFBBF24 : 0xFF93C5FD));
-          }"""
-
-        if old_weather_ui in src:
-            src = src.replace(old_weather_ui, new_weather_ui, 1)
-
-        src = src.replace(
-            "        street.setText(r);",
-            "        street.setText(r);\n        if (wLoc != null) { String[] parts = r.split(\" · \"); wLoc.setText(parts[parts.length - 1]); }",
-        )
-        src = src.replace(
-            "        if (!txt.equals(offlineShown)) { street.setText(txt); offlineShown = txt; }",
-            "        if (!txt.equals(offlineShown)) { street.setText(txt); offlineShown = txt; if (wLoc != null && city != null) wLoc.setText(city); }",
-        )
-
-        old_car_info = """  void showCarInfo() {
-    android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
-    String n = sp.getString("car_name", ""), d = sp.getString("car_details", "");
-    carName.setText(n.isEmpty() ? getString(R.string.car_default_name) : n);
-    carDetails.setText(n.isEmpty() && d.isEmpty() ? getString(R.string.car_default_details) : d);
-  }"""
-
-        new_car_info = """  void showCarInfo() {
-    android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
-    String n = sp.getString("car_name", ""), d = sp.getString("car_details", "");
-    if (d.contains("Gümüş")) {
-      d = d.replace("Gümüş", "Beyaz");
-      sp.edit().putString("car_details", d).apply();
-    }
-    carName.setText(n.isEmpty() ? "Fiat Linea 2012" : n);
-    carDetails.setText(d.isEmpty() ? "16 ALJ 169 • Beyaz" : d);
-  }"""
-
-        if old_car_info in src:
-            src = src.replace(old_car_info, new_car_info, 1)
-
-        # Aracı bize doğru (aşağı) çekip arka lastiklerini yolun başlangıç çizgisine oturtma
-        old_stage = """    FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-    cl.bottomMargin = dp(16);
-    stage.addView(carImg, cl);"""
-
-        new_stage = """    roadView = new RoadMotionView(this);
-    FrameLayout.LayoutParams rvl = new FrameLayout.LayoutParams(-1, dp(156), Gravity.BOTTOM);
-    rvl.bottomMargin = dp(4);
-    stage.addView(roadView, rvl);
-    FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-    cl.bottomMargin = dp(50);
-    stage.addView(carImg, cl);"""
-
-        if old_stage in src:
-            src = src.replace(old_stage, new_stage, 1)
-
-        old_show_speed = """  void showSpeed() {
-    if (lastMps < 0) return;
-    int v = Math.round(lastMps * (mph ? 2.2369363f : 3.6f));
-    setIfChanged(speedNum, String.valueOf(v < 2 ? 0 : v));
-  }"""
-
-        new_show_speed = """  RoadMotionView roadView;
+  RoadMotionView roadView;
   boolean carMoving;
 
   void updateCarMotion(float mps) {
@@ -575,12 +410,12 @@ def patch_home_java():
 
     RoadMotionView(Context c) {
       super(c);
-      roadFill.setColor(0x52050914);
-      groundShadow.setColor(0xAA02040A);
-      edgeLine.setColor(0xF2FFFFFF);
+      roadFill.setColor(0x58050914);
+      groundShadow.setColor(0xBC02040A);
+      edgeLine.setColor(0xF5FFFFFF);
       edgeLine.setStyle(Paint.Style.STROKE);
       edgeLine.setStrokeCap(Paint.Cap.ROUND);
-      centerDash.setColor(0xFAFFFFFF);
+      centerDash.setColor(0xFCFFFFFF);
       centerDash.setStyle(Paint.Style.STROKE);
       centerDash.setStrokeCap(Paint.Cap.ROUND);
     }
@@ -604,12 +439,12 @@ def patch_home_java():
       float w = getWidth(), h = getHeight();
       if (w <= 0 || h <= 0) return;
       float cx = w * 0.5f;
-      float topY = h * 0.04f;
+      float topY = 0f;
       float botY = h * 0.99f;
-      float topHalf = w * 0.13f;
-      float botHalf = w * 0.47f;
+      float topHalf = w * 0.12f;
+      float botHalf = w * 0.49f;
 
-      shadowRect.set(cx - w * 0.17f, 0f, cx + w * 0.17f, dp(14f));
+      shadowRect.set(cx - w * 0.16f, 0f, cx + w * 0.16f, dp(12f));
       cv.drawOval(shadowRect, groundShadow);
 
       roadPath.reset();
@@ -621,12 +456,12 @@ def patch_home_java():
       cv.drawPath(roadPath, roadFill);
 
       if (headlightGlow || speedMps > 0.6f) {
-        float beamTop = topY + dp(4f);
-        float beamBot = h * 0.72f;
-        float beamRadius = w * 0.34f;
+        float beamTop = dp(2f);
+        float beamBot = h * 0.74f;
+        float beamRadius = w * 0.36f;
         android.graphics.RadialGradient rg = new android.graphics.RadialGradient(
-            cx, beamTop + (beamBot - beamTop) * 0.25f, beamRadius,
-            new int[]{0x66FFF3C4, 0x2EE0F2FE, 0x00000000},
+            cx, beamTop + (beamBot - beamTop) * 0.22f, beamRadius,
+            new int[]{0x70FFF3C4, 0x34E0F2FE, 0x00000000},
             new float[]{0f, 0.55f, 1f},
             android.graphics.Shader.TileMode.CLAMP
         );
@@ -667,75 +502,59 @@ def patch_home_java():
       }
     }
   }
+"""
+            src = re.sub(
+                r"(void\s+showSpeed\s*\(\s*\)\s*\{)",
+                helper_methods + r"\n  \1",
+                src,
+                count=1,
+            )
 
-  void showSpeed() {
-    if (lastMps < 0) return;
-    int v = Math.round(lastMps * (mph ? 2.2369363f : 3.6f));
-    setIfChanged(speedNum, String.valueOf(v < 2 ? 0 : v));
-    updateCarMotion(lastMps);
-  }"""
+        stage_pattern = re.compile(
+            r"([ \t]*)(?:FrameLayout\.LayoutParams\s+)?(\w+)\s*=\s*new\s+FrameLayout\.LayoutParams\([^;]*\);\s*\n\s*\2\.bottomMargin\s*=\s*dp\(\d+\);\s*\n\s*stage\.addView\(carImg,\s*\2\);",
+            re.MULTILINE,
+        )
+        m = stage_pattern.search(src)
+        if m:
+            indent, lp_name = m.group(1), m.group(2)
+            replacement = (
+                f"{indent}roadView = new RoadMotionView(this);\n"
+                f"{indent}FrameLayout.LayoutParams rvl = new FrameLayout.LayoutParams(-1, dp(196), Gravity.BOTTOM);\n"
+                f"{indent}rvl.bottomMargin = dp(2);\n"
+                f"{indent}stage.addView(roadView, rvl);\n"
+                f"{indent}FrameLayout.LayoutParams {lp_name} = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);\n"
+                f"{indent}{lp_name}.bottomMargin = dp(18);\n"
+                f"{indent}stage.addView(carImg, {lp_name});"
+            )
+            src = src[: m.start()] + replacement + src[m.end() :]
 
-        if old_show_speed in src:
-            src = src.replace(old_show_speed, new_show_speed, 1)
+        src = re.sub(
+            r"(void\s+showSpeed\s*\(\s*\)\s*\{[\s\S]*?)(setIfChanged\(\s*speedNum\s*,[^;]+;\s*\n)(\s*\})",
+            r"\1\2        updateCarMotion(lastMps);\n\3",
+            src,
+            count=1,
+        )
 
-        old_load_car = """    if (!f.isFile()) { carImg.setImageResource(R.drawable.car_generic); return; }"""
-        new_load_car = """    if (!f.isFile()) {
-      int resId = getResources().getIdentifier(carMoving ? "car_on" : "car_off", "drawable", getPackageName());
-      carImg.setImageResource(resId != 0 ? resId : R.drawable.car_generic);
-      return;
-    }"""
-        if old_load_car in src:
-            src = src.replace(old_load_car, new_load_car, 1)
+        src = re.sub(
+            r'carName\.setText\([^;]+\);',
+            'carName.setText(n.isEmpty() ? "Fiat Linea 2012" : n);',
+            src,
+            count=1,
+        )
+        src = re.sub(
+            r'carDetails\.setText\([^;]+\);',
+            'carDetails.setText(d.isEmpty() ? "16 ALJ 169 • Beyaz" : d);',
+            src,
+            count=1,
+        )
 
-        old_where_to = """    go.setOnClickListener(v -> { if (!open("com.waze", null)) open("com.google.android.apps.maps", null); });"""
-        new_where_to = """    go.setOnClickListener(v -> openNavChooser());"""
-        if old_where_to in src:
-            src = src.replace(old_where_to, new_where_to, 1)
-
-        nav_helper = """  void openNavChooser() {
-    PackageManager pm = getPackageManager();
-    Intent geo = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("geo:0,0?q="));
-    List<ResolveInfo> list = pm.queryIntentActivities(geo, 0);
-    final List<ResolveInfo> apps = new ArrayList<>();
-    java.util.Set<String> seen = new java.util.HashSet<>();
-    if (list != null) {
-      for (ResolveInfo r : list) {
-        String pkg = r.activityInfo.packageName;
-        if (!pkg.equals(getPackageName()) && seen.add(pkg)) apps.add(r);
-      }
-    }
-    String[] extraNavs = {"com.generalmagic.magicearth", "com.waze", "com.google.android.apps.maps", "ru.yandex.yandexmaps", "ru.yandex.yandexnavi", "com.here.app.maps", "com.sygic.aura"};
-    for (String pkg : extraNavs) {
-      if (seen.contains(pkg)) continue;
-      Intent li = pm.getLaunchIntentForPackage(pkg);
-      if (li != null) {
-        ResolveInfo ri = pm.resolveActivity(li, 0);
-        if (ri != null && seen.add(pkg)) apps.add(ri);
-      }
-    }
-    if (apps.isEmpty()) {
-      Toast.makeText(this, "Yüklü navigasyon uygulaması bulunamadı", Toast.LENGTH_SHORT).show();
-      return;
-    }
-    if (apps.size() == 1) {
-      open(apps.get(0).activityInfo.packageName, null);
-      return;
-    }
-    String[] labels = new String[apps.size()];
-    for (int i = 0; i < apps.size(); i++) labels[i] = String.valueOf(apps.get(i).loadLabel(pm));
-    AlertDialog d = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-        .setTitle("Navigasyon Uygulaması Seç")
-        .setItems(labels, (dlg, which) -> open(apps.get(which).activityInfo.packageName, null))
-        .setNegativeButton(R.string.cancel, null)
-        .create();
-    d.setOnDismissListener(x -> immersive());
-    d.show();
-  }
-
-  Intent launchIntent(String pkg, String act) {"""
-
-        if "  Intent launchIntent(String pkg, String act) {" in src:
-            src = src.replace("  Intent launchIntent(String pkg, String act) {", nav_helper, 1)
+        if "buildWeatherAlertText(t, code)" not in src:
+            src = re.sub(
+                r"(wSub\.setText\(weatherText\(code\)\);\s*\n)",
+                r"\1          if (wAlert != null) {\n            String alertTxt = buildWeatherAlertText(t, code);\n            wAlert.setText(alertTxt);\n            wAlert.setVisibility(alertTxt.isEmpty() ? View.GONE : View.VISIBLE);\n            wAlert.setTextColor(t <= 0 ? 0xFF38BDF8 : (t <= 7 ? 0xFFFBBF24 : 0xFF93C5FD));\n          }\n",
+                src,
+                count=1,
+            )
 
         hf.write_text(src, encoding="utf-8")
 
