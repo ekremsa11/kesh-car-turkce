@@ -46,6 +46,17 @@ if os.path.exists(strings_path):
         '>MAP SERVER<': '>HARİTA SUNUCUSU<',
         '>OpenStreetMap (default)<': '>OpenStreetMap (varsayılan)<',
         '>Your own server or a provider that allows offline use lets you download bigger areas.<': '>Kendi sunucunuz veya çevrimdışı kullanıma izin veren sağlayıcı daha büyük alan indirmenizi sağlar.<',
+        '>Change server...<': '>Sunucuyu değiştir...<',
+        '>OFFLINE STREET NAMES<': '>ÇEVRİMDIŞI SOKAK İSİMLERİ<',
+        '>Load a streets.bin built for your region (see the README) to show street names without internet.<': '>İnternetsiz sokak isimlerini göstermek için bölgenize özel oluşturulmuş streets.bin dosyasını yükleyin.<',
+        '>Import streets.bin...<': '>streets.bin içe aktar...<',
+        '>Search a city or place<': '>Şehir veya yer ara<',
+        '>Search<': '>Ara<',
+        '>OFFLINE MAP - MOVE AND ZOOM THE MAP TO FIT THE AREA IN THE FRAME<': '>ÇEVRİMDIŞI HARİTA - ALANI ÇERÇEVEYE SIĞDIRMAK İÇİN HARİTAYI KAYDIRIN VE YAKINLAŞTIRIN<',
+        '>Too big for the OpenStreetMap servers (they allow 250 detailed tiles per download). Zoom in, lower the detail or set your own map server in Settings.<': '>OpenStreetMap sunucuları için çok büyük (indirme başına en fazla 250 detaylı karo). Yakınlaştırın, detayı düşürün veya Ayarlar üzerinden kendi harita sunucunuzu girin.<',
+        '>Detail: medium<': '>Detay: orta<',
+        '>Cancel<': '>İptal<',
+        '>Download<': '>İndir<',
         '>Close<': '>Kapat<',
     }
 
@@ -55,8 +66,8 @@ if os.path.exists(strings_path):
     with open(strings_path, "w", encoding="utf-8") as f:
         f.write(content)
 
-# 3. Layout XML dosyalarındaki varsayılan araba görseli ve sabit İngilizce metinler
-for xml_path in glob.glob(os.path.join(base_dir, "app/src/main/res/layout/*.xml")):
+# 3. Tüm res/layout XML dosyalarında sabit İngilizce metinleri Türkçeleştir ve varsayılan araba görselini güncelle
+for xml_path in glob.glob(os.path.join(base_dir, "app/src/main/res/layout*/*.xml")):
     with open(xml_path, "r", encoding="utf-8") as f:
         xml_content = f.read()
     new_xml = re.sub(r'android:src="@drawable/[^"]*car[^"]*"', 'android:src="@drawable/car_off"', xml_content, flags=re.IGNORECASE)
@@ -65,8 +76,23 @@ for xml_path in glob.glob(os.path.join(base_dir, "app/src/main/res/layout/*.xml"
         'android:text="Settings"': 'android:text="Ayarlar"',
         'android:text="SPEED AND DISTANCE"': 'android:text="HIZ VE MESAFE"',
         'android:text="OFFLINE MAPS"': 'android:text="ÇEVRİMDIŞI HARİTALAR"',
+        'android:text="No offline maps yet. Choose an area to keep its map on the unit and use it without internet."': 'android:text="Henüz çevrimdışı harita yok. Haritayı cihazda tutup internetsiz kullanmak için bir bölge seçin."',
         'android:text="+ Choose an area to download"': 'android:text="+ İndirilecek bölge seç"',
         'android:text="MAP SERVER"': 'android:text="HARİTA SUNUCUSU"',
+        'android:text="OpenStreetMap (default)"': 'android:text="OpenStreetMap (varsayılan)"',
+        'android:text="Your own server or a provider that allows offline use lets you download bigger areas."': 'android:text="Kendi sunucunuz veya çevrimdışı kullanıma izin veren sağlayıcı daha büyük alan indirmenizi sağlar."',
+        'android:text="Change server..."': 'android:text="Sunucuyu değiştir..."',
+        'android:text="OFFLINE STREET NAMES"': 'android:text="ÇEVRİMDIŞI SOKAK İSİMLERİ"',
+        'android:text="Load a streets.bin built for your region (see the README) to show street names without internet."': 'android:text="İnternetsiz sokak isimlerini göstermek için bölgenize özel oluşturulmuş streets.bin dosyasını yükleyin."',
+        'android:text="Import streets.bin..."': 'android:text="streets.bin içe aktar..."',
+        'android:hint="Search a city or place"': 'android:hint="Şehir veya yer ara"',
+        'android:text="Search a city or place"': 'android:text="Şehir veya yer ara"',
+        'android:text="Search"': 'android:text="Ara"',
+        'android:text="OFFLINE MAP - MOVE AND ZOOM THE MAP TO FIT THE AREA IN THE FRAME"': 'android:text="ÇEVRİMDIŞI HARİTA - ALANI ÇERÇEVEYE SIĞDIRMAK İÇİN HARİTAYI KAYDIRIN VE YAKINLAŞTIRIN"',
+        'android:text="Too big for the OpenStreetMap servers (they allow 250 detailed tiles per download). Zoom in, lower the detail or set your own map server in Settings."': 'android:text="OpenStreetMap sunucuları için çok büyük (indirme başına en fazla 250 detaylı karo). Yakınlaştırın, detayı düşürün veya Ayarlar üzerinden kendi harita sunucunuzu girin."',
+        'android:text="Detail: medium"': 'android:text="Detay: orta"',
+        'android:text="Cancel"': 'android:text="İptal"',
+        'android:text="Download"': 'android:text="İndir"',
         'android:text="Close"': 'android:text="Kapat"',
     }
     for k, v in xml_exact_map.items():
@@ -123,9 +149,9 @@ public class RoadMotionView extends View {{
             float dt = lastTickMs > 0 ? Math.min((now - lastTickMs) / 1000f, 0.1f) : 0.016f;
             lastTickMs = now;
 
-            if (speedKmh > 2.5f) {{
-                float speedFactor = Math.min(speedKmh / 65f, 2.4f);
-                phase = (phase + dt * (0.45f + speedFactor * 1.15f)) % 1.0f;
+            if (speedKmh > 1.0f) {{
+                float speedFactor = Math.min(speedKmh / 60f, 2.5f);
+                phase = (phase + dt * (0.55f + speedFactor * 1.25f)) % 1.0f;
                 invalidate();
             }}
             handler.postDelayed(this, 16);
@@ -152,9 +178,7 @@ public class RoadMotionView extends View {{
 
     public void setSpeedKmh(float speedKmh) {{
         this.speedKmh = Math.max(0f, speedKmh);
-        if (this.speedKmh <= 2.5f) {{
-            invalidate();
-        }}
+        invalidate();
     }}
 
     @Override
@@ -183,11 +207,11 @@ public class RoadMotionView extends View {{
         boolean isNight = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
 
-        float topY = h * 0.12f;
-        float botY = h * 0.98f;
+        float topY = h * 0.10f;
+        float botY = h * 0.99f;
 
-        float topHalfW = w * 0.16f;
-        float botHalfW = w * 0.46f;
+        float topHalfW = w * 0.17f;
+        float botHalfW = w * 0.48f;
         float cx = w * 0.5f;
 
         Path roadPath = new Path();
@@ -197,8 +221,8 @@ public class RoadMotionView extends View {{
         roadPath.lineTo(cx - botHalfW, botY);
         roadPath.close();
 
-        int topColor = isNight ? Color.parseColor("#111622") : Color.parseColor("#252D3F");
-        int botColor = isNight ? Color.parseColor("#1B2234") : Color.parseColor("#353F57");
+        int topColor = isNight ? Color.parseColor("#131826") : Color.parseColor("#273044");
+        int botColor = isNight ? Color.parseColor("#1E263B") : Color.parseColor("#3B4661");
         roadPaint.setStyle(Paint.Style.FILL);
         roadPaint.setShader(new LinearGradient(cx, topY, cx, botY, topColor, botColor, Shader.TileMode.CLAMP));
         canvas.drawPath(roadPath, roadPaint);
@@ -218,13 +242,13 @@ public class RoadMotionView extends View {{
             float halfW0 = topHalfW + (botHalfW - topHalfW) * p0;
             float halfW1 = topHalfW + (botHalfW - topHalfW) * p1;
 
-            float thickness0 = Math.max(2f, (2.5f + p0 * 9f) * (w / 800f));
-            float thickness1 = Math.max(3f, (3.5f + p1 * 12f) * (w / 800f));
+            float thickness0 = Math.max(3f, (3.5f + p0 * 10f) * (w / 800f));
+            float thickness1 = Math.max(4f, (5f + p1 * 14f) * (w / 800f));
 
             boolean isWhite = ((i + (int) (phase * curbBlocks)) % 2) == 0;
             curbPaint.setColor(isWhite
-                    ? Color.argb(isNight ? 210 : 235, 245, 248, 255)
-                    : Color.argb(isNight ? 220 : 225, 15, 18, 26));
+                    ? Color.argb(245, 248, 250, 255)
+                    : Color.argb(245, 14, 17, 24));
 
             Path leftCurb = new Path();
             leftCurb.moveTo(cx - halfW0 - thickness0, y0);
@@ -243,8 +267,8 @@ public class RoadMotionView extends View {{
             canvas.drawPath(rightCurb, curbPaint);
         }}
 
-        edgeLinePaint.setColor(isNight ? Color.argb(140, 220, 228, 245) : Color.argb(155, 255, 255, 255));
-        edgeLinePaint.setStrokeWidth(Math.max(2f, w * 0.003f));
+        edgeLinePaint.setColor(Color.argb(190, 235, 242, 255));
+        edgeLinePaint.setStrokeWidth(Math.max(2.5f, w * 0.0035f));
         canvas.drawLine(cx - topHalfW, topY, cx - botHalfW, botY, edgeLinePaint);
         canvas.drawLine(cx + topHalfW, topY, cx + botHalfW, botY, edgeLinePaint);
 
@@ -252,7 +276,7 @@ public class RoadMotionView extends View {{
         for (int i = 0; i < segments; i++) {{
             float t0 = ((i + phase) / segments);
             t0 = t0 - (float) Math.floor(t0);
-            float t1 = Math.min(1.0f, t0 + 0.09f);
+            float t1 = Math.min(1.0f, t0 + 0.095f);
 
             float p0 = t0 * t0;
             float p1 = t1 * t1;
@@ -263,14 +287,14 @@ public class RoadMotionView extends View {{
             float halfW0 = topHalfW + (botHalfW - topHalfW) * p0;
             float halfW1 = topHalfW + (botHalfW - topHalfW) * p1;
 
-            dashPaint.setColor(isNight ? Color.argb(185, 245, 248, 255) : Color.argb(200, 255, 255, 255));
-            dashPaint.setStrokeWidth(Math.max(2f, (1.5f + p1 * 5.5f) * (w / 800f)));
+            dashPaint.setColor(Color.argb(225, 255, 255, 255));
+            dashPaint.setStrokeWidth(Math.max(2.5f, (2f + p1 * 6f) * (w / 800f)));
             canvas.drawLine(cx, y0, cx, y1, dashPaint);
 
             float inner0 = halfW0 * 0.45f;
             float inner1 = halfW1 * 0.45f;
-            dashPaint.setColor(isNight ? Color.argb(90, 200, 210, 230) : Color.argb(100, 240, 245, 255));
-            dashPaint.setStrokeWidth(Math.max(1.5f, (1.0f + p1 * 3.0f) * (w / 800f)));
+            dashPaint.setColor(Color.argb(120, 220, 230, 248));
+            dashPaint.setStrokeWidth(Math.max(2f, (1.5f + p1 * 3.5f) * (w / 800f)));
             canvas.drawLine(cx - inner0, y0, cx - inner1, y1, dashPaint);
             canvas.drawLine(cx + inner0, y0, cx + inner1, y1, dashPaint);
         }}
@@ -291,6 +315,15 @@ if os.path.exists(home_path):
         '"OFFLINE MAPS"': '"ÇEVRİMDIŞI HARİTALAR"',
         '"+ Choose an area to download"': '"+ İndirilecek bölge seç"',
         '"MAP SERVER"': '"HARİTA SUNUCUSU"',
+        '"OpenStreetMap (default)"': '"OpenStreetMap (varsayılan)"',
+        '"Change server..."': '"Sunucuyu değiştir..."',
+        '"OFFLINE STREET NAMES"': '"ÇEVRİMDIŞI SOKAK İSİMLERİ"',
+        '"Import streets.bin..."': '"streets.bin içe aktar..."',
+        '"Search a city or place"': '"Şehir veya yer ara"',
+        '"Search"': '"Ara"',
+        '"Detail: medium"': '"Detay: orta"',
+        '"Cancel"': '"İptal"',
+        '"Download"': '"İndir"',
         '"Close"': '"Kapat"',
     }
     for src_s, dst_s in java_tr_map.items():
@@ -330,16 +363,21 @@ private RoadMotionView roadMotionView;
 private android.widget.TextView midWeatherTempView;
 private android.widget.TextView midWeatherDescView;
 
-private android.view.View findCarContainerView(android.view.View root) {
+private android.view.View findCarAnchorView(android.view.View root) {
     if (root == null) return null;
-    if (root instanceof android.widget.ImageView) {
-        android.graphics.drawable.Drawable d = ((android.widget.ImageView) root).getDrawable();
-        if (d != null) return root;
+    if (root instanceof android.widget.TextView) {
+        CharSequence cs = ((android.widget.TextView) root).getText();
+        if (cs != null && cs.toString().contains("Fiat Linea 2012")) {
+            android.view.View p = (android.view.View) root.getParent();
+            if (p instanceof android.view.ViewGroup) {
+                return p;
+            }
+        }
     }
     if (root instanceof android.view.ViewGroup) {
         android.view.ViewGroup vg = (android.view.ViewGroup) root;
         for (int i = 0; i < vg.getChildCount(); i++) {
-            android.view.View found = findCarContainerView(vg.getChildAt(i));
+            android.view.View found = findCarAnchorView(vg.getChildAt(i));
             if (found != null) return found;
         }
     }
@@ -348,42 +386,49 @@ private android.view.View findCarContainerView(android.view.View root) {
 
 private void attachRoadMotionView() {
     try {
-        android.view.View carTarget = findViewById(getResources().getIdentifier("carImg", "id", getPackageName()));
-        if (carTarget == null) {
-            carTarget = findViewById(getResources().getIdentifier("car_image", "id", getPackageName()));
-        }
-        if (carTarget == null) {
-            carTarget = findCarContainerView(getWindow().getDecorView());
-        }
-        if (carTarget != null && carTarget.getParent() instanceof android.view.ViewGroup) {
-            android.view.ViewGroup parent = (android.view.ViewGroup) carTarget.getParent();
-            if (roadMotionView == null) {
-                roadMotionView = new RoadMotionView(this);
-                int idx = Math.max(0, parent.indexOfChild(carTarget));
-                parent.addView(roadMotionView, idx, new android.view.ViewGroup.LayoutParams(
-                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                        android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+        android.view.View carArea = findCarAnchorView(getWindow().getDecorView());
+        if (carArea != null && carArea.getParent() instanceof android.view.ViewGroup && roadMotionView == null) {
+            android.view.ViewGroup carCard = (android.view.ViewGroup) carArea;
+            roadMotionView = new RoadMotionView(this);
+            float density = getResources().getDisplayMetrics().density;
+            int roadH = (int) (190 * density);
+            int topOffset = (int) (96 * density);
+
+            if (carCard instanceof android.widget.RelativeLayout) {
+                android.widget.RelativeLayout.LayoutParams rlp = new android.widget.RelativeLayout.LayoutParams(
+                        android.widget.RelativeLayout.LayoutParams.MATCH_PARENT, roadH);
+                rlp.topMargin = topOffset;
+                carCard.addView(roadMotionView, 0, rlp);
+            } else {
+                android.widget.LinearLayout.LayoutParams llp = new android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT, roadH);
+                llp.topMargin = topOffset;
+                carCard.addView(roadMotionView, 1, llp);
             }
         }
     } catch (Exception ignored) {}
 }
 
-private android.view.View findMusicContainerView(android.view.View root) {
+private android.view.View findMusicCardView(android.view.View root) {
     if (root == null) return null;
     if (root instanceof android.widget.TextView) {
         CharSequence cs = ((android.widget.TextView) root).getText();
-        if (cs != null && cs.toString().contains("MÜZİK")) {
-            android.view.View p = (android.view.View) root.getParent();
-            if (p != null && p.getParent() instanceof android.view.ViewGroup) {
-                return p;
+        if (cs != null && (cs.toString().contains("MÜZİK") || cs.toString().contains("See what's playing"))) {
+            android.view.View cur = root;
+            while (cur.getParent() instanceof android.view.ViewGroup) {
+                android.view.ViewGroup parent = (android.view.ViewGroup) cur.getParent();
+                if (parent.getOrientation() == android.widget.LinearLayout.VERTICAL && parent.getChildCount() >= 2) {
+                    return cur;
+                }
+                cur = parent;
             }
-            return root;
+            return (android.view.View) root.getParent();
         }
     }
     if (root instanceof android.view.ViewGroup) {
         android.view.ViewGroup vg = (android.view.ViewGroup) root;
         for (int i = 0; i < vg.getChildCount(); i++) {
-            android.view.View found = findMusicContainerView(vg.getChildAt(i));
+            android.view.View found = findMusicCardView(vg.getChildAt(i));
             if (found != null) return found;
         }
     }
@@ -392,30 +437,14 @@ private android.view.View findMusicContainerView(android.view.View root) {
 
 private void attachWeatherStripAboveMusic() {
     try {
-        android.view.View musicTarget = findViewById(getResources().getIdentifier("bPlay", "id", getPackageName()));
-        if (musicTarget == null) {
-            musicTarget = findViewById(getResources().getIdentifier("musicCard", "id", getPackageName()));
-        }
-        if (musicTarget == null) {
-            musicTarget = findViewById(getResources().getIdentifier("mediaCard", "id", getPackageName()));
-        }
-        if (musicTarget == null) {
-            musicTarget = findMusicContainerView(getWindow().getDecorView());
-        }
-        if (musicTarget != null && musicTarget.getParent() instanceof android.view.ViewGroup) {
-            android.view.ViewGroup parent = (android.view.ViewGroup) musicTarget.getParent();
-            int idx = parent.indexOfChild(musicTarget);
-            if (idx >= 0 && midWeatherTempView == null) {
+        android.view.View musicCard = findMusicCardView(getWindow().getDecorView());
+        if (musicCard != null && musicCard.getParent() instanceof android.view.ViewGroup && midWeatherTempView == null) {
+            android.view.ViewGroup parent = (android.view.ViewGroup) musicCard.getParent();
+            int idx = parent.indexOfChild(musicCard);
+            if (idx >= 0) {
                 float density = getResources().getDisplayMetrics().density;
-                int stripH = (int) (52 * density);
+                int stripH = (int) (48 * density);
                 int padH = (int) (14 * density);
-
-                android.view.ViewGroup.LayoutParams lp = musicTarget.getLayoutParams();
-                if (lp instanceof android.view.ViewGroup.MarginLayoutParams) {
-                    android.view.ViewGroup.MarginLayoutParams mlp = (android.view.ViewGroup.MarginLayoutParams) lp;
-                    mlp.topMargin = mlp.topMargin + stripH + (int) (6 * density);
-                    musicTarget.setLayoutParams(mlp);
-                }
 
                 android.widget.LinearLayout strip = new android.widget.LinearLayout(this);
                 strip.setOrientation(android.widget.LinearLayout.HORIZONTAL);
@@ -423,19 +452,19 @@ private void attachWeatherStripAboveMusic() {
                 strip.setPadding(padH, 0, padH, 0);
 
                 android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-                bg.setColor(android.graphics.Color.parseColor("#24192B3E"));
+                bg.setColor(android.graphics.Color.parseColor("#331C263B"));
                 bg.setCornerRadius(16 * density);
                 strip.setBackground(bg);
 
                 midWeatherTempView = new android.widget.TextView(this);
                 midWeatherTempView.setText("--°");
                 midWeatherTempView.setTextColor(android.graphics.Color.WHITE);
-                midWeatherTempView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 20f);
+                midWeatherTempView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 19f);
                 midWeatherTempView.setTypeface(midWeatherTempView.getTypeface(), android.graphics.Typeface.BOLD);
 
                 midWeatherDescView = new android.widget.TextView(this);
                 midWeatherDescView.setText("Hava Durumu");
-                midWeatherDescView.setTextColor(android.graphics.Color.parseColor("#D6DCEB"));
+                midWeatherDescView.setTextColor(android.graphics.Color.parseColor("#E2E8F5"));
                 midWeatherDescView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f);
                 android.widget.LinearLayout.LayoutParams descLp = new android.widget.LinearLayout.LayoutParams(
                         0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -445,23 +474,11 @@ private void attachWeatherStripAboveMusic() {
                 strip.addView(midWeatherTempView);
                 strip.addView(midWeatherDescView);
 
-                android.view.ViewGroup.LayoutParams stripLp;
-                if (parent instanceof android.widget.RelativeLayout) {
-                    android.widget.RelativeLayout.LayoutParams rlp = new android.widget.RelativeLayout.LayoutParams(
-                            android.widget.RelativeLayout.LayoutParams.MATCH_PARENT, stripH);
-                    if (musicTarget.getId() != android.view.View.NO_ID) {
-                        rlp.addRule(android.widget.RelativeLayout.ABOVE, musicTarget.getId());
-                        rlp.bottomMargin = (int) (6 * density);
-                    }
-                    stripLp = rlp;
-                } else {
-                    android.widget.LinearLayout.LayoutParams llp = new android.widget.LinearLayout.LayoutParams(
-                            android.widget.LinearLayout.LayoutParams.MATCH_PARENT, stripH);
-                    llp.bottomMargin = (int) (6 * density);
-                    stripLp = llp;
-                }
+                android.widget.LinearLayout.LayoutParams llp = new android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT, stripH);
+                llp.bottomMargin = (int) (8 * density);
 
-                parent.addView(strip, idx, stripLp);
+                parent.addView(strip, idx, llp);
                 syncWeatherFromExistingViews(getWindow().getDecorView());
             }
         }
