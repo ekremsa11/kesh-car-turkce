@@ -49,6 +49,7 @@ TR_STRINGS = {
     "choose_shortcut_app": "Kısayol Uygulaması Seç", "remove_shortcut": "Kısayolu Kaldır",
 }
 
+
 def clean_transparent_bg(img_path: Path):
     if Image is None or not img_path.is_file():
         return
@@ -87,6 +88,7 @@ def clean_transparent_bg(img_path: Path):
         im = im.crop(bbox)
     im.save(img_path, "PNG")
 
+
 def sync_car_assets():
     targets = []
     for name in ("car_off.png", "car_on.png", "car_generic.png"):
@@ -108,37 +110,50 @@ def sync_car_assets():
     on_src = next((p for p in targets if p.name == "car_on.png" and p.is_file()), None)
     gen_src = next((p for p in targets if p.name == "car_generic.png" and p.is_file()), None)
     for dd in drawable_dirs:
-        if off_src: (dd / "car_off.png").write_bytes(off_src.read_bytes())
-        if on_src: (dd / "car_on.png").write_bytes(on_src.read_bytes())
+        if off_src:
+            (dd / "car_off.png").write_bytes(off_src.read_bytes())
+        if on_src:
+            (dd / "car_on.png").write_bytes(on_src.read_bytes())
         chosen = off_src or on_src or gen_src
         if chosen:
             (dd / "car_generic.png").write_bytes(chosen.read_bytes())
             for ext in (".xml", ".webp", ".jpg"):
                 old_f = dd / f"car_generic{ext}"
-                if old_f.is_file(): old_f.unlink()
+                if old_f.is_file():
+                    old_f.unlink()
+
 
 def patch_strings_xml():
     res_dirs = [p for p in ROOT.rglob("res") if p.is_dir() and "build" not in p.parts]
     present_keys = set()
     for res_dir in res_dirs:
         strings_file = res_dir / "values" / "strings.xml"
-        if not strings_file.is_file(): continue
+        if not strings_file.is_file():
+            continue
         try:
             tree = ET.parse(strings_file)
             root = tree.getroot()
             for elem in root.findall("string"):
                 k = elem.attrib.get("name", "")
-                if k: present_keys.add(k)
-                if k in TR_STRINGS: elem.text = TR_STRINGS[k]
+                if k:
+                    present_keys.add(k)
+                if k in TR_STRINGS:
+                    elem.text = TR_STRINGS[k]
             tree.write(strings_file, encoding="utf-8", xml_declaration=True)
         except Exception:
             txt = strings_file.read_text(encoding="utf-8", errors="ignore")
             new_txt = txt
             for k, tr in TR_STRINGS.items():
                 present_keys.add(k)
-                new_txt = re.sub(rf'(<string\s+name="{re.escape(k)}"[^>]*>)([\s\S]*?)(</string>)', rf"\g<1>{tr}\g<3>", new_txt)
-            if new_txt != txt: strings_file.write_text(new_txt, encoding="utf-8")
+                new_txt = re.sub(
+                    rf'(<string\s+name="{re.escape(k)}"[^>]*>)([\s\S]*?)(</string>)',
+                    rf"\g<1>{tr}\g<3>",
+                    new_txt,
+                )
+            if new_txt != txt:
+                strings_file.write_text(new_txt, encoding="utf-8")
     return present_keys
+
 
 def patch_home_java():
     home_files = [p for p in ROOT.rglob("Home.java") if "build" not in p.parts]
@@ -177,135 +192,121 @@ def patch_home_java():
         boolean headlightGlow = false;
         long lastFrame = 0L;
 
-        RoadMotionView(Context c) {  
-            super(c);  
-            roadFill.setColor(0x58050914);  
-            groundShadow.setColor(0xBC02040A);  
-            edgeLine.setColor(0xF5FFFFFF);  
-            edgeLine.setStyle(Paint.Style.STROKE);  
-            edgeLine.setStrokeCap(Paint.Cap.ROUND);  
-            centerDash.setColor(0xFCFFFFFF);  
-            centerDash.setStyle(Paint.Style.STROKE);  
-            centerDash.setStrokeCap(Paint.Cap.ROUND);  
-        }  
+        RoadMotionView(Context c) {
+            super(c);
+            roadFill.setColor(0x58050914);
+            groundShadow.setColor(0xBC02040A);
+            edgeLine.setColor(0xF5FFFFFF);
+            edgeLine.setStyle(Paint.Style.STROKE);
+            edgeLine.setStrokeCap(Paint.Cap.ROUND);
+            centerDash.setColor(0xFCFFFFFF);
+            centerDash.setStyle(Paint.Style.STROKE);
+            centerDash.setStrokeCap(Paint.Cap.ROUND);
+        }
 
-        void setSpeedMps(float mps) {  
-            speedMps = mps;  
-            if (mps > 0.6f) {  
-                lastFrame = SystemClock.uptimeMillis();  
-                invalidate();  
-            }  
-        }  
+        void setSpeedMps(float mps) {
+            speedMps = mps;
+            if (mps > 0.6f) {
+                lastFrame = SystemClock.uptimeMillis();
+                invalidate();
+            }
+        }
 
-        void setHeadlightGlow(boolean active) {  
-            if (headlightGlow != active) {  
-                headlightGlow = active;  
-                invalidate();  
-            }  
-        }  
+        void setHeadlightGlow(boolean active) {
+            if (headlightGlow != active) {
+                headlightGlow = active;
+                invalidate();
+            }
+        }
 
-        @Override protected void onDraw(Canvas cv) {  
-            float w = getWidth(), h = getHeight();  
-            if (w <= 0 || h <= 0) return;  
-            float cx = w * 0.5f;  
-            float topY = 0f;  
-            float botY = h * 0.99f;  
-            float topHalf = w * 0.12f;  
-            float botHalf = w * 0.49f;  
+        @Override protected void onDraw(Canvas cv) {
+            float w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float cx = w * 0.5f;
+            float topY = 0f;
+            float botY = h * 0.99f;
+            float topHalf = w * 0.12f;
+            float botHalf = w * 0.49f;
 
-            shadowRect.set(cx - w * 0.16f, 0f, cx + w * 0.16f, dp(12f));  
-            cv.drawOval(shadowRect, groundShadow);  
+            shadowRect.set(cx - w * 0.16f, 0f, cx + w * 0.16f, dp(12f));
+            cv.drawOval(shadowRect, groundShadow);
 
-            roadPath.reset();  
-            roadPath.moveTo(cx - topHalf, topY);  
-            roadPath.lineTo(cx + topHalf, topY);  
-            roadPath.lineTo(cx + botHalf, botY);  
-            roadPath.lineTo(cx - botHalf, botY);  
-            roadPath.close();  
-            cv.drawPath(roadPath, roadFill);  
+            roadPath.reset();
+            roadPath.moveTo(cx - topHalf, topY);
+            roadPath.lineTo(cx + topHalf, topY);
+            roadPath.lineTo(cx + botHalf, botY);
+            roadPath.lineTo(cx - botHalf, botY);
+            roadPath.close();
+            cv.drawPath(roadPath, roadFill);
 
-            if (headlightGlow || speedMps > 0.6f) {  
-                float beamTop = dp(2f);  
-                float beamBot = h * 0.74f;  
-                float beamRadius = w * 0.36f;  
-                android.graphics.RadialGradient rg = new android.graphics.RadialGradient(  
-                        cx, beamTop + (beamBot - beamTop) * 0.22f, beamRadius,  
-                        new int[]{0x70FFF3C4, 0x34E0F2FE, 0x00000000},  
-                        new float[]{0f, 0.55f, 1f},  
-                        android.graphics.Shader.TileMode.CLAMP  
-                );  
-                beamPaint.setShader(rg);  
-                cv.save();  
-                cv.clipPath(roadPath);  
-                cv.drawRect(cx - beamRadius, beamTop, cx + beamRadius, beamBot, beamPaint);  
-                cv.restore();  
-            }  
+            if (headlightGlow || speedMps > 0.6f) {
+                float beamTop = dp(2f);
+                float beamBot = h * 0.74f;
+                float beamRadius = w * 0.36f;
+                android.graphics.RadialGradient rg = new android.graphics.RadialGradient(
+                        cx, beamTop + (beamBot - beamTop) * 0.22f, beamRadius,
+                        new int[]{0x70FFF3C4, 0x34E0F2FE, 0x00000000},
+                        new float[]{0f, 0.55f, 1f},
+                        android.graphics.Shader.TileMode.CLAMP
+                );
+                beamPaint.setShader(rg);
+                cv.save();
+                cv.clipPath(roadPath);
+                cv.drawRect(cx - beamRadius, beamTop, cx + beamRadius, beamBot, beamPaint);
+                cv.restore();
+            }
 
-            edgeLine.setStrokeWidth(dp(3.5f));  
-            cv.drawLine(cx - topHalf, topY, cx - botHalf, botY, edgeLine);  
-            cv.drawLine(cx + topHalf, topY, cx + botHalf, botY, edgeLine);  
+            edgeLine.setStrokeWidth(dp(3.5f));
+            cv.drawLine(cx - topHalf, topY, cx - botHalf, botY, edgeLine);
+            cv.drawLine(cx + topHalf, topY, cx + botHalf, botY, edgeLine);
 
-            float span = botY - topY;  
-            int segs = 5;  
-            for (int i = -1; i <= segs; i++) {  
-                float t0 = (i + phase) / (float) segs;  
-                float t1 = t0 + 0.13f;  
-                float ct0 = Math.max(0f, Math.min(1f, t0));  
-                float ct1 = Math.max(0f, Math.min(1f, t1));  
-                if (ct1 > ct0) {  
-                    float p0 = ct0 * ct0 * 0.5f + ct0 * 0.5f;  
-                    float p1 = ct1 * ct1 * 0.5f + ct1 * 0.5f;  
-                    float y0 = topY + span * p0;  
-                    float y1 = topY + span * p1;  
-                    centerDash.setStrokeWidth(dp(2.5f) + dp(3.5f) * p1);  
-                    cv.drawLine(cx, y0, cx, y1, centerDash);  
-                }  
-            }  
+            float span = botY - topY;
+            int segs = 5;
+            for (int i = -1; i <= segs; i++) {
+                float t0 = (i + phase) / (float) segs;
+                float t1 = t0 + 0.13f;
+                float ct0 = Math.max(0f, Math.min(1f, t0));
+                float ct1 = Math.max(0f, Math.min(1f, t1));
+                if (ct1 > ct0) {
+                    float p0 = ct0 * ct0 * 0.5f + ct0 * 0.5f;
+                    float p1 = ct1 * ct1 * 0.5f + ct1 * 0.5f;
+                    float y0 = topY + span * p0;
+                    float y1 = topY + span * p1;
+                    centerDash.setStrokeWidth(dp(2.5f) + dp(3.5f) * p1);
+                    cv.drawLine(cx, y0, cx, y1, centerDash);
+                }
+            }
 
-            if (speedMps > 0.6f) {  
-                long now = SystemClock.uptimeMillis();  
-                float dt = Math.min(0.05f, (now - lastFrame) / 1000f);  
-                lastFrame = now;  
-                phase = (phase + speedMps * 0.24f * dt) % 1.0f;  
-                postInvalidateOnAnimation();  
-            }  
-        }  
+            if (speedMps > 0.6f) {
+                long now = SystemClock.uptimeMillis();
+                float dt = Math.min(0.05f, (now - lastFrame) / 1000f);
+                lastFrame = now;
+                phase = (phase + speedMps * 0.24f * dt) % 1.0f;
+                postInvalidateOnAnimation();
+            }
+        }
     }
     """
         if "RoadMotionView roadView;" not in src:
             src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", road_motion + r"\n  \1", src, count=1)
 
-        # Yolu arabanın arkasına yerleştir
         if "stage.addView(roadView" not in src:
             src = re.sub(
-                r"([ \t]*)stage\.addView\(\s*carImg\b([^\n]*\);)",  
-                r"\1// Asfalt ve çizgileri en arkaya ekle\n\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));\n\1// Arabayı çizgilerin önüne ekle\n\1stage.addView(carImg\2\n\1carImg.setTranslationY(dp(44));",  
-                src,  
-                count=1,  
-            )  
+                r"([ \t]*)stage\.addView\(\s*carImg\b([^\n]*\);)",
+                r"\1// Asfalt ve çizgileri en arkaya ekle\n\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));\n\1// Arabayı çizgilerin önüne ekle\n\1stage.addView(carImg\2\n\1carImg.setTranslationY(dp(44));",
+                src,
+                count=1,
+            )
 
-        # Hız güncellenirken çizgilerin de dönmesini sağla
         if "updateCarMotion(lastMps);" not in src:
             src = re.sub(
-                r"(void\s+showSpeed\s*\(\s*\)\s*\{[\s\S]*?)(setIfChanged\(\s*speedNum\s*,[^;]+;\s*\n)(\s*\})",  
-                r"\1\2        updateCarMotion(lastMps);\n\3",  
-                src,  
-                count=1,  
-            )  
+                r"(void\s+showSpeed\s*\(\s*\)\s*\{[\s\S]*?)(setIfChanged\(\s*speedNum\s*,[^;]+;\s*\n)(\s*\})",
+                r"\1\2        updateCarMotion(lastMps);\n\3",
+                src,
+                count=1,
+            )
 
-        # 2. "NEREYE?" BUTONUNU TÜM UYGULAMALARI AÇACAK ŞEKİLDE DEĞİŞTİR
-        src = re.sub(
-            r"go\.setOnClickListener\(v\s*->\s*\{\s*if\s*\(!open\(\"com\.waze\",\s*null\)\)\s*open\(\"com\.google\.android\.apps\.maps\",\s*null\);\s*\}\);", 
-            "go.setOnClickListener(v -> {\n"
-            "                Intent intent = new Intent(Intent.ACTION_MAIN);\n"
-            "                intent.addCategory(Intent.CATEGORY_LAUNCHER);\n"
-            "                startActivity(Intent.createChooser(intent, \"Navigasyon Uygulaması Seç\"));\n"
-            "            });", 
-            src, 
-            count=1
-        )
-
-        # 3. WI-FI / BLUETOOTH YANINDAKİ MİNİ KUTUYU KALDIR VE KENDİ UYGULAMA SEÇİCİNİ KOY
+        # 2. WI-FI / BLUETOOTH YANINDAKİ MİNİ KUTUYU KALDIR VE KENDİ UYGULAMA SEÇİCİNİ KOY
         src = src.replace(
             'View t = statusTile(circleBg(0xFF10B981), new Glyph(Glyph.SUN), "Navigasyon", 2); // İkonu ve rengi değiştirdik',
             'View t = statusTile(circleBg(0xFF3B82F6), new Glyph(Glyph.NAV), "Uygulama", 2);\n'
@@ -355,7 +356,7 @@ def patch_home_java():
             src
         )
 
-        # 4. KIŞ LASTİĞİ UYARI KARTINDA KONUMA GÖRE HAVA DURUMUNU DA GÖSTER
+        # 3. KIŞ LASTİĞİ UYARI KARTINDA KONUMA GÖRE HAVA DURUMUNU DA GÖSTER
         winter_widget_method = """
     View buildWinterWidget() {
         LinearLayout card = new LinearLayout(this);
@@ -363,7 +364,7 @@ def patch_home_java():
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(dp(16), dp(8), dp(18), dp(8));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF831843); 
+        bg.setColor(0xFF831843);
         bg.setCornerRadius(dp(20));
         card.setBackground(bg);
 
@@ -380,7 +381,7 @@ def patch_home_java():
         if (wSub == null) wSub = text(13, TXT, "sans-serif-medium");
         else {
             wSub.setTextColor(TXT);
-            wSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            wSub.setTextSize(13f);
         }
         wSub.setText(R.string.weather_searching);
         texts.addView(wSub);
@@ -392,7 +393,7 @@ def patch_home_java():
         if (wVal == null) wVal = text(20, TXT, "sans-serif-black");
         else {
             wVal.setTextColor(TXT);
-            wVal.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+            wVal.setTextSize(20f);
         }
         wVal.setText("--°");
         card.addView(wVal, new LinearLayout.LayoutParams(-2, -2));
@@ -411,7 +412,7 @@ def patch_home_java():
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(84));\n    wlp.topMargin = dp(12);\n    right.addView(buildWinterWidget(), wlp);"
             )
 
-        # 5. GLYPH SINIFINA NAVIGASYON OKU EKLE
+        # 4. GLYPH SINIFINA NAVIGASYON OKU EKLE
         if "static final int NAV = 5;" not in src:
             src = src.replace("static final int WIFI = 0, BT = 1, SUN = 2, CLOUD = 3, RAIN = 4;", "static final int WIFI = 0, BT = 1, SUN = 2, CLOUD = 3, RAIN = 4, NAV = 5;")
             nav_draw = """
@@ -430,22 +431,29 @@ def patch_home_java():
 
         hf.write_text(src, encoding="utf-8")
 
+
 def patch_map_limits():
     for path in ROOT.rglob("*"):
-        if not path.is_file() or path.suffix.lower() not in {".java", ".kt"}: continue
-        if "build" in path.parts or ".git" in path.parts: continue
+        if not path.is_file() or path.suffix.lower() not in {".java", ".kt"}:
+            continue
+        if "build" in path.parts or ".git" in path.parts:
+            continue
         txt = path.read_text(encoding="utf-8", errors="ignore")
         new_txt = txt
         new_txt = re.sub(r"\b(MAX_TILES|maxTiles)\s*=\s*\d+", r"\1 = 250000", new_txt)
         new_txt = re.sub(r"\btiles\s*>\s*5000\b", "tiles > 120000", new_txt)
         new_txt = re.sub(r"\btiles\s*>\s*15000\b", "tiles > 250000", new_txt)
         new_txt = re.sub(r"\btiles\s*>\s*25000\b", "tiles > 250000", new_txt)
-        if new_txt != txt: path.write_text(new_txt, encoding="utf-8")
+        if new_txt != txt:
+            path.write_text(new_txt, encoding="utf-8")
+
 
 def patch_remaining_strings(present_keys: set):
     for path in ROOT.rglob("*"):
-        if not path.is_file() or path.suffix.lower() not in {".java", ".kt"}: continue
-        if "build" in path.parts or ".git" in path.parts: continue
+        if not path.is_file() or path.suffix.lower() not in {".java", ".kt"}:
+            continue
+        if "build" in path.parts or ".git" in path.parts:
+            continue
         txt = path.read_text(encoding="utf-8", errors="ignore")
         new_txt = txt
         for k, tr in TR_STRINGS.items():
@@ -453,7 +461,9 @@ def patch_remaining_strings(present_keys: set):
                 escaped = tr.replace("\\", "\\\\").replace('"', '\\"')
                 new_txt = re.sub(rf"\bgetString\(\s*R\.string\.{re.escape(k)}\s*\)", f'"{escaped}"', new_txt)
                 new_txt = re.sub(rf"\bR.string.{re.escape(k)}\b", f'"{escaped}"', new_txt)
-        if new_txt != txt: path.write_text(new_txt, encoding="utf-8")
+        if new_txt != txt:
+            path.write_text(new_txt, encoding="utf-8")
+
 
 def main():
     sync_car_assets()
@@ -461,6 +471,7 @@ def main():
     patch_home_java()
     patch_map_limits()
     patch_remaining_strings(present_keys)
+
 
 if __name__ == "__main__":
     main()
