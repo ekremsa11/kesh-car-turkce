@@ -37,13 +37,13 @@ TR_STRINGS = {
     "panel_hidden": "Gizli",
     "settings_offline_maps": "ÇEVRİMDIŞI HARİTALAR",
     "offline_none": "İndirilmiş çevrimdışı harita yok",
-    "offline_area_info": "%1$s • %2$s\%3$s",
+    "offline_area_info": r"%1$s • %2$s%3$s",
     "offline_other_server": "Farklı sunucu",
     "offline_show": "Göster",
     "offline_delete": "Sil",
     "offline_delete_confirm": "\"%1$s\" çevrimdışı haritası silinsin mi?",
     "offline_choose_area": "Bölge Seç ve İndir",
-    "offline_downloading": "%1$s indiriliyor... \%\%\%2$d",
+    "offline_downloading": r"%1$s indiriliyor... %%%2$d",
     "offline_failed": "Harita indirilemedi",
     "offline_partial": "%1$s kısmen indirildi (%2$d hata)",
     "offline_done": "%1$s indirildi",
@@ -125,6 +125,317 @@ TR_STRINGS = {
     "choose_shortcut_app": "Kısayol Uygulaması Seç",
     "remove_shortcut": "Kısayolu Kaldır",
 }
+
+HELPER_LINES = [
+    "  TextView wLoc, wRange, wAlert, qAppVal, qAppSub;",
+    "  ImageView qAppIv;",
+    "  GradientDrawable qAppBg;",
+    '  static final String PREF_QUICK_PKG = "quick_tile_pkg";',
+    '  static final String PREF_QUICK_LBL = "quick_tile_lbl";',
+    "",
+    "  boolean isWinterTireSeason() {",
+    "    java.util.Calendar cal = java.util.Calendar.getInstance();",
+    "    int m = cal.get(java.util.Calendar.MONTH);",
+    "    int d = cal.get(java.util.Calendar.DAY_OF_MONTH);",
+    "    if (m == java.util.Calendar.NOVEMBER && d >= 15) return true;",
+    "    if (m == java.util.Calendar.DECEMBER || m == java.util.Calendar.JANUARY || m == java.util.Calendar.FEBRUARY || m == java.util.Calendar.MARCH) return true;",
+    "    if (m == java.util.Calendar.APRIL && d <= 15) return true;",
+    "    return false;",
+    "  }",
+    "",
+    "  String buildWeatherAlertText(int tempC, int code) {",
+    "    boolean frost = tempC <= 0;",
+    "    boolean cold7 = tempC <= 7;",
+    "    boolean winterPeriod = isWinterTireSeason();",
+    "    boolean severe = code == 95 || code == 96 || code == 99 || code == 71 || code == 73 || code == 75 || code == 65 || code == 82 || code == 45 || code == 48;",
+    '    if (frost) return winterPeriod ? "DON / BUZLANMA • Kış lastiği (15 Kas-15 Nis)" : "DON / BUZLANMA RİSKİ • 7°C altı kış lastiği";',
+    '    if (severe && cold7) return "Kritik hava • Kış lastiği kontrolü önerilir";',
+    '    if (severe) return "Dikkat: Önemli hava olayı uyarısı";',
+    '    if (cold7 && winterPeriod) return "7°C altı • Kış lastiği dönemi (15 Kas-15 Nis)";',
+    '    if (cold7) return "7°C altı • Kış lastiği kullanın";',
+    '    if (winterPeriod) return "Kış lastiği dönemi (15 Kas–15 Nis)";',
+    '    return "";',
+    "  }",
+    "",
+    "  void syncWeatherLocationLabel(int resId) {",
+    "    if (resId != 0) syncWeatherLocationLabel(getString(resId));",
+    "  }",
+    "",
+    "  void syncWeatherLocationLabel(String locText) {",
+    "    if (wLoc != null && locText != null && !locText.trim().isEmpty()) {",
+    '      String[] parts = locText.split(" · ");',
+    "      String clean = parts[parts.length - 1].trim();",
+    '      if (!clean.isEmpty() && !clean.equalsIgnoreCase("GPS ARANIYOR") && !clean.equalsIgnoreCase("GPS KAPALI")) {',
+    "        wLoc.setText(clean);",
+    "      }",
+    "    }",
+    "  }",
+    "",
+    "  void syncWeatherFromExistingViews() {",
+    "    if (wLoc != null && street != null) {",
+    "      CharSequence st = street.getText();",
+    "      if (st != null) syncWeatherLocationLabel(st.toString());",
+    "    }",
+    '    if (wVal != null && speedNum != null && (wVal.getText() == null || "--°".contentEquals(wVal.getText()))) {',
+    "      for (int i = 0; i < right.getChildCount(); i++) {",
+    "        View ch = right.getChildAt(i);",
+    "        if (ch instanceof LinearLayout && ch != quick) {",
+    "          LinearLayout row = (LinearLayout) ch;",
+    "          if (row.getChildCount() >= 3) {",
+    "            View last = row.getChildAt(row.getChildCount() - 1);",
+    "            if (last instanceof LinearLayout) {",
+    "              LinearLayout tile = (LinearLayout) last;",
+    "              for (int j = 0; j < tile.getChildCount(); j++) {",
+    "                View tv = tile.getChildAt(j);",
+    "                if (tv instanceof TextView) {",
+    '                  String txt = ((TextView) tv).getText().toString().trim();',
+    '                  if (txt.matches("^-?\\\\d+°$")) {',
+    "                    wVal.setText(txt);",
+    '                    if (wSub != null && "Hava durumu alınıyor...".contentEquals(wSub.getText())) {',
+    '                      wSub.setText("Güncel konum");',
+    "                    }",
+    "                    break;",
+    "                  }",
+    "                }",
+    "              }",
+    "            }",
+    "          }",
+    "        }",
+    "      }",
+    "    }",
+    "  }",
+    "",
+    "  void openQuickAppPicker() {",
+    "    android.content.pm.PackageManager pm = getPackageManager();",
+    "    android.content.Intent mainIntent = new android.content.Intent(android.content.Intent.ACTION_MAIN, null);",
+    "    mainIntent.addCategory(android.content.Intent.CATEGORY_LAUNCHER);",
+    "    java.util.List<android.content.pm.ResolveInfo> list = pm.queryIntentActivities(mainIntent, 0);",
+    "    java.util.Collections.sort(list, (a, b) -> a.loadLabel(pm).toString().compareToIgnoreCase(b.loadLabel(pm).toString()));",
+    "    String[] names = new String[list.size() + 1];",
+    "    String[] pkgs = new String[list.size() + 1];",
+    '    names[0] = "Kısayolu Kaldır";',
+    '    pkgs[0] = "";',
+    "    for (int i = 0; i < list.size(); i++) {",
+    "      names[i + 1] = list.get(i).loadLabel(pm).toString();",
+    "      pkgs[i + 1] = list.get(i).activityInfo.packageName;",
+    "    }",
+    "    new android.app.AlertDialog.Builder(this)",
+    '        .setTitle("Kısayol Uygulaması Seç")',
+    "        .setItems(names, (d, which) -> {",
+    '          android.content.SharedPreferences sp = getSharedPreferences("launcher_prefs", MODE_PRIVATE);',
+    "          if (which == 0) {",
+    "            sp.edit().remove(PREF_QUICK_PKG).remove(PREF_QUICK_LBL).apply();",
+    "          } else {",
+    "            sp.edit().putString(PREF_QUICK_PKG, pkgs[which]).putString(PREF_QUICK_LBL, names[which]).apply();",
+    "          }",
+    "          refreshQuickAppTile();",
+    "        })",
+    "        .show();",
+    "  }",
+    "",
+    "  void refreshQuickAppTile() {",
+    "    if (qAppVal == null || qAppSub == null || qAppIv == null) return;",
+    '    android.content.SharedPreferences sp = getSharedPreferences("launcher_prefs", MODE_PRIVATE);',
+    '    String pkg = sp.getString(PREF_QUICK_PKG, "");',
+    '    String lbl = sp.getString(PREF_QUICK_LBL, "");',
+    "    if (pkg != null && !pkg.isEmpty()) {",
+    "      try {",
+    "        android.graphics.drawable.Drawable ic = getPackageManager().getApplicationIcon(pkg);",
+    "        qAppIv.setImageDrawable(ic);",
+    "        qAppIv.setPadding(dp(4), dp(4), dp(4), dp(4));",
+    '        qAppVal.setText(lbl != null && !lbl.isEmpty() ? lbl : "Uygulama");',
+    '        qAppSub.setText("Hızlı Aç");',
+    "        return;",
+    "      } catch (Exception ignored) {}",
+    "    }",
+    "    qAppIv.setImageDrawable(new Glyph(Glyph.PLUS));",
+    "    qAppIv.setPadding(dp(11), dp(11), dp(11), dp(11));",
+    '    qAppVal.setText("Uygulama");',
+    '    qAppSub.setText("Ekle");',
+    "  }",
+    "",
+    "  View buildQuickAppTile() {",
+    "    LinearLayout tile = new LinearLayout(this);",
+    "    tile.setOrientation(LinearLayout.VERTICAL);",
+    "    tile.setGravity(Gravity.CENTER);",
+    "    tile.setPadding(dp(6), dp(8), dp(6), dp(8));",
+    "    qAppBg = new GradientDrawable();",
+    "    qAppBg.setCornerRadius(dp(20));",
+    "    qAppBg.setColor(0x28FFFFFF);",
+    "    qAppBg.setStroke(dp(1), 0x33FFFFFF);",
+    "    tile.setBackground(qAppBg);",
+    "    qAppIv = new ImageView(this);",
+    "    qAppIv.setBackground(circleBg(0xFF475569));",
+    "    tile.addView(qAppIv, new LinearLayout.LayoutParams(dp(42), dp(42)));",
+    '    qAppVal = text(13, TXT, "sans-serif-medium");',
+    "    qAppVal.setGravity(Gravity.CENTER);",
+    "    qAppVal.setSingleLine(true);",
+    "    qAppVal.setEllipsize(TextUtils.TruncateAt.END);",
+    "    LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(-1, -2);",
+    "    vlp.topMargin = dp(4);",
+    "    tile.addView(qAppVal, vlp);",
+    '    qAppSub = text(10, MUTED, "sans-serif");',
+    "    qAppSub.setGravity(Gravity.CENTER);",
+    "    qAppSub.setSingleLine(true);",
+    "    tile.addView(qAppSub);",
+    "    refreshQuickAppTile();",
+    "    tile.setOnClickListener(v -> {",
+    '      android.content.SharedPreferences sp = getSharedPreferences("launcher_prefs", MODE_PRIVATE);',
+    '      String pkg = sp.getString(PREF_QUICK_PKG, "");',
+    "      if (pkg != null && !pkg.isEmpty()) {",
+    "        android.content.Intent launch = getPackageManager().getLaunchIntentForPackage(pkg);",
+    "        if (launch != null) { startActivity(launch); return; }",
+    "      }",
+    "      openQuickAppPicker();",
+    "    });",
+    "    tile.setOnLongClickListener(v -> { openQuickAppPicker(); return true; });",
+    "    press(tile);",
+    "    return tile;",
+    "  }",
+    "",
+    "  View buildWeatherWidget() {",
+    "    LinearLayout card = glassBg(dp(24));",
+    "    card.setOrientation(LinearLayout.HORIZONTAL);",
+    "    card.setGravity(Gravity.CENTER_VERTICAL);",
+    "    card.setPadding(dp(16), dp(8), dp(18), dp(8));",
+    "    wIc = new Glyph(Glyph.CLOUD);",
+    "    ImageView iv = new ImageView(this);",
+    "    iv.setBackground(circleBg(0xFFF59E0B));",
+    "    iv.setImageDrawable(wIc);",
+    "    iv.setPadding(dp(11), dp(11), dp(11), dp(11));",
+    "    iv.setElevation(dp(4));",
+    "    card.addView(iv, new LinearLayout.LayoutParams(dp(50), dp(50)));",
+    "    LinearLayout mid = new LinearLayout(this);",
+    "    mid.setOrientation(LinearLayout.VERTICAL);",
+    "    mid.setPadding(dp(14), 0, dp(8), 0);",
+    '    wLoc = text(15, TXT, "sans-serif-medium");',
+    '    wLoc.setText("Konum bekleniyor");',
+    "    wLoc.setSingleLine(true);",
+    "    wLoc.setEllipsize(TextUtils.TruncateAt.END);",
+    "    mid.addView(wLoc);",
+    '    wSub = text(12, MUTED, "sans-serif");',
+    "    wSub.setText(R.string.weather_searching);",
+    "    wSub.setSingleLine(true);",
+    "    wSub.setEllipsize(TextUtils.TruncateAt.END);",
+    "    mid.addView(wSub);",
+    '    wAlert = text(11, 0xFFFBBF24, "sans-serif-medium");',
+    "    String initAlert = buildWeatherAlertText(99, 0);",
+    "    wAlert.setText(initAlert);",
+    "    wAlert.setVisibility(initAlert.isEmpty() ? View.GONE : View.VISIBLE);",
+    "    wAlert.setSingleLine(true);",
+    "    wAlert.setEllipsize(TextUtils.TruncateAt.END);",
+    "    mid.addView(wAlert);",
+    "    card.addView(mid, new LinearLayout.LayoutParams(0, -2, 1));",
+    "    LinearLayout rightTemp = new LinearLayout(this);",
+    "    rightTemp.setOrientation(LinearLayout.VERTICAL);",
+    "    rightTemp.setGravity(Gravity.END);",
+    '    wVal = text(23, TXT, "sans-serif-black");',
+    '    wVal.setText("--°");',
+    "    wVal.setIncludeFontPadding(false);",
+    "    rightTemp.addView(wVal);",
+    '    wRange = text(11, MUTED, "sans-serif-medium");',
+    '    wRange.setText("");',
+    "    rightTemp.addView(wRange);",
+    "    card.addView(rightTemp, new LinearLayout.LayoutParams(-2, -2));",
+    "    card.setOnClickListener(v -> { syncWeatherFromExistingViews(); lastWeatherAt = 0; maybeWeather(); });",
+    "    press(card);",
+    "    return card;",
+    "  }",
+    "",
+    "  RoadMotionView roadView;",
+    "  boolean carMoving;",
+    "",
+    "  void updateCarMotion(float mps) {",
+    "    boolean moving = mps > 0.6f;",
+    "    if (roadView != null) {",
+    "      roadView.setSpeedMps(moving ? mps : 0f);",
+    "      roadView.setHeadlightGlow(moving);",
+    "    }",
+    "    if (moving != carMoving) {",
+    "      carMoving = moving;",
+    "      if (carImg != null && !new File(getFilesDir(), CAR_PHOTO).isFile()) {",
+    '        int resId = getResources().getIdentifier(moving ? "car_on" : "car_off", "drawable", getPackageName());',
+    "        carImg.setImageResource(resId != 0 ? resId : R.drawable.car_generic);",
+    "      }",
+    "    }",
+    "  }",
+    "",
+    "  class RoadMotionView extends View {",
+    "    final Paint roadFill = new Paint(Paint.ANTI_ALIAS_FLAG);",
+    "    final Paint groundShadow = new Paint(Paint.ANTI_ALIAS_FLAG);",
+    "    final Paint beamPaint = new Paint(Paint.ANTI_ALIAS_FLAG);",
+    "    final Paint edgeLine = new Paint(Paint.ANTI_ALIAS_FLAG);",
+    "    final Paint centerDash = new Paint(Paint.ANTI_ALIAS_FLAG);",
+    "    final Path roadPath = new Path();",
+    "    final android.graphics.RectF shadowRect = new android.graphics.RectF();",
+    "    float phase = 0f, speedMps = 0f;",
+    "    boolean headlightGlow = false;",
+    "    long lastFrame = 0L;",
+    "    RoadMotionView(Context c) {",
+    "      super(c);",
+    "      roadFill.setColor(0x66050914);",
+    "      groundShadow.setColor(0xC802040A);",
+    "      edgeLine.setColor(0xFFFFFFFF);",
+    "      edgeLine.setStyle(Paint.Style.STROKE);",
+    "      edgeLine.setStrokeCap(Paint.Cap.ROUND);",
+    "      centerDash.setColor(0xFFFFFFFF);",
+    "      centerDash.setStyle(Paint.Style.STROKE);",
+    "      centerDash.setStrokeCap(Paint.Cap.ROUND);",
+    "    }",
+    "    void setSpeedMps(float mps) {",
+    "      speedMps = mps;",
+    "      if (mps > 0.6f) { lastFrame = SystemClock.uptimeMillis(); invalidate(); }",
+    "    }",
+    "    void setHeadlightGlow(boolean active) {",
+    "      if (headlightGlow != active) { headlightGlow = active; invalidate(); }",
+    "    }",
+    "    @Override protected void onDraw(Canvas cv) {",
+    "      float w = getWidth(), h = getHeight();",
+    "      if (w <= 0 || h <= 0) return;",
+    "      float cx = w * 0.5f, topY = h * 0.08f, botY = h * 0.98f;",
+    "      float topHalf = w * 0.14f, botHalf = w * 0.48f;",
+    "      shadowRect.set(cx - w * 0.16f, topY - dp(4f), cx + w * 0.16f, topY + dp(10f));",
+    "      cv.drawOval(shadowRect, groundShadow);",
+    "      roadPath.reset();",
+    "      roadPath.moveTo(cx - topHalf, topY); roadPath.lineTo(cx + topHalf, topY);",
+    "      roadPath.lineTo(cx + botHalf, botY); roadPath.lineTo(cx - botHalf, botY);",
+    "      roadPath.close();",
+    "      cv.drawPath(roadPath, roadFill);",
+    "      if (headlightGlow || speedMps > 0.6f) {",
+    "        float beamTop = topY + dp(2f), beamBot = h * 0.72f, beamRadius = w * 0.35f;",
+    "        android.graphics.RadialGradient rg = new android.graphics.RadialGradient(",
+    "            cx, beamTop + (beamBot - beamTop) * 0.22f, beamRadius,",
+    "            new int[]{0x70FFF3C4, 0x34E0F2FE, 0x00000000},",
+    "            new float[]{0f, 0.55f, 1f}, android.graphics.Shader.TileMode.CLAMP);",
+    "        beamPaint.setShader(rg);",
+    "        cv.save(); cv.clipPath(roadPath);",
+    "        cv.drawRect(cx - beamRadius, beamTop, cx + beamRadius, beamBot, beamPaint);",
+    "        cv.restore();",
+    "      }",
+    "      edgeLine.setStrokeWidth(dp(4f));",
+    "      cv.drawLine(cx - topHalf, topY, cx - botHalf, botY, edgeLine);",
+    "      cv.drawLine(cx + topHalf, topY, cx + botHalf, botY, edgeLine);",
+    "      float span = botY - topY;",
+    "      int segs = 5;",
+    "      for (int i = -1; i <= segs; i++) {",
+    "        float t0 = (i + phase) / (float) segs, t1 = t0 + 0.13f;",
+    "        float ct0 = Math.max(0f, Math.min(1f, t0)), ct1 = Math.max(0f, Math.min(1f, t1));",
+    "        if (ct1 > ct0) {",
+    "          float p0 = ct0 * ct0 * 0.5f + ct0 * 0.5f, p1 = ct1 * ct1 * 0.5f + ct1 * 0.5f;",
+    "          centerDash.setStrokeWidth(dp(3f) + dp(3.5f) * p1);",
+    "          cv.drawLine(cx, topY + span * p0, cx, topY + span * p1, centerDash);",
+    "        }",
+    "      }",
+    "      if (speedMps > 0.6f) {",
+    "        long now = SystemClock.uptimeMillis();",
+    "        float dt = Math.min(0.05f, (now - lastFrame) / 1000f);",
+    "        lastFrame = now;",
+    "        phase = (phase + speedMps * 0.24f * dt) % 1.0f;",
+    "        postInvalidateOnAnimation();",
+    "      }",
+    "    }",
+    "  }",
+]
 
 
 def clean_transparent_bg(img_path: Path):
@@ -242,51 +553,28 @@ def patch_strings_xml():
 
 
 def strip_old_road_and_car_blocks(src: str) -> str:
-    src = re.sub(
-        r"\n?\s*RoadMotionView\s+roadView;\s*\n\s*boolean\s+carMoving;\s*",
-        "\n",
-        src,
-    )
+    src = re.sub(r"\n?\s*RoadMotionView\s+roadView;\s*\n\s*boolean\s+carMoving;\s*", "\n", src)
     src = re.sub(
         r"\n?\s*void\s+updateCarMotion\s*\(\s*float\s+mps\s*\)\s*\{[\s\S]*?\n\s*\}\s*\n(?=\s*class\s+RoadMotionView\b)",
         "\n",
         src,
     )
-    src = re.sub(
-        r"\n?\s*class\s+RoadMotionView\s+extends\s+View\s*\{[\s\S]*?\n\s*\}\s*\n",
-        "\n",
-        src,
-    )
+    src = re.sub(r"\n?\s*class\s+RoadMotionView\s+extends\s+View\s*\{[\s\S]*?\n\s*\}\s*\n", "\n", src)
     src = re.sub(
         r"\s*roadView\s*=\s*new\s+RoadMotionView\(this\);\s*\n\s*FrameLayout\.LayoutParams\s+rvl\s*=\s*new\s+FrameLayout\.LayoutParams\([^;]*\);\s*\n\s*rvl\.bottomMargin\s*=\s*dp\(\d+\);\s*\n\s*stage\.addView\(roadView,\s*rvl\);\s*\n",
         "\n",
         src,
     )
-    src = re.sub(
-        r"\n\s*updateCarMotion\(lastMps\);\s*",
-        "\n",
-        src,
-    )
-    src = re.sub(
-        r"\n\s*carImg\.setTranslationY\([^;]*\);\s*",
-        "\n",
-        src,
-    )
-    src = re.sub(
-        r"\n\s*roadView\.setElevation\([^;]*\);\s*\n\s*carImg\.setElevation\([^;]*\);\s*",
-        "\n",
-        src,
-    )
-    src = re.sub(
-        r"\n\s*syncWeatherLocationLabel\([^;]*\);\s*\n\s*maybeWeather\(\);\s*",
-        "\n",
-        src,
-    )
+    src = re.sub(r"\n\s*updateCarMotion\(lastMps\);\s*", "\n", src)
+    src = re.sub(r"\n\s*carImg\.setTranslationY\([^;]*\);\s*", "\n", src)
+    src = re.sub(r"\n\s*roadView\.setElevation\([^;]*\);\s*\n\s*carImg\.setElevation\([^;]*\);\s*", "\n", src)
+    src = re.sub(r"\n\s*syncWeatherLocationLabel\([^;]*\);\s*\n\s*maybeWeather\(\);\s*", "\n", src)
     return src
 
 
 def patch_home_java():
     home_files = [p for p in ROOT.rglob("Home.java") if "build" not in p.parts]
+    helper_text = "\n".join(HELPER_LINES)
     for hf in home_files:
         src = hf.read_text(encoding="utf-8", errors="ignore")
         src = strip_old_road_and_car_blocks(src)
@@ -305,174 +593,135 @@ def patch_home_java():
             )
 
         if "boolean isWinterTireSeason()" not in src:
-            helper_methods = """  TextView wLoc, wRange, wAlert, qAppVal, qAppSub;
-  ImageView qAppIv;
-  GradientDrawable qAppBg;
-  static final String PREF_QUICK_PKG = "quick_tile_pkg";
-  static final String PREF_QUICK_LBL = "quick_tile_lbl";
+            src = re.sub(
+                r"(void\s+showSpeed\s*\(\s*\)\s*\{)",
+                lambda m, h=helper_text: f"{h}\n  {m.group(1)}",
+                src,
+                count=1,
+            )
 
-  boolean isWinterTireSeason() {
-    java.util.Calendar cal = java.util.Calendar.getInstance();
-    int m = cal.get(java.util.Calendar.MONTH);
-    int d = cal.get(java.util.Calendar.DAY_OF_MONTH);
-    if (m == java.util.Calendar.NOVEMBER && d >= 15) return true;
-    if (m == java.util.Calendar.DECEMBER || m == java.util.Calendar.JANUARY || m == java.util.Calendar.FEBRUARY || m == java.util.Calendar.MARCH) return true;
-    if (m == java.util.Calendar.APRIL && d <= 15) return true;
-    return false;
-  }
+        if "buildQuickAppTile()" not in src:
+            src = re.sub(
+                r"(\b\w+)\.setOnClickListener\([^)]*maybeWeather[^)]*\);",
+                lambda m: (
+                    f"if ({m.group(1)}.getParent() instanceof LinearLayout && ((LinearLayout) {m.group(1)}.getParent()).getOrientation() == LinearLayout.HORIZONTAL) "
+                    f"{{ View qTile = buildQuickAppTile(); LinearLayout rowP = (LinearLayout) {m.group(1)}.getParent(); int idx = rowP.indexOfChild({m.group(1)}); "
+                    f"LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(0, -1, 1); qlp.leftMargin = dp(8); rowP.removeViewAt(idx); rowP.addView(qTile, idx, qlp); }}"
+                ),
+                src,
+                count=1,
+            )
 
-  String buildWeatherAlertText(int tempC, int code) {
-    boolean frost = tempC <= 0;
-    boolean cold7 = tempC <= 7;
-    boolean winterPeriod = isWinterTireSeason();
-    boolean severe = code == 95 || code == 96 || code == 99 || code == 71 || code == 73 || code == 75 || code == 65 || code == 82 || code == 45 || code == 48;
-    if (frost) {
-      return winterPeriod ? "DON / BUZLANMA • Kış lastiği (15 Kas-15 Nis)" : "DON / BUZLANMA RİSKİ • 7°C altı kış lastiği";
-    }
-    if (severe && cold7) {
-      return "Kritik hava • Kış lastiği kontrolü önerilir";
-    }
-    if (severe) {
-      return "Dikkat: Önemli hava olayı uyarısı";
-    }
-    if (cold7 && winterPeriod) {
-      return "7°C altı • Kış lastiği dönemi (15 Kas-15 Nis)";
-    }
-    if (cold7) {
-      return "7°C altı • Kış lastiği kullanın";
-    }
-    if (winterPeriod) {
-      return "Kış lastiği dönemi (15 Kas–15 Nis)";
-    }
-    return "";
-  }
+        src = re.sub(
+            r"([ \t]*)(stage\.addView\(\s*carImg\b[^\n]*;)",
+            lambda m: (
+                f"{m.group(1)}{m.group(2)}\n"
+                f"{m.group(1)}carImg.setTranslationY(dp(36));\n"
+                f"{m.group(1)}roadView = new RoadMotionView(this);\n"
+                f"{m.group(1)}FrameLayout.LayoutParams rvl = new FrameLayout.LayoutParams(-1, dp(164), Gravity.BOTTOM);\n"
+                f"{m.group(1)}rvl.bottomMargin = dp(6);\n"
+                f"{m.group(1)}stage.addView(roadView, rvl);\n"
+                f"{m.group(1)}roadView.setElevation(dp(2));\n"
+                f"{m.group(1)}carImg.setElevation(dp(4));"
+            ),
+            src,
+            count=1,
+        )
 
-  void syncWeatherLocationLabel(int resId) {
-    if (resId != 0) syncWeatherLocationLabel(getString(resId));
-  }
+        src = re.sub(
+            r"(void\s+showSpeed\s*\(\s*\)\s*\{[\s\S]*?)(setIfChanged\(\s*speedNum\s*,[^;]+;\s*\n)(\s*\})",
+            lambda m: f"{m.group(1)}{m.group(2)}        updateCarMotion(lastMps);\n        syncWeatherFromExistingViews();\n{m.group(3)}",
+            src,
+            count=1,
+        )
 
-  void syncWeatherLocationLabel(String locText) {
-    if (wLoc != null && locText != null && !locText.trim().isEmpty()) {
-      String[] parts = locText.split(" · ");
-      String clean = parts[parts.length - 1].trim();
-      if (!clean.isEmpty() && !clean.equalsIgnoreCase("GPS ARANIYOR") && !clean.equalsIgnoreCase("GPS KAPALI")) {
-        wLoc.setText(clean);
-      }
-    }
-  }
+        src = re.sub(
+            r"(street\.setText\(\s*(?!R\.string\.)([^;]+)\s*\);\s*)",
+            lambda m: f"{m.group(1)}        syncWeatherLocationLabel({m.group(2)});\n        maybeWeather();\n",
+            src,
+            count=1,
+        )
 
-  boolean isTempLabel(String s) {
-    if (s == null || s.length() < 2 || !s.endsWith("°")) return false;
-    String body = s.substring(0, s.length() - 1).trim();
-    if (body.isEmpty()) return false;
-    int start = (body.charAt(0) == '-') ? 1 : 0;
-    if (start >= body.length()) return false;
-    for (int i = start; i < body.length(); i++) {
-      if (!Character.isDigit(body.charAt(i))) return false;
-    }
-    return true;
-  }
+        src = re.sub(
+            r"carName\.setText\([^;]+\);",
+            'carName.setText(n.isEmpty() ? "Fiat Linea 2012" : n);',
+            src,
+            count=1,
+        )
+        src = re.sub(
+            r"carDetails\.setText\([^;]+\);",
+            'carDetails.setText(d.isEmpty() ? "16 ALJ 169 • Beyaz" : d);',
+            src,
+            count=1,
+        )
 
-  void syncWeatherFromExistingViews() {
-    if (wLoc != null && street != null) {
-      CharSequence st = street.getText();
-      if (st != null) syncWeatherLocationLabel(st.toString());
-    }
-    if (wVal != null && speedNum != null && (wVal.getText() == null || "--°".contentEquals(wVal.getText()))) {
-      for (int i = 0; i < right.getChildCount(); i++) {
-        View ch = right.getChildAt(i);
-        if (ch instanceof LinearLayout && ch != quick) {
-          LinearLayout row = (LinearLayout) ch;
-          if (row.getChildCount() >= 3) {
-            View last = row.getChildAt(row.getChildCount() - 1);
-            if (last instanceof LinearLayout) {
-              LinearLayout tile = (LinearLayout) last;
-              for (int j = 0; j < tile.getChildCount(); j++) {
-                View tv = tile.getChildAt(j);
-                if (tv instanceof TextView) {
-                  String txt = ((TextView) tv).getText().toString().trim();
-                  if (isTempLabel(txt)) {
-                    wVal.setText(txt);
-                    if (wSub != null && "Hava durumu alınıyor...".contentEquals(wSub.getText())) {
-                      wSub.setText("Güncel konum");
-                    }
-                    break;
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  }
+        if "buildWeatherAlertText(t, code)" not in src:
+            src = re.sub(
+                r"(wSub\.setText\(weatherText\(code\)\);\s*\n)",
+                lambda m: (
+                    f"{m.group(1)}"
+                    "          if (wAlert != null) {\n"
+                    "            String alertTxt = buildWeatherAlertText(t, code);\n"
+                    "            wAlert.setText(alertTxt);\n"
+                    "            wAlert.setVisibility(alertTxt.isEmpty() ? View.GONE : View.VISIBLE);\n"
+                    "            wAlert.setTextColor(t <= 0 ? 0xFF38BDF8 : (t <= 7 ? 0xFFFBBF24 : 0xFF93C5FD));\n"
+                    "          }\n"
+                ),
+                src,
+                count=1,
+            )
 
-  void openQuickAppPicker() {
-    android.content.pm.PackageManager pm = getPackageManager();
-    android.content.Intent mainIntent = new android.content.Intent(android.content.Intent.ACTION_MAIN, null);
-    mainIntent.addCategory(android.content.Intent.CATEGORY_LAUNCHER);
-    java.util.List<android.content.pm.ResolveInfo> list = pm.queryIntentActivities(mainIntent, 0);
-    java.util.Collections.sort(list, (a, b) -> a.loadLabel(pm).toString().compareToIgnoreCase(b.loadLabel(pm).toString()));
-    String[] names = new String[list.size() + 1];
-    String[] pkgs = new String[list.size() + 1];
-    names[0] = "Kısayolu Kaldır";
-    pkgs[0] = "";
-    for (int i = 0; i < list.size(); i++) {
-      names[i + 1] = list.get(i).loadLabel(pm).toString();
-      pkgs[i + 1] = list.get(i).activityInfo.packageName;
-    }
-    new android.app.AlertDialog.Builder(this)
-        .setTitle("Kısayol Uygulaması Seç")
-        .setItems(names, (d, which) -> {
-          android.content.SharedPreferences sp = getSharedPreferences("launcher_prefs", MODE_PRIVATE);
-          if (which == 0) {
-            sp.edit().remove(PREF_QUICK_PKG).remove(PREF_QUICK_LBL).apply();
-          } else {
-            sp.edit().putString(PREF_QUICK_PKG, pkgs[which]).putString(PREF_QUICK_LBL, names[which]).apply();
-          }
-          refreshQuickAppTile();
-        })
-        .show();
-  }
+        hf.write_text(src, encoding="utf-8")
 
-  void refreshQuickAppTile() {
-    if (qAppVal == null || qAppSub == null || qAppIv == null) return;
-    android.content.SharedPreferences sp = getSharedPreferences("launcher_prefs", MODE_PRIVATE);
-    String pkg = sp.getString(PREF_QUICK_PKG, "");
-    String lbl = sp.getString(PREF_QUICK_LBL, "");
-    if (pkg != null && !pkg.isEmpty()) {
-      try {
-        android.graphics.drawable.Drawable ic = getPackageManager().getApplicationIcon(pkg);
-        qAppIv.setImageDrawable(ic);
-        qAppIv.setPadding(dp(4), dp(4), dp(4), dp(4));
-        qAppVal.setText(lbl != null && !lbl.isEmpty() ? lbl : "Uygulama");
-        qAppSub.setText("Hızlı Aç");
-        return;
-      } catch (Exception ignored) {}
-    }
-    qAppIv.setImageDrawable(new Glyph(Glyph.PLUS));
-    qAppIv.setPadding(dp(11), dp(11), dp(11), dp(11));
-    qAppVal.setText("Uygulama");
-    qAppSub.setText("Ekle");
-  }
 
-  View buildQuickAppTile() {
-    LinearLayout tile = new LinearLayout(this);
-    tile.setOrientation(LinearLayout.VERTICAL);
-    tile.setGravity(Gravity.CENTER);
-    tile.setPadding(dp(6), dp(8), dp(6), dp(8));
-    qAppBg = new GradientDrawable();
-    qAppBg.setCornerRadius(dp(20));
-    qAppBg.setColor(0x28FFFFFF);
-    qAppBg.setStroke(dp(1), 0x33FFFFFF);
-    tile.setBackground(qAppBg);
+def patch_map_limits():
+    for path in ROOT.rglob("*"):
+        if not path.is_file() or path.suffix.lower() not in {".java", ".kt"}:
+            continue
+        if "build" in path.parts or ".git" in path.parts:
+            continue
+        txt = path.read_text(encoding="utf-8", errors="ignore")
+        new_txt = txt
+        new_txt = re.sub(r"\b(MAX_TILES|maxTiles)\s*=\s*\d+", lambda m: f"{m.group(1)} = 250000", new_txt)
+        new_txt = re.sub(r"\btiles\s*>\s*5000\b", "tiles > 120000", new_txt)
+        new_txt = re.sub(r"\btiles\s*>\s*15000\b", "tiles > 250000", new_txt)
+        new_txt = re.sub(r"\btiles\s*>\s*25000\b", "tiles > 250000", new_txt)
+        if new_txt != txt:
+            path.write_text(new_txt, encoding="utf-8")
 
-    qAppIv = new ImageView(this);
-    qAppIv.setBackground(circleBg(0xFF475569));
-    tile.addView(qAppIv, new LinearLayout.LayoutParams(dp(42), dp(42)));
 
-    qAppVal = text(13, TXT, "sans-serif-medium");
-    qAppVal.setGravity(Gravity.CENTER);
-    qAppVal.setSingleLine(true);
-    qAppVal.setEllipsize(TextUtils.TruncateAt.END);
-    LinearLayout.
+def patch_remaining_strings(present_keys: set):
+    for path in ROOT.rglob("*"):
+        if not path.is_file() or path.suffix.lower() not in {".java", ".kt"}:
+            continue
+        if "build" in path.parts or ".git" in path.parts:
+            continue
+        txt = path.read_text(encoding="utf-8", errors="ignore")
+        new_txt = txt
+        for k, tr in TR_STRINGS.items():
+            if k not in present_keys:
+                escaped = tr.replace("\\", "\\\\").replace('"', '\\"')
+                new_txt = re.sub(
+                    rf"\bgetString\(\s*R\.string\.{re.escape(k)}\s*\)",
+                    lambda _, s=escaped: f'"{s}"',
+                    new_txt,
+                )
+                new_txt = re.sub(
+                    rf"\bR\.string\.{re.escape(k)}\b",
+                    lambda _, s=escaped: f'"{s}"',
+                    new_txt,
+                )
+        if new_txt != txt:
+            path.write_text(new_txt, encoding="utf-8")
+
+
+def main():
+    sync_car_assets()
+    present_keys = patch_strings_xml()
+    patch_home_java()
+    patch_map_limits()
+    patch_remaining_strings(present_keys)
+
+
+if __name__ == "__main__":
+    main()
