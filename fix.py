@@ -11,42 +11,98 @@ except ImportError:
 ROOT = Path(".")
 
 TR_STRINGS = {
-    "car_label": "ARABAM", "car_default_name": "Fiat Linea 2012",
-    "car_default_details": "16 ALJ 169 • Beyaz", "car_edit": "Düzenle",
-    "car_edit_title": "Araç Bilgileri", "car_name_hint": "Araç adı",
-    "car_details_hint": "Plaka / renk", "car_choose_photo": "Fotoğraf Seç",
-    "car_remove_photo": "Fotoğrafı Kaldır", "car_photo_error": "Fotoğraf kaydedilemedi",
-    "car_no_gallery": "Galeri bulunamadı", "vehicle_data": "Araç Verisi",
-    "save": "Kaydet", "cancel": "İptal", "close": "Kapat", "settings": "Ayarlar",
-    "settings_units": "BİRİMLER", "units_metric": "km/h • km", "units_imperial": "mph • mil",
-    "settings_panel": "SAĞ PANEL GENİŞLİĞİ", "panel_auto": "Otomatik", "panel_medium": "Orta",
-    "panel_small": "Dar", "panel_hidden": "Gizli", "settings_offline_maps": "ÇEVRİMDIŞI HARİTALAR",
-    "offline_none": "İndirilmiş harita yok", "offline_area_info": "%1$s • %2$s%3$s",
-    "offline_other_server": "Farklı sunucu", "offline_show": "Göster", "offline_delete": "Sil",
-    "offline_delete_confirm": "Silinsin mi?", "offline_choose_area": "Bölge Seç",
-    "offline_downloading": "İndiriliyor... %%%2$d", "offline_failed": "İndirilemedi",
-    "offline_partial": "Kısmen indirildi", "offline_done": "İndirildi",
-    "offline_cancel_confirm": "İptal edilsin mi?", "offline_stop": "Durdur", "offline_keep": "Devam Et",
-    "detail_low": "Düşük", "detail_medium": "Orta", "detail_high": "Yüksek", "detail_max": "En Yüksek",
-    "settings_server": "HARİTA SUNUCUSU", "server_osm": "OSM (Varsayılan)",
-    "server_change": "Sunucuyu Değiştir", "server_title": "Sunucu URL",
-    "trip": "YOLCULUK", "driving": "SÜRÜŞ", "top_speed": "EN YÜKSEK HIZ", "total": "TOPLAM",
-    "trip_none": "Aktif yolculuk yok", "trip_since": "Başlangıç: %1$s",
-    "you_are_on": "BULUNDUĞUNUZ YOL", "where_to": "Nereye?", "searching_gps": "GPS aranıyor...",
-    "gps_off": "GPS kapalı", "gps_off_label": "GPS KAPALI", "gps_searching_label": "GPS ARANIYOR",
-    "gps_last_position_label": "SON KONUM", "offline_last_street": "SON BİLİNEN SOKAK",
-    "no_location_permission": "Konum izni yok", "osm_attribution": "© OpenStreetMap",
-    "wifi": "Wi-Fi", "bluetooth": "Bluetooth", "state_off": "Kapalı", "wifi_no_network": "Ağ Yok",
-    "wifi_connected": "Bağlı", "bt_device": "Bluetooth Cihazı", "bt_none_connected": "Cihaz yok",
-    "weather_searching": "Hava durumu...", "weather_clear": "Açık", "weather_partly_cloudy": "Parçalı Bulutlu",
-    "weather_overcast": "Kapalı", "weather_fog": "Sisli", "weather_thunderstorm": "Fırtına",
-    "weather_showers": "Sağanak", "weather_rain": "Yağmurlu", "weather_drizzle": "Çiseleyen",
-    "media_music": "MÜZİK", "media_playing": "ÇALIYOR • %1$s", "media_paused": "DURAKLATILDI • %1$s",
-    "media_last_played": "SON ÇALAN • %1$s", "media_need_access": "Bildirim erişimi gerekli",
-    "media_tap_to_allow": "Bildirim erişimine izin verin", "media_bluetooth": "Bluetooth Ses",
-    "media_bluetooth_hint": "Telefon üzerinden çalınıyor", "media_nothing_playing": "Çalan parça yok",
-    "media_tap_to_open": "Oynatıcıyı açmak için dokunun", "all_apps": "Tüm Uygulamalar",
-    "choose_shortcut_app": "Kısayol Uygulaması Seç", "remove_shortcut": "Kısayolu Kaldır",
+    "car_label": "ARABAM",
+    "car_default_name": "Fiat Linea 2012",
+    "car_default_details": "16 ALJ 169 • Beyaz",
+    "car_edit": "Düzenle",
+    "car_edit_title": "Araç Bilgileri",
+    "car_name_hint": "Araç adı",
+    "car_details_hint": "Plaka / renk",
+    "car_choose_photo": "Fotoğraf Seç",
+    "car_remove_photo": "Fotoğrafı Kaldır",
+    "car_photo_error": "Fotoğraf kaydedilemedi",
+    "car_no_gallery": "Galeri bulunamadı",
+    "vehicle_data": "Araç Verisi",
+    "save": "Kaydet",
+    "cancel": "İptal",
+    "close": "Kapat",
+    "settings": "Ayarlar",
+    "settings_units": "BİRİMLER",
+    "units_metric": "km/h • km",
+    "units_imperial": "mph • mil",
+    "settings_panel": "SAĞ PANEL GENİŞLİĞİ",
+    "panel_auto": "Otomatik",
+    "panel_medium": "Orta",
+    "panel_small": "Dar",
+    "panel_hidden": "Gizli",
+    "settings_offline_maps": "ÇEVRİMDIŞI HARİTALAR",
+    "offline_none": "İndirilmiş harita yok",
+    "offline_area_info": "%1$s • %2$s%3$s",
+    "offline_other_server": "Farklı sunucu",
+    "offline_show": "Göster",
+    "offline_delete": "Sil",
+    "offline_delete_confirm": "Silinsin mi?",
+    "offline_choose_area": "Bölge Seç",
+    "offline_downloading": "İndiriliyor... %%%2$d",
+    "offline_failed": "İndirilemedi",
+    "offline_partial": "Kısmen indirildi",
+    "offline_done": "İndirildi",
+    "offline_cancel_confirm": "İptal edilsin mi?",
+    "offline_stop": "Durdur",
+    "offline_keep": "Devam Et",
+    "detail_low": "Düşük",
+    "detail_medium": "Orta",
+    "detail_high": "Yüksek",
+    "detail_max": "En Yüksek",
+    "settings_server": "HARİTA SUNUCUSU",
+    "server_osm": "OSM (Varsayılan)",
+    "server_change": "Sunucuyu Değiştir",
+    "server_title": "Sunucu URL",
+    "trip": "YOLCULUK",
+    "driving": "SÜRÜŞ",
+    "top_speed": "EN YÜKSEK HIZ",
+    "total": "TOPLAM",
+    "trip_none": "Aktif yolculuk yok",
+    "trip_since": "Başlangıç: %1$s",
+    "you_are_on": "BULUNDUĞUNUZ YOL",
+    "where_to": "Nereye?",
+    "searching_gps": "GPS aranıyor...",
+    "gps_off": "GPS kapalı",
+    "gps_off_label": "GPS KAPALI",
+    "gps_searching_label": "GPS ARANIYOR",
+    "gps_last_position_label": "SON KONUM",
+    "offline_last_street": "SON BİLİNEN SOKAK",
+    "no_location_permission": "Konum izni yok",
+    "osm_attribution": "© OpenStreetMap",
+    "wifi": "Wi-Fi",
+    "bluetooth": "Bluetooth",
+    "state_off": "Kapalı",
+    "wifi_no_network": "Ağ Yok",
+    "wifi_connected": "Bağlı",
+    "bt_device": "Bluetooth Cihazı",
+    "bt_none_connected": "Cihaz yok",
+    "weather_searching": "Hava durumu...",
+    "weather_clear": "Açık",
+    "weather_partly_cloudy": "Parçalı Bulutlu",
+    "weather_overcast": "Kapalı",
+    "weather_fog": "Sisli",
+    "weather_thunderstorm": "Fırtına",
+    "weather_showers": "Sağanak",
+    "weather_rain": "Yağmurlu",
+    "weather_drizzle": "Çiseleyen",
+    "media_music": "MÜZİK",
+    "media_playing": "ÇALIYOR • %1$s",
+    "media_paused": "DURAKLATILDI • %1$s",
+    "media_last_played": "SON ÇALAN • %1$s",
+    "media_need_access": "Bildirim erişimi gerekli",
+    "media_tap_to_allow": "Bildirim erişimine izin verin",
+    "media_bluetooth": "Bluetooth Ses",
+    "media_bluetooth_hint": "Telefon üzerinden çalınıyor",
+    "media_nothing_playing": "Çalan parça yok",
+    "media_tap_to_open": "Oynatıcıyı açmak için dokunun",
+    "all_apps": "Tüm Uygulamalar",
+    "choose_shortcut_app": "Kısayol Uygulaması Seç",
+    "remove_shortcut": "Kısayolu Kaldır",
 }
 
 
@@ -57,7 +113,9 @@ def clean_transparent_bg(img_path: Path):
     px = im.load()
     w, h = im.size
     corners = [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)]
-    dark_corners = sum(1 for x, y in corners if px[x, y][0] < 48 and px[x, y][1] < 48 and px[x, y][2] < 48)
+    dark_corners = sum(
+        1 for x, y in corners if px[x, y][0] < 48 and px[x, y][1] < 48 and px[x, y][2] < 48
+    )
     if dark_corners == 0:
         im.save(img_path, "PNG")
         return
@@ -160,140 +218,140 @@ def patch_home_java():
     for hf in home_files:
         src = hf.read_text(encoding="utf-8", errors="ignore")
 
-        # 1. YOL ÇİZGİLERİNİ (RoadMotionView) EKLE
+        # 1. YOL ÇİZGİLERİ (RoadMotionView)
         road_motion = """
-    RoadMotionView roadView;
-    boolean carMoving;
+  RoadMotionView roadView;
+  boolean carMoving;
 
-    void updateCarMotion(float mps) {
-        boolean moving = mps > 0.6f;
-        if (roadView != null) {
-            roadView.setSpeedMps(moving ? mps : 0f);
-            roadView.setHeadlightGlow(moving);
-        }
-        if (moving != carMoving) {
-            carMoving = moving;
-            if (carImg != null && !new File(getFilesDir(), CAR_PHOTO).isFile()) {
-                int resId = getResources().getIdentifier(moving ? "car_on" : "car_off", "drawable", getPackageName());
-                carImg.setImageResource(resId != 0 ? resId : R.drawable.car_generic);
-            }
-        }
+  void updateCarMotion(float mps) {
+    boolean moving = mps > 0.6f;
+    if (roadView != null) {
+      roadView.setSpeedMps(moving ? mps : 0f);
+      roadView.setHeadlightGlow(moving);
+    }
+    if (moving != carMoving) {
+      carMoving = moving;
+      if (carImg != null && !new File(getFilesDir(), CAR_PHOTO).isFile()) {
+        int resId = getResources().getIdentifier(moving ? "car_on" : "car_off", "drawable", getPackageName());
+        carImg.setImageResource(resId != 0 ? resId : R.drawable.car_generic);
+      }
+    }
+  }
+
+  class RoadMotionView extends View {
+    final Paint roadFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint groundShadow = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint beamPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint edgeLine = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint centerDash = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Path roadPath = new Path();
+    final android.graphics.RectF shadowRect = new android.graphics.RectF();
+    float phase = 0f, speedMps = 0f;
+    boolean headlightGlow = false;
+    long lastFrame = 0L;
+
+    RoadMotionView(Context c) {
+      super(c);
+      roadFill.setColor(0x58050914);
+      groundShadow.setColor(0xBC02040A);
+      edgeLine.setColor(0xF5FFFFFF);
+      edgeLine.setStyle(Paint.Style.STROKE);
+      edgeLine.setStrokeCap(Paint.Cap.ROUND);
+      centerDash.setColor(0xFCFFFFFF);
+      centerDash.setStyle(Paint.Style.STROKE);
+      centerDash.setStrokeCap(Paint.Cap.ROUND);
     }
 
-    class RoadMotionView extends View {
-        final Paint roadFill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Paint groundShadow = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Paint beamPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Paint edgeLine = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Paint centerDash = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Path roadPath = new Path();
-        final android.graphics.RectF shadowRect = new android.graphics.RectF();
-        float phase = 0f, speedMps = 0f;
-        boolean headlightGlow = false;
-        long lastFrame = 0L;
-
-        RoadMotionView(Context c) {
-            super(c);
-            roadFill.setColor(0x58050914);
-            groundShadow.setColor(0xBC02040A);
-            edgeLine.setColor(0xF5FFFFFF);
-            edgeLine.setStyle(Paint.Style.STROKE);
-            edgeLine.setStrokeCap(Paint.Cap.ROUND);
-            centerDash.setColor(0xFCFFFFFF);
-            centerDash.setStyle(Paint.Style.STROKE);
-            centerDash.setStrokeCap(Paint.Cap.ROUND);
-        }
-
-        void setSpeedMps(float mps) {
-            speedMps = mps;
-            if (mps > 0.6f) {
-                lastFrame = SystemClock.uptimeMillis();
-                invalidate();
-            }
-        }
-
-        void setHeadlightGlow(boolean active) {
-            if (headlightGlow != active) {
-                headlightGlow = active;
-                invalidate();
-            }
-        }
-
-        @Override protected void onDraw(Canvas cv) {
-            float w = getWidth(), h = getHeight();
-            if (w <= 0 || h <= 0) return;
-            float cx = w * 0.5f;
-            float topY = 0f;
-            float botY = h * 0.99f;
-            float topHalf = w * 0.12f;
-            float botHalf = w * 0.49f;
-
-            shadowRect.set(cx - w * 0.16f, 0f, cx + w * 0.16f, dp(12f));
-            cv.drawOval(shadowRect, groundShadow);
-
-            roadPath.reset();
-            roadPath.moveTo(cx - topHalf, topY);
-            roadPath.lineTo(cx + topHalf, topY);
-            roadPath.lineTo(cx + botHalf, botY);
-            roadPath.lineTo(cx - botHalf, botY);
-            roadPath.close();
-            cv.drawPath(roadPath, roadFill);
-
-            if (headlightGlow || speedMps > 0.6f) {
-                float beamTop = dp(2f);
-                float beamBot = h * 0.74f;
-                float beamRadius = w * 0.36f;
-                android.graphics.RadialGradient rg = new android.graphics.RadialGradient(
-                        cx, beamTop + (beamBot - beamTop) * 0.22f, beamRadius,
-                        new int[]{0x70FFF3C4, 0x34E0F2FE, 0x00000000},
-                        new float[]{0f, 0.55f, 1f},
-                        android.graphics.Shader.TileMode.CLAMP
-                );
-                beamPaint.setShader(rg);
-                cv.save();
-                cv.clipPath(roadPath);
-                cv.drawRect(cx - beamRadius, beamTop, cx + beamRadius, beamBot, beamPaint);
-                cv.restore();
-            }
-
-            edgeLine.setStrokeWidth(dp(3.5f));
-            cv.drawLine(cx - topHalf, topY, cx - botHalf, botY, edgeLine);
-            cv.drawLine(cx + topHalf, topY, cx + botHalf, botY, edgeLine);
-
-            float span = botY - topY;
-            int segs = 5;
-            for (int i = -1; i <= segs; i++) {
-                float t0 = (i + phase) / (float) segs;
-                float t1 = t0 + 0.13f;
-                float ct0 = Math.max(0f, Math.min(1f, t0));
-                float ct1 = Math.max(0f, Math.min(1f, t1));
-                if (ct1 > ct0) {
-                    float p0 = ct0 * ct0 * 0.5f + ct0 * 0.5f;
-                    float p1 = ct1 * ct1 * 0.5f + ct1 * 0.5f;
-                    float y0 = topY + span * p0;
-                    float y1 = topY + span * p1;
-                    centerDash.setStrokeWidth(dp(2.5f) + dp(3.5f) * p1);
-                    cv.drawLine(cx, y0, cx, y1, centerDash);
-                }
-            }
-
-            if (speedMps > 0.6f) {
-                long now = SystemClock.uptimeMillis();
-                float dt = Math.min(0.05f, (now - lastFrame) / 1000f);
-                lastFrame = now;
-                phase = (phase + speedMps * 0.24f * dt) % 1.0f;
-                postInvalidateOnAnimation();
-            }
-        }
+    void setSpeedMps(float mps) {
+      speedMps = mps;
+      if (mps > 0.6f) {
+        lastFrame = SystemClock.uptimeMillis();
+        invalidate();
+      }
     }
-    """
+
+    void setHeadlightGlow(boolean active) {
+      if (headlightGlow != active) {
+        headlightGlow = active;
+        invalidate();
+      }
+    }
+
+    @Override protected void onDraw(Canvas cv) {
+      float w = getWidth(), h = getHeight();
+      if (w <= 0 || h <= 0) return;
+      float cx = w * 0.5f;
+      float topY = 0f;
+      float botY = h * 0.99f;
+      float topHalf = w * 0.12f;
+      float botHalf = w * 0.49f;
+
+      shadowRect.set(cx - w * 0.16f, 0f, cx + w * 0.16f, dp(12f));
+      cv.drawOval(shadowRect, groundShadow);
+
+      roadPath.reset();
+      roadPath.moveTo(cx - topHalf, topY);
+      roadPath.lineTo(cx + topHalf, topY);
+      roadPath.lineTo(cx + botHalf, botY);
+      roadPath.lineTo(cx - botHalf, botY);
+      roadPath.close();
+      cv.drawPath(roadPath, roadFill);
+
+      if (headlightGlow || speedMps > 0.6f) {
+        float beamTop = dp(2f);
+        float beamBot = h * 0.74f;
+        float beamRadius = w * 0.36f;
+        android.graphics.RadialGradient rg = new android.graphics.RadialGradient(
+            cx, beamTop + (beamBot - beamTop) * 0.22f, beamRadius,
+            new int[]{0x70FFF3C4, 0x34E0F2FE, 0x00000000},
+            new float[]{0f, 0.55f, 1f},
+            android.graphics.Shader.TileMode.CLAMP
+        );
+        beamPaint.setShader(rg);
+        cv.save();
+        cv.clipPath(roadPath);
+        cv.drawRect(cx - beamRadius, beamTop, cx + beamRadius, beamBot, beamPaint);
+        cv.restore();
+      }
+
+      edgeLine.setStrokeWidth(dp(3.5f));
+      cv.drawLine(cx - topHalf, topY, cx - botHalf, botY, edgeLine);
+      cv.drawLine(cx + topHalf, topY, cx + botHalf, botY, edgeLine);
+
+      float span = botY - topY;
+      int segs = 5;
+      for (int i = -1; i <= segs; i++) {
+        float t0 = (i + phase) / (float) segs;
+        float t1 = t0 + 0.13f;
+        float ct0 = Math.max(0f, Math.min(1f, t0));
+        float ct1 = Math.max(0f, Math.min(1f, t1));
+        if (ct1 > ct0) {
+          float p0 = ct0 * ct0 * 0.5f + ct0 * 0.5f;
+          float p1 = ct1 * ct1 * 0.5f + ct1 * 0.5f;
+          float y0 = topY + span * p0;
+          float y1 = topY + span * p1;
+          centerDash.setStrokeWidth(dp(2.5f) + dp(3.5f) * p1);
+          cv.drawLine(cx, y0, cx, y1, centerDash);
+        }
+      }
+
+      if (speedMps > 0.6f) {
+        long now = SystemClock.uptimeMillis();
+        float dt = Math.min(0.05f, (now - lastFrame) / 1000f);
+        lastFrame = now;
+        phase = (phase + speedMps * 0.24f * dt) % 1.0f;
+        postInvalidateOnAnimation();
+      }
+    }
+  }
+"""
         if "RoadMotionView roadView;" not in src:
             src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", road_motion + r"\n  \1", src, count=1)
 
         if "stage.addView(roadView" not in src:
             src = re.sub(
                 r"([ \t]*)stage\.addView\(\s*carImg\b([^\n]*\);)",
-                r"\1// Asfalt ve çizgileri en arkaya ekle\n\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));\n\1// Arabayı çizgilerin önüne ekle\n\1stage.addView(carImg\2\n\1carImg.setTranslationY(dp(44));",
+                r"\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));\n\1stage.addView(carImg\2\n\1carImg.setTranslationY(dp(44));",
                 src,
                 count=1,
             )
@@ -301,99 +359,154 @@ def patch_home_java():
         if "updateCarMotion(lastMps);" not in src:
             src = re.sub(
                 r"(void\s+showSpeed\s*\(\s*\)\s*\{[\s\S]*?)(setIfChanged\(\s*speedNum\s*,[^;]+;\s*\n)(\s*\})",
-                r"\1\2        updateCarMotion(lastMps);\n\3",
+                r"\1\2    updateCarMotion(lastMps);\n\3",
                 src,
                 count=1,
             )
 
-        # 2. "NEREYE?" BUTONUNA BASINCA UYGULAMA SEÇİCİ AÇ
-        src = re.sub(
-            r"go\.setOnClickListener\(v\s*->\s*\{\s*if\s*\(!open\(\"com\.waze\",\s*null\)\)\s*open\(\"com\.google\.android\.apps\.maps\",\s*null\);\s*\}\);",
-            "go.setOnClickListener(v -> {\n"
-            "                Intent intent = new Intent(Intent.ACTION_MAIN);\n"
-            "                intent.addCategory(Intent.CATEGORY_LAUNCHER);\n"
-            "                startActivity(Intent.createChooser(intent, \"Navigasyon Uygulaması Seç\"));\n"
-            "            });",
-            src,
-            count=1,
+        # 2. "NEREYE?" BUTONU UYGULAMA SEÇİCİ
+        chooser_snippet = (
+            'go.setOnClickListener(v -> {\n'
+            '      Intent intent = new Intent(Intent.ACTION_MAIN);\n'
+            '      intent.addCategory(Intent.CATEGORY_LAUNCHER);\n'
+            '      startActivity(Intent.createChooser(intent, "Navigasyon Uygulaması Seç"));\n'
+            '    });'
         )
+        if 'Intent.createChooser(intent, "Navigasyon Uygulaması Seç")' not in src:
+            src = re.sub(
+                r"go\.setOnClickListener\(v\s*->\s*\{[\s\S]*?\}\);",
+                chooser_snippet,
+                src,
+                count=1,
+            )
 
-        # 3. WI-FI / BLUETOOTH YANINDAKİ MİNİ KUTUYU KALDIR VE HAVA DURUMUNU ALT KARTA TAŞI
-        src = src.replace(
-            'View t = statusTile(circleBg(0xFF10B981), new Glyph(Glyph.SUN), "Navigasyon", 2); // İkonu ve rengi değiştirdik',
-            'View t = statusTile(circleBg(0xFFF59E0B), wIc, "--°", 2);\n'
-            '        if (wVal != null) wVal.setVisibility(View.GONE);\n'
-            '        if (wSub != null) wSub.setVisibility(View.GONE);'
-        )
-        src = src.replace(
-            'View t = statusTile(circleBg(0xFFF59E0B), wIc, "--°", 2);',
-            'View t = statusTile(circleBg(0xFFF59E0B), wIc, "--°", 2);\n'
-            '        if (wVal != null) wVal.setVisibility(View.GONE);\n'
-            '        if (wSub != null) wSub.setVisibility(View.GONE);'
-        )
-        src = re.sub(
-            r"([ \t]*)quick\.addView\(\s*t\s*,[^\n]*\);",
-            r"\1// Wi-Fi ve Bluetooth yanındaki simge kaldırıldı",
-            src,
-            count=1,
-        )
-
-        # 4. KIŞ LASTİĞİ UYARI KARTINDA KONUMA GÖRE HAVA DURUMUNU DA GÖSTER
+        # 3. KIŞ LASTİĞİ UYARI KARTI + KONUMA GÖRE HAVA DURUMU
         winter_widget_method = """
-    View buildWinterWidget() {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(16), dp(8), dp(18), dp(8));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF831843);
-        bg.setCornerRadius(dp(20));
-        card.setBackground(bg);
+  View buildWinterWidget() {
+    LinearLayout card = new LinearLayout(this);
+    card.setOrientation(LinearLayout.HORIZONTAL);
+    card.setGravity(Gravity.CENTER_VERTICAL);
+    card.setPadding(dp(16), dp(8), dp(18), dp(8));
+    GradientDrawable bg = new GradientDrawable();
+    bg.setColor(0xFF831843);
+    bg.setCornerRadius(dp(20));
+    card.setBackground(bg);
 
-        if (wIc == null) wIc = new Glyph(Glyph.SUN);
-        ImageView iv = new ImageView(this);
-        iv.setBackground(circleBg(0xFFF59E0B));
-        iv.setImageDrawable(wIc);
-        iv.setPadding(dp(10), dp(10), dp(10), dp(10));
-        card.addView(iv, new LinearLayout.LayoutParams(dp(44), dp(44)));
+    if (wIc == null) wIc = new Glyph(Glyph.SUN);
+    ImageView iv = new ImageView(this);
+    iv.setBackground(circleBg(0xFFF59E0B));
+    iv.setImageDrawable(wIc);
+    iv.setPadding(dp(10), dp(10), dp(10), dp(10));
+    card.addView(iv, new LinearLayout.LayoutParams(dp(44), dp(44)));
 
-        LinearLayout texts = new LinearLayout(this);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        texts.setPadding(dp(12), 0, 0, 0);
-        if (wSub == null) wSub = text(13, TXT, "sans-serif-medium");
-        else {
-            wSub.setVisibility(View.VISIBLE);
-            wSub.setTextColor(TXT);
-            wSub.setTextSize(13f);
-        }
-        wSub.setText(R.string.weather_searching);
-        texts.addView(wSub);
-        TextView winterSub = text(11, 0xFFFBBF24, "sans-serif-medium");
-        winterSub.setText("Kış Lastiği Uyarısı • 15 Kasım - 15 Nisan arası kış lastiği zorunludur");
-        texts.addView(winterSub);
-        card.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
+    LinearLayout texts = new LinearLayout(this);
+    texts.setOrientation(LinearLayout.VERTICAL);
+    texts.setPadding(dp(12), 0, 0, 0);
+    wSub = text(13, TXT, "sans-serif-medium");
+    wSub.setText(R.string.weather_searching);
+    texts.addView(wSub);
+    TextView winterSub = text(11, 0xFFFBBF24, "sans-serif-medium");
+    winterSub.setText("Kış Lastiği Uyarısı • 15 Kasım - 15 Nisan arası kış lastiği zorunludur");
+    texts.addView(winterSub);
+    card.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
 
-        if (wVal == null) wVal = text(20, TXT, "sans-serif-black");
-        else {
-            wVal.setVisibility(View.VISIBLE);
-            wVal.setTextColor(TXT);
-            wVal.setTextSize(20f);
-        }
-        wVal.setText("--°");
-        card.addView(wVal, new LinearLayout.LayoutParams(-2, -2));
+    wVal = text(20, TXT, "sans-serif-black");
+    wVal.setText("--°");
+    card.addView(wVal, new LinearLayout.LayoutParams(-2, -2));
 
-        card.setOnClickListener(v -> {
-            lastWeatherAt = 0;
-            maybeWeather();
-        });
-        return card;
-    }
-    """
+    card.setOnClickListener(v -> {
+      lastWeatherAt = 0;
+      maybeWeather();
+    });
+    return card;
+  }
+"""
         if "buildWinterWidget()" not in src:
             src = re.sub(r"(void\s+buildStatus\s*\(\s*\)\s*\{)", winter_widget_method + r"\n  \1", src, count=1)
             src = src.replace(
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(84));\n    wlp.topMargin = dp(12);\n    right.addView(buildWinterWidget(), wlp);"
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(84));\n    wlp.topMargin = dp(12);\n    right.addView(buildWinterWidget(), wlp);",
+                1,
+            )
+
+        # 4. SAĞ ÜST 3. KUTUYU '+' VE UYGULAMA SEÇİCİ YAP (ORİJİNAL buildStatus ÜZERİNDEN)
+        plus_tile_helper = """
+  ImageView quickPlusIv;
+
+  void refreshQuickPlus() {
+    if (quickPlusIv == null) return;
+    android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
+    String pkg = sp.getString("quick_app_pkg", null);
+    String act = sp.getString("quick_app_act", null);
+    Intent i = pkg != null ? launchIntent(pkg, act) : null;
+    if (i != null) {
+      try {
+        quickPlusIv.setPadding(dp(12), dp(12), dp(12), dp(12));
+        quickPlusIv.setImageDrawable(getPackageManager().getActivityIcon(i));
+        return;
+      } catch (Exception ignored) {}
+    }
+    quickPlusIv.setPadding(dp(16), dp(16), dp(16), dp(16));
+    quickPlusIv.setImageDrawable(new Plus());
+  }
+
+  void pickQuickApp() {
+    PackageManager pm = getPackageManager();
+    List<ResolveInfo> all = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+    final List<ResolveInfo> apps = new ArrayList<>();
+    for (ResolveInfo r : all) if (!r.activityInfo.packageName.equals(getPackageName())) apps.add(r);
+    final List<String> names = new ArrayList<>();
+    for (ResolveInfo r : apps) names.add(String.valueOf(r.loadLabel(pm)));
+    final List<Integer> idx = new ArrayList<>();
+    for (int i = 0; i < apps.size(); i++) idx.add(i);
+    Collections.sort(idx, (a, b) -> names.get(a).compareToIgnoreCase(names.get(b)));
+    String[] labels = new String[idx.size()];
+    for (int i = 0; i < idx.size(); i++) labels[i] = names.get(idx.get(i));
+    AlertDialog d = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        .setTitle(R.string.choose_shortcut_app)
+        .setItems(labels, (dlg, which) -> {
+          ResolveInfo r = apps.get(idx.get(which));
+          getSharedPreferences("home", MODE_PRIVATE).edit()
+              .putString("quick_app_pkg", r.activityInfo.packageName)
+              .putString("quick_app_act", r.activityInfo.name).apply();
+          refreshQuickPlus();
+          open(r.activityInfo.packageName, r.activityInfo.name);
+        })
+        .setNegativeButton(R.string.cancel, null)
+        .create();
+    d.setOnDismissListener(x -> immersive());
+    d.show();
+  }
+
+  View buildQuickPlusTile() {
+    LinearLayout q = new LinearLayout(this);
+    q.setOrientation(LinearLayout.VERTICAL);
+    q.setGravity(Gravity.CENTER);
+    q.setPadding(dp(6), 0, dp(6), 0);
+    quickPlusIv = new ImageView(this);
+    quickPlusIv.setBackground(circleBg(0x33FFFFFF));
+    quickPlusIv.setElevation(dp(6));
+    refreshQuickPlus();
+    q.addView(quickPlusIv, new LinearLayout.LayoutParams(dp(68), dp(68)));
+    press(q);
+    q.setOnClickListener(v -> {
+      android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
+      String pkg = sp.getString("quick_app_pkg", null);
+      String act = sp.getString("quick_app_act", null);
+      if (pkg == null || !open(pkg, act)) pickQuickApp();
+    });
+    q.setOnLongClickListener(v -> { pickQuickApp(); return true; });
+    quick.addView(q, new LinearLayout.LayoutParams(0, -1, 1));
+    return q;
+  }
+"""
+        if "buildQuickPlusTile()" not in src:
+            src = re.sub(r"(void\s+buildStatus\s*\(\s*\)\s*\{)", plus_tile_helper + r"\n  \1", src, count=1)
+            src = re.sub(
+                r"[ \t]*View\s+t\s*=\s*statusTile\([^\n;]+;\s*\n([ \t]*w\.setOnClickListener[^\n;]+;\s*\n[ \t]*b\.setOnClickListener[^\n;]+;\s*\n)[ \t]*t\.setOnClickListener[^\n;]+;\s*\n[ \t]*wSub\.setText\(R\.string\.weather_searching\);\s*\n",
+                r"\1    buildQuickPlusTile();\n    if (wSub != null) wSub.setText(R.string.weather_searching);\n",
+                src,
+                count=1,
             )
 
         hf.write_text(src, encoding="utf-8")
