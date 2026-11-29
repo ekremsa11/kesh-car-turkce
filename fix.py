@@ -233,7 +233,7 @@ def patch_strings_xml():
                 present_keys.add(k)
                 new_txt = re.sub(
                     rf'(<string\s+name="{re.escape(k)}"[^>]*>)([\s\S]*?)(</string>)',
-                    rf"\g<1>{tr}\g<3>",
+                    lambda m, t=tr: f"{m.group(1)}{t}{m.group(3)}",
                     new_txt,
                 )
             if new_txt != txt:
@@ -294,7 +294,12 @@ def patch_home_java():
         if "buildWeatherWidget()" not in src:
             src = re.sub(
                 r"(right\.addView\(quick,\s*new\s+LinearLayout\.LayoutParams\(-1,\s*dp\(\d+\)\)\);)",
-                r"\1\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(92));\n    wlp.topMargin = dp(12);\n    right.addView(buildWeatherWidget(), wlp);",
+                lambda m: (
+                    m.group(1)
+                    + "\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(92));"
+                    + "\n    wlp.topMargin = dp(12);"
+                    + "\n    right.addView(buildWeatherWidget(), wlp);"
+                ),
                 src,
                 count=1,
             )
@@ -672,31 +677,34 @@ def patch_home_java():
 """
             src = re.sub(
                 r"(void\s+showSpeed\s*\(\s*\)\s*\{)",
-                helper_methods + r"\n  \1",
+                lambda m, h=helper_methods: f"{h}\n  {m.group(1)}",
                 src,
                 count=1,
             )
 
-        # Üst satırdaki 3. kutuyu (hava durumu yerine) uygulama kısayol kutusuna çevir
         if "buildQuickAppTile()" not in src:
             src = re.sub(
                 r"(\b\w+)\.setOnClickListener\([^)]*maybeWeather[^)]*\);",
-                r"if (\1.getParent() instanceof LinearLayout && ((LinearLayout) \1.getParent()).getOrientation() == LinearLayout.HORIZONTAL) { View qTile = buildQuickAppTile(); LinearLayout rowP = (LinearLayout) \1.getParent(); int idx = rowP.indexOfChild(\1); LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(0, -1, 1); qlp.leftMargin = dp(8); rowP.removeViewAt(idx); rowP.addView(qTile, idx, qlp); }",
+                lambda m: (
+                    f"if ({m.group(1)}.getParent() instanceof LinearLayout && ((LinearLayout) {m.group(1)}.getParent()).getOrientation() == LinearLayout.HORIZONTAL) "
+                    f"{{ View qTile = buildQuickAppTile(); LinearLayout rowP = (LinearLayout) {m.group(1)}.getParent(); int idx = rowP.indexOfChild({m.group(1)}); "
+                    f"LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(0, -1, 1); qlp.leftMargin = dp(8); rowP.removeViewAt(idx); rowP.addView(qTile, idx, qlp); }}"
+                ),
                 src,
                 count=1,
             )
 
         src = re.sub(
             r"([ \t]*)(stage\.addView\(\s*carImg\b[^\n]*;)",
-            (
-                r"\1\2\n"
-                r"\1carImg.setTranslationY(dp(36));\n"
-                r"\1roadView = new RoadMotionView(this);\n"
-                r"\1FrameLayout.LayoutParams rvl = new FrameLayout.LayoutParams(-1, dp(164), Gravity.BOTTOM);\n"
-                r"\1rvl.bottomMargin = dp(6);\n"
-                r"\1stage.addView(roadView, rvl);\n"
-                r"\1roadView.setElevation(dp(2));\n"
-                r"\1carImg.setElevation(dp(4));"
+            lambda m: (
+                f"{m.group(1)}{m.group(2)}\n"
+                f"{m.group(1)}carImg.setTranslationY(dp(36));\n"
+                f"{m.group(1)}roadView = new RoadMotionView(this);\n"
+                f"{m.group(1)}FrameLayout.LayoutParams rvl = new FrameLayout.LayoutParams(-1, dp(164), Gravity.BOTTOM);\n"
+                f"{m.group(1)}rvl.bottomMargin = dp(6);\n"
+                f"{m.group(1)}stage.addView(roadView, rvl);\n"
+                f"{m.group(1)}roadView.setElevation(dp(2));\n"
+                f"{m.group(1)}carImg.setElevation(dp(4));"
             ),
             src,
             count=1,
@@ -704,14 +712,14 @@ def patch_home_java():
 
         src = re.sub(
             r"(void\s+showSpeed\s*\(\s*\)\s*\{[\s\S]*?)(setIfChanged\(\s*speedNum\s*,[^;]+;\s*\n)(\s*\})",
-            r"\1\2        updateCarMotion(lastMps);\n        syncWeatherFromExistingViews();\n\3",
+            lambda m: f"{m.group(1)}{m.group(2)}        updateCarMotion(lastMps);\n        syncWeatherFromExistingViews();\n{m.group(3)}",
             src,
             count=1,
         )
 
         src = re.sub(
             r"(street\.setText\(\s*(?!R\.string\.)([^;]+)\s*\);\s*)",
-            r"\1        syncWeatherLocationLabel(\2);\n        maybeWeather();\n",
+            lambda m: f"{m.group(1)}        syncWeatherLocationLabel({m.group(2)});\n        maybeWeather();\n",
             src,
             count=1,
         )
@@ -732,7 +740,15 @@ def patch_home_java():
         if "buildWeatherAlertText(t, code)" not in src:
             src = re.sub(
                 r"(wSub\.setText\(weatherText\(code\)\);\s*\n)",
-                r"\1          if (wAlert != null) {\n            String alertTxt = buildWeatherAlertText(t, code);\n            wAlert.setText(alertTxt);\n            wAlert.setVisibility(alertTxt.isEmpty() ? View.GONE : View.VISIBLE);\n            wAlert.setTextColor(t <= 0 ? 0xFF38BDF8 : (t <= 7 ? 0xFFFBBF24 : 0xFF93C5FD));\n          }\n",
+                lambda m: (
+                    f"{m.group(1)}"
+                    "          if (wAlert != null) {\n"
+                    "            String alertTxt = buildWeatherAlertText(t, code);\n"
+                    "            wAlert.setText(alertTxt);\n"
+                    "            wAlert.setVisibility(alertTxt.isEmpty() ? View.GONE : View.VISIBLE);\n"
+                    "            wAlert.setTextColor(t <= 0 ? 0xFF38BDF8 : (t <= 7 ? 0xFFFBBF24 : 0xFF93C5FD));\n"
+                    "          }\n"
+                ),
                 src,
                 count=1,
             )
@@ -748,7 +764,7 @@ def patch_map_limits():
             continue
         txt = path.read_text(encoding="utf-8", errors="ignore")
         new_txt = txt
-        new_txt = re.sub(r"\b(MAX_TILES|maxTiles)\s*=\s*\d+", r"\1 = 250000", new_txt)
+        new_txt = re.sub(r"\b(MAX_TILES|maxTiles)\s*=\s*\d+", lambda m: f"{m.group(1)} = 250000", new_txt)
         new_txt = re.sub(r"\btiles\s*>\s*5000\b", "tiles > 120000", new_txt)
         new_txt = re.sub(r"\btiles\s*>\s*15000\b", "tiles > 250000", new_txt)
         new_txt = re.sub(r"\btiles\s*>\s*25000\b", "tiles > 250000", new_txt)
@@ -769,12 +785,12 @@ def patch_remaining_strings(present_keys: set):
                 escaped = tr.replace("\\", "\\\\").replace('"', '\\"')
                 new_txt = re.sub(
                     rf"\bgetString\(\s*R\.string\.{re.escape(k)}\s*\)",
-                    f'"{escaped}"',
+                    lambda _, s=escaped: f'"{s}"',
                     new_txt,
                 )
                 new_txt = re.sub(
                     rf"\bR\.string\.{re.escape(k)}\b",
-                    f'"{escaped}"',
+                    lambda _, s=escaped: f'"{s}"',
                     new_txt,
                 )
         if new_txt != txt:
