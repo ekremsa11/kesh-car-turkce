@@ -145,7 +145,7 @@ def patch_home_java():
     for hf in home_files:
         src = hf.read_text(encoding="utf-8", errors="ignore")
 
-        # 1. ESKİ KODLARI TEMİZLE (Hava durumu, eski yol vs.)
+        # 1. ESKİ YOL KODLARINI TEMİZLE (Sadece çizgiler için, widget'lara dokunmuyoruz)
         src = re.sub(r"\n?\s*RoadMotionView\s+roadView;\s*\n\s*boolean\s+carMoving;\s*", "\n", src)
         src = re.sub(r"\n?\s*void\s+updateCarMotion\s*\(\s*float\s+mps\s*\)\s*\{[\s\S]*?\n\s*\}\s*\n(?=\s*class\s+RoadMotionView\b)", "\n", src)
         src = re.sub(r"\n?\s*class\s+RoadMotionView\s+extends\s+View\s*\{[\s\S]*?\n\s*\}\s*\n", "\n", src)
@@ -153,17 +153,7 @@ def patch_home_java():
         src = re.sub(r"\n\s*updateCarMotion\(lastMps\);\s*", "\n", src)
         src = re.sub(r"\n\s*carImg\.setTranslationY\([^;]*\);\s*", "\n", src)
         
-        # Hava durumu widget'ını sil
-        src = re.sub(r"LinearLayout\.LayoutParams wlp = new LinearLayout\.LayoutParams\(-1, dp\(92\)\);\s*wlp\.topMargin = dp\(12\);\s*right\.addView\(buildWeatherWidget\(\), wlp\);", "", src)
-        src = re.sub(r"View buildWeatherWidget\(\)\s*\{[\s\S]*?return card;\s*\}", "", src)
-        src = re.sub(r"String buildWeatherAlertText\(int tempC, int code\)\s*\{[\s\S]*?return \"\";\s*\}", "", src)
-        src = re.sub(r"boolean isWinterTireSeason\(\)\s*\{[\s\S]*?return false;\s*\}", "", src)
-        src = re.sub(r"TextView wLoc, wRange, wAlert, qAppVal, qAppSub;", "", src)
-        src = re.sub(r"if \(wAlert != null\) \{[\s\S]*?\}", "", src)
-        src = re.sub(r"card\.setOnClickListener\(v -> \{ lastWeatherAt = 0; maybeWeather\(\); \}\);", "", src)
-
-
-        # 2. YENİ KODLARI EKLE (Yol Çizgileri, Kısayollar vs.)
+        # 2. YENİ YOL KODLARINI EKLE
         helper_methods = """  
     RoadMotionView roadView;
     boolean carMoving;
@@ -181,45 +171,6 @@ def patch_home_java():
                 carImg.setImageResource(resId != 0 ? resId : R.drawable.car_generic);
             }
         }
-    }
-
-    // Sağ üstteki widget'ları özelleştirme metodu
-    void buildCustomShortcuts() {
-        if (quick == null) return;
-        quick.removeAllViews();
-        quick.setWeightSum(3); 
-        
-        // İSTEDİĞİN UYGULAMALARI BURAYA EKLE (Paket adı, İsim, İkon)
-        // İkonlar için projeye resim eklemen gerekebilir. Şimdilik android varsayılan ikonlarını kullanıyoruz.
-        addAppShortcut("com.spotify.music", "Spotify", android.R.drawable.ic_media_play);
-        addAppShortcut("com.google.android.youtube", "YouTube", android.R.drawable.ic_media_play);
-        addAppShortcut("com.google.android.apps.maps", "Maps", android.R.drawable.ic_dialog_map);
-    }
-
-    void addAppShortcut(String pkg, String label, int iconRes) {
-        LinearLayout ll = new LinearLayout(this);
-        ll.setOrientation(LinearLayout.VERTICAL);
-        ll.setGravity(Gravity.CENTER);
-        ll.setLayoutParams(new LinearLayout.LayoutParams(0, -1, 1f));
-
-        ImageView iv = new ImageView(this);
-        iv.setImageResource(iconRes);
-        iv.setColorFilter(0xFFFFFFFF);
-        int pad = dp(12);
-        iv.setPadding(pad, pad, pad, pad);
-        ll.addView(iv, new LinearLayout.LayoutParams(dp(48), dp(48)));
-
-        TextView tv = new TextView(this);
-        tv.setText(label);
-        tv.setTextColor(0xFFFFFFFF);
-        tv.setTextSize(10);
-        ll.addView(tv);
-
-        ll.setOnClickListener(v -> {
-            Intent intent = getPackageManager().getLaunchIntentForPackage(pkg);
-            if (intent != null) startActivity(intent);
-        });
-        quick.addView(ll);
     }
 
     class RoadMotionView extends View {
@@ -330,12 +281,10 @@ def patch_home_java():
     }
     """
 
-        # Metotları showSpeed'in üstüne ekle
         if "RoadMotionView roadView;" not in src:
             src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", helper_methods + r"\n  \1", src, count=1)
 
-        # 3. ARABAYI VE YOLU STAGE'E EKLE (Çizgilerin geri gelmesi için kritik kısım)
-        # Önce RoadMotionView'ı, sonra carImg'yi ekliyoruz ki araba çizgilerin üstünde kalsın.
+        # 3. ARABAYI VE YOLU STAGE'E EKLE
         if "stage.addView(roadView" not in src:
             src = re.sub(
                 r"([ \t]*)stage\.addView\(\s*carImg\b([^\n]*\);)",  
@@ -344,18 +293,22 @@ def patch_home_java():
                 count=1,  
             )  
 
-        # 4. WIDGET'LARI DEĞİŞTİR (buildStatus yerine kendi ikonlarımızı koy)
-        if "buildCustomShortcuts()" not in src:
-            src = re.sub(r"buildStatus\(\);", "buildCustomShortcuts();", src)
-
-        # 5. "NEREYE?" BUTONUNU TÜM UYGULAMALARI AÇACAK ŞEKİLDE DEĞİŞTİR
+        # 4. "NEREYE?" BUTONUNU TÜM UYGULAMALARI AÇACAK ŞEKİLDE DEĞİŞTİR
         # Orijinal koddaki harita açma intentini bulup, tüm uygulamaları listeleyen chooser ile değiştiriyoruz.
-        src = re.sub(
-            r"startActivity\(new Intent\(.*?\)\);", 
-            "Intent intent = new Intent(Intent.ACTION_MAIN); intent.addCategory(Intent.CATEGORY_LAUNCHER); startActivity(Intent.createChooser(intent, \"Harita Uygulaması Seç\"));", 
-            src, 
-            count=1
-        )
+        if "Intent.createChooser" not in src:
+            src = re.sub(
+                r"navBtn\.setOnClickListener\(v\s*->\s*\{[\s\S]*?\}\);", 
+                "navBtn.setOnClickListener(v -> {\n            Intent intent = new Intent(Intent.ACTION_MAIN);\n            intent.addCategory(Intent.CATEGORY_LAUNCHER);\n            startActivity(Intent.createChooser(intent, \"Harita Uygulaması Seç\"));\n        });", 
+                src, 
+                count=1
+            )
+            # Eğer butonun adı navBtn değil de whereTo ise diye ikinci bir kontrol (yedek)
+            src = re.sub(
+                r"whereTo\.setOnClickListener\(v\s*->\s*\{[\s\S]*?\}\);", 
+                "whereTo.setOnClickListener(v -> {\n            Intent intent = new Intent(Intent.ACTION_MAIN);\n            intent.addCategory(Intent.CATEGORY_LAUNCHER);\n            startActivity(Intent.createChooser(intent, \"Harita Uygulaması Seç\"));\n        });", 
+                src, 
+                count=1
+            )
 
         # Hız güncellemelerinde çizgilerin de hareket etmesini sağla
         if "updateCarMotion(lastMps);" not in src:
@@ -365,6 +318,22 @@ def patch_home_java():
                 src,  
                 count=1,  
             )  
+
+        # 5. SAĞ ÜSTTEKİ KÜÇÜK HAVA DURUMU İKONUNU KALDIR VE YERİNE KISAYOL KOY
+        # Orijinal kodda hava durumu ikonu genelde weatherIcon veya wIc değişkeniyle oluşturulur.
+        # Bunu bulup GONE yapıyoruz (gizliyoruz) ve tıklanabilir bir uygulama kısayoluna dönüştürüyoruz.
+        if "com.spotify.music" not in src: # Örnek olarak Spotify ekledim, sen kendi paket adını yazabilirsin
+            weather_shortcut_code = """
+        // HAVA DURUMU İKONUNU KISAYOLA ÇEVİR
+        if (findViewById(R.id.weather_icon) != null) {
+            findViewById(R.id.weather_icon).setOnClickListener(v -> {
+                Intent launchIntent = getPackageManager().getLaunchIntentForPackage("com.spotify.music"); // BURAYI DEĞİŞTİR
+                if (launchIntent != null) startActivity(launchIntent);
+            });
+        }
+        """
+            # Genelde buildStatus() metodunun sonuna eklenir
+            src = re.sub(r"(void\s+buildStatus\s*\(\s*\)\s*\{[\s\S]*?)(\n\s*\})", r"\1" + weather_shortcut_code + r"\2", src, count=1)
 
         # Araba ismini ve plakasını varsayılan yap
         src = re.sub(r"carName\.setText\([^;]+\);", 'carName.setText(n.isEmpty() ? "Fiat Linea 2012" : n);', src, count=1)
