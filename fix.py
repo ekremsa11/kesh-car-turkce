@@ -272,6 +272,16 @@ def strip_old_road_and_car_blocks(src: str) -> str:
         "\n",
         src,
     )
+    src = re.sub(
+        r"\n\s*roadView\.setElevation\([^;]*\);\s*\n\s*carImg\.setElevation\([^;]*\);\s*",
+        "\n",
+        src,
+    )
+    src = re.sub(
+        r"\n\s*syncWeatherLocationLabel\([^;]*\);\s*\n\s*maybeWeather\(\);\s*",
+        "\n",
+        src,
+    )
     return src
 
 
@@ -329,6 +339,18 @@ def patch_home_java():
       return "Kış lastiği dönemi (15 Kas–15 Nis)";
     }
     return "";
+  }
+
+  void syncWeatherLocationLabel(int resId) {
+    if (resId != 0) syncWeatherLocationLabel(getString(resId));
+  }
+
+  void syncWeatherLocationLabel(String locText) {
+    if (wLoc != null && locText != null && !locText.trim().isEmpty()) {
+      String[] parts = locText.split(" · ");
+      String clean = parts[parts.length - 1].trim();
+      if (!clean.isEmpty()) wLoc.setText(clean);
+    }
   }
 
   View buildWeatherWidget() {
@@ -415,12 +437,12 @@ def patch_home_java():
 
     RoadMotionView(Context c) {
       super(c);
-      roadFill.setColor(0x58050914);
-      groundShadow.setColor(0xBC02040A);
-      edgeLine.setColor(0xF5FFFFFF);
+      roadFill.setColor(0x66050914);
+      groundShadow.setColor(0xC802040A);
+      edgeLine.setColor(0xFFFFFFFF);
       edgeLine.setStyle(Paint.Style.STROKE);
       edgeLine.setStrokeCap(Paint.Cap.ROUND);
-      centerDash.setColor(0xFCFFFFFF);
+      centerDash.setColor(0xFFFFFFFF);
       centerDash.setStyle(Paint.Style.STROKE);
       centerDash.setStrokeCap(Paint.Cap.ROUND);
     }
@@ -444,12 +466,12 @@ def patch_home_java():
       float w = getWidth(), h = getHeight();
       if (w <= 0 || h <= 0) return;
       float cx = w * 0.5f;
-      float topY = 0f;
-      float botY = h * 0.99f;
-      float topHalf = w * 0.12f;
-      float botHalf = w * 0.49f;
+      float topY = h * 0.08f;
+      float botY = h * 0.98f;
+      float topHalf = w * 0.14f;
+      float botHalf = w * 0.48f;
 
-      shadowRect.set(cx - w * 0.16f, 0f, cx + w * 0.16f, dp(12f));
+      shadowRect.set(cx - w * 0.16f, topY - dp(4f), cx + w * 0.16f, topY + dp(10f));
       cv.drawOval(shadowRect, groundShadow);
 
       roadPath.reset();
@@ -461,9 +483,9 @@ def patch_home_java():
       cv.drawPath(roadPath, roadFill);
 
       if (headlightGlow || speedMps > 0.6f) {
-        float beamTop = dp(2f);
-        float beamBot = h * 0.74f;
-        float beamRadius = w * 0.36f;
+        float beamTop = topY + dp(2f);
+        float beamBot = h * 0.72f;
+        float beamRadius = w * 0.35f;
         android.graphics.RadialGradient rg = new android.graphics.RadialGradient(
             cx, beamTop + (beamBot - beamTop) * 0.22f, beamRadius,
             new int[]{0x70FFF3C4, 0x34E0F2FE, 0x00000000},
@@ -477,7 +499,7 @@ def patch_home_java():
         cv.restore();
       }
 
-      edgeLine.setStrokeWidth(dp(3.5f));
+      edgeLine.setStrokeWidth(dp(4f));
       cv.drawLine(cx - topHalf, topY, cx - botHalf, botY, edgeLine);
       cv.drawLine(cx + topHalf, topY, cx + botHalf, botY, edgeLine);
 
@@ -493,7 +515,7 @@ def patch_home_java():
           float p1 = ct1 * ct1 * 0.5f + ct1 * 0.5f;
           float y0 = topY + span * p0;
           float y1 = topY + span * p1;
-          centerDash.setStrokeWidth(dp(2.5f) + dp(3.5f) * p1);
+          centerDash.setStrokeWidth(dp(3f) + dp(3.5f) * p1);
           cv.drawLine(cx, y0, cx, y1, centerDash);
         }
       }
@@ -515,10 +537,18 @@ def patch_home_java():
                 count=1,
             )
 
-        # stage.addView(carImg...) satırını yakalayıp doğrudan aşağı translationY uygula
         src = re.sub(
             r"([ \t]*)(stage\.addView\(\s*carImg\b[^\n]*;)",
-            r"\1\2\n\1carImg.setTranslationY(dp(44));",
+            (
+                r"\1\2\n"
+                r"\1carImg.setTranslationY(dp(36));\n"
+                r"\1roadView = new RoadMotionView(this);\n"
+                r"\1FrameLayout.LayoutParams rvl = new FrameLayout.LayoutParams(-1, dp(164), Gravity.BOTTOM);\n"
+                r"\1rvl.bottomMargin = dp(6);\n"
+                r"\1stage.addView(roadView, rvl);\n"
+                r"\1roadView.setElevation(dp(2));\n"
+                r"\1carImg.setElevation(dp(4));"
+            ),
             src,
             count=1,
         )
@@ -526,6 +556,13 @@ def patch_home_java():
         src = re.sub(
             r"(void\s+showSpeed\s*\(\s*\)\s*\{[\s\S]*?)(setIfChanged\(\s*speedNum\s*,[^;]+;\s*\n)(\s*\})",
             r"\1\2        updateCarMotion(lastMps);\n\3",
+            src,
+            count=1,
+        )
+
+        src = re.sub(
+            r"(street\.setText\(\s*(?!R\.string\.)([^;]+)\s*\);\s*)",
+            r"\1        syncWeatherLocationLabel(\2);\n        maybeWeather();\n",
             src,
             count=1,
         )
