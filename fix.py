@@ -417,7 +417,9 @@ private android.view.View findMusicCardView(android.view.View root) {
             android.view.View cur = root;
             while (cur.getParent() instanceof android.view.ViewGroup) {
                 android.view.ViewGroup parent = (android.view.ViewGroup) cur.getParent();
-                if (parent.getOrientation() == android.widget.LinearLayout.VERTICAL && parent.getChildCount() >= 2) {
+                if (parent instanceof android.widget.LinearLayout
+                        && ((android.widget.LinearLayout) parent).getOrientation() == android.widget.LinearLayout.VERTICAL
+                        && parent.getChildCount() >= 2) {
                     return cur;
                 }
                 cur = parent;
