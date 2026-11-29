@@ -267,6 +267,11 @@ def strip_old_road_and_car_blocks(src: str) -> str:
         "\n",
         src,
     )
+    src = re.sub(
+        r"\n\s*carImg\.setTranslationY\([^;]*\);\s*",
+        "\n",
+        src,
+    )
     return src
 
 
@@ -510,23 +515,13 @@ def patch_home_java():
                 count=1,
             )
 
-        stage_pattern = re.compile(
-            r"([ \t]*)(?:FrameLayout\.LayoutParams\s+)?(\w+)\s*=\s*new\s+FrameLayout\.LayoutParams\([^;]*\);\s*\n\s*\2\.bottomMargin\s*=\s*dp\(\d+\);\s*\n\s*stage\.addView\(carImg,\s*\2\);",
-            re.MULTILINE,
+        # stage.addView(carImg...) satırını yakalayıp doğrudan aşağı translationY uygula
+        src = re.sub(
+            r"([ \t]*)(stage\.addView\(\s*carImg\b[^\n]*;)",
+            r"\1\2\n\1carImg.setTranslationY(dp(44));",
+            src,
+            count=1,
         )
-        m = stage_pattern.search(src)
-        if m:
-            indent, lp_name = m.group(1), m.group(2)
-            replacement = (
-                f"{indent}roadView = new RoadMotionView(this);\n"
-                f"{indent}FrameLayout.LayoutParams rvl = new FrameLayout.LayoutParams(-1, dp(196), Gravity.BOTTOM);\n"
-                f"{indent}rvl.bottomMargin = dp(2);\n"
-                f"{indent}stage.addView(roadView, rvl);\n"
-                f"{indent}FrameLayout.LayoutParams {lp_name} = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);\n"
-                f"{indent}{lp_name}.bottomMargin = dp(18);\n"
-                f"{indent}stage.addView(carImg, {lp_name});"
-            )
-            src = src[: m.start()] + replacement + src[m.end() :]
 
         src = re.sub(
             r"(void\s+showSpeed\s*\(\s*\)\s*\{[\s\S]*?)(setIfChanged\(\s*speedNum\s*,[^;]+;\s*\n)(\s*\})",
@@ -536,13 +531,13 @@ def patch_home_java():
         )
 
         src = re.sub(
-            r'carName\.setText\([^;]+\);',
+            r"carName\.setText\([^;]+\);",
             'carName.setText(n.isEmpty() ? "Fiat Linea 2012" : n);',
             src,
             count=1,
         )
         src = re.sub(
-            r'carDetails\.setText\([^;]+\);',
+            r"carDetails\.setText\([^;]+\);",
             'carDetails.setText(d.isEmpty() ? "16 ALJ 169 • Beyaz" : d);',
             src,
             count=1,
