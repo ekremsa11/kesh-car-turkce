@@ -573,9 +573,12 @@ def patch_home_java():
                 count=1,
             )
 
+        # Üst sıradaki 3. kutuyu (hava durumu kutusu/dinleyicisi) uygulama kısayol kutusuna çevir
         if "buildQuickAppTile()" not in src:
-            src = re.sub(
-                r"(\b\w+)\.setOnClickListener\([^)]*maybeWeather[^)]*\);",
+            replaced_tile = False
+            # 1) maybeWeather içeren herhangi bir setOnClickListener satırındaki görünümü değiştir
+            new_src, cnt = re.subn(
+                r"(\b\w+)\.setOnClickListener\([\s\S]*?maybeWeather[\s\S]*?\);",
                 lambda m: (
                     f"if ({m.group(1)}.getParent() instanceof LinearLayout && ((LinearLayout) {m.group(1)}.getParent()).getOrientation() == LinearLayout.HORIZONTAL) "
                     f"{{ View qTile = buildQuickAppTile(); LinearLayout rowP = (LinearLayout) {m.group(1)}.getParent(); int idx = rowP.indexOfChild({m.group(1)}); "
@@ -584,6 +587,21 @@ def patch_home_java():
                 src,
                 count=1,
             )
+            if cnt > 0:
+                src = new_src
+                replaced_tile = True
+
+            # 2) Eşleşmezse yatay satıra eklenen 3. kart/kutuyu yakala
+            if not replaced_tile:
+                src = re.sub(
+                    r"(\b\w+)\.addView\((\b\w+),\s*new\s+LinearLayout\.LayoutParams\(0,\s*-1,\s*1f?\)\);",
+                    lambda m: (
+                        f"{m.group(1)}.addView(({m.group(1)}.getChildCount() == 2) ? buildQuickAppTile() : {m.group(2)}, "
+                        f"new LinearLayout.LayoutParams(0, -1, 1));"
+                    ),
+                    src,
+                    count=1,
+                )
 
         src = re.sub(
             r"([ \t]*)(stage\.addView\(\s*carImg\b[^\n]*;)",
