@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 import re
 from pathlib import Path
 
@@ -168,50 +169,6 @@ public class AnimatedWeatherIconView extends View {{
     icon_java.write_text(icon_code, encoding="utf-8")
 
 
-def ensure_weather_strip_in_layouts(pkg: str):
-    for xml_path in ROOT.rglob("*.xml"):
-        if "build" in xml_path.parts or "layout" not in str(xml_path):
-            continue
-        content = xml_path.read_text(encoding="utf-8", errors="ignore")
-        if "weather_above_music_strip" in content:
-            continue
-
-        # Müzik kartı veya rightPanel/music id'li görünümün üstüne şerit ekle
-        if "music" in content.lower():
-            strip_xml = (
-                f"\n    <LinearLayout\n"
-                f'        android:id="@+id/weather_above_music_strip"\n'
-                f'        android:layout_width="match_parent"\n'
-                f'        android:layout_height="wrap_content"\n'
-                f'        android:layout_marginBottom="8dp"\n'
-                f'        android:gravity="center_vertical"\n'
-                f'        android:orientation="horizontal"\n'
-                f'        android:padding="8dp">\n'
-                f'        <{pkg}.AnimatedWeatherIconView\n'
-                f'            android:id="@+id/animated_weather_icon"\n'
-                f'            android:layout_width="28dp"\n'
-                f'            android:layout_height="28dp"\n'
-                f'            android:layout_marginEnd="8dp" />\n'
-                f'        <TextView\n'
-                f'            android:id="@+id/weather_strip_text"\n'
-                f'            android:layout_width="wrap_content"\n'
-                f'            android:layout_height="wrap_content"\n'
-                f'            android:text="Hava Durumu"\n'
-                f'            android:textColor="#FFFFFF"\n'
-                f'            android:textSize="14sp" />\n'
-                f"    </LinearLayout>\n"
-            )
-            new_content = re.sub(
-                r'(<[^>]+id="@\+id/[^"]*music[^"]*"[^>]*>)',
-                strip_xml + r"\1",
-                content,
-                count=1,
-                flags=re.I,
-            )
-            if new_content != content:
-                xml_path.write_text(new_content, encoding="utf-8")
-
-
 def patch_sources():
     java_files = [p for p in ROOT.rglob("*.java") if "build" not in p.parts]
     if not java_files:
@@ -224,7 +181,6 @@ def patch_sources():
     )
     pkg = pkg_match.group(1) if pkg_match else "com.kesh.carlauncher"
     ensure_weather_icon_class(pkg, java_files[0].parent)
-    ensure_weather_strip_in_layouts(pkg)
 
     string_map = {
         "MY CAR": "ARABAM",
@@ -294,9 +250,7 @@ def patch_sources():
         new_txt = txt
 
         for eng, tr in string_map.items():
-            # Java/Kotlin çift tırnak veya tek tırnaklı sabitler
             new_txt = new_txt.replace(f'"{eng}"', f'"{tr}"')
-            # XML >Metin< etiketleri ve android:text="Metin" / hint="Metin" / title="Metin"
             new_txt = new_txt.replace(f">{eng}<", f">{tr}<")
             new_txt = new_txt.replace(f'android:text="{eng}"', f'android:text="{tr}"')
             new_txt = new_txt.replace(f'android:hint="{eng}"', f'android:hint="{tr}"')
