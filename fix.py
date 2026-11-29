@@ -553,57 +553,54 @@ def patch_home_java():
         src = strip_old_road_and_car_blocks(src)
 
         if "buildWeatherWidget()" not in src:
-            src = re.sub(
+            src, c_w = re.subn(
                 r"(right\.addView\(quick,\s*new\s+LinearLayout\.LayoutParams\(-1,\s*dp\(\d+\)\)\);)",
                 lambda m: (
                     m.group(1)
-                    + "\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(92));"
+                    + "\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(96));"
                     + "\n    wlp.topMargin = dp(12);"
                     + "\n    right.addView(buildWeatherWidget(), wlp);"
                 ),
                 src,
                 count=1,
             )
+            print(f"[fix.py] buildWeatherWidget eklendi: {c_w > 0}")
 
         if "boolean isWinterTireSeason()" not in src:
-            src = re.sub(
+            src, c_h = re.subn(
                 r"(void\s+showSpeed\s*\(\s*\)\s*\{)",
                 lambda m, h=helper_text: f"{h}\n  {m.group(1)}",
                 src,
                 count=1,
             )
+            print(f"[fix.py] helper_methods eklendi: {c_h > 0}")
 
-        # Üst sıradaki 3. kutuyu (hava durumu kutusu/dinleyicisi) uygulama kısayol kutusuna çevir
+        # Orijinal Home.java içindeki 3. kutuyu (idx == 2) kısayol kutusuna çevir ve wVal/wSub'u alt kartta tut
         if "buildQuickAppTile()" not in src:
-            replaced_tile = False
-            # 1) maybeWeather içeren herhangi bir setOnClickListener satırındaki görünümü değiştir
-            new_src, cnt = re.subn(
-                r"(\b\w+)\.setOnClickListener\([\s\S]*?maybeWeather[\s\S]*?\);",
-                lambda m: (
-                    f"if ({m.group(1)}.getParent() instanceof LinearLayout && ((LinearLayout) {m.group(1)}.getParent()).getOrientation() == LinearLayout.HORIZONTAL) "
-                    f"{{ View qTile = buildQuickAppTile(); LinearLayout rowP = (LinearLayout) {m.group(1)}.getParent(); int idx = rowP.indexOfChild({m.group(1)}); "
-                    f"LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(0, -1, 1); qlp.leftMargin = dp(8); rowP.removeViewAt(idx); rowP.addView(qTile, idx, qlp); }}"
+            new_src, c_tile = re.subn(
+                r"View\s+t\s*=\s*statusTile\([^;]*,\s*2\s*\);\s*\n\s*w\.setOnClickListener\([^\n]*\n\s*b\.setOnClickListener\([^\n]*\n\s*t\.setOnClickListener\([^\n]*\n\s*wSub\.setText\([^\n]*",
+                (
+                    "View qTile = buildQuickAppTile();\n"
+                    "    LinearLayout.LayoutParams qTileLp = new LinearLayout.LayoutParams(0, -1, 1);\n"
+                    "    qTileLp.leftMargin = dp(8);\n"
+                    "    quick.addView(qTile, qTileLp);\n"
+                    "    w.setOnClickListener(v -> { if (!start(new Intent(\"android.settings.panel.action.WIFI\"))) start(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)); });\n"
+                    "    b.setOnClickListener(v -> { if (!open(\"com.jancar.bluetooth\", \"com.jancar.bluetooth.activity.MainActivity\")) start(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); });"
                 ),
                 src,
                 count=1,
             )
-            if cnt > 0:
+            if c_tile > 0:
                 src = new_src
-                replaced_tile = True
-
-            # 2) Eşleşmezse yatay satıra eklenen 3. kart/kutuyu yakala
-            if not replaced_tile:
                 src = re.sub(
-                    r"(\b\w+)\.addView\((\b\w+),\s*new\s+LinearLayout\.LayoutParams\(0,\s*-1,\s*1f?\)\);",
-                    lambda m: (
-                        f"{m.group(1)}.addView(({m.group(1)}.getChildCount() == 2) ? buildQuickAppTile() : {m.group(2)}, "
-                        f"new LinearLayout.LayoutParams(0, -1, 1));"
-                    ),
+                    r"else\s*\{\s*wVal\s*=\s*v;\s*wSub\s*=\s*sub;\s*\}",
+                    "else { /* hava durumu wVal/wSub alt kartta tutuluyor */ }",
                     src,
                     count=1,
                 )
+            print(f"[fix.py] buildQuickAppTile (3. kutu) degisti: {c_tile > 0}")
 
-        src = re.sub(
+        src, c_car = re.subn(
             r"([ \t]*)(stage\.addView\(\s*carImg\b[^\n]*;)",
             lambda m: (
                 f"{m.group(1)}{m.group(2)}\n"
@@ -618,20 +615,23 @@ def patch_home_java():
             src,
             count=1,
         )
+        print(f"[fix.py] roadView + carImg eklendi: {c_car > 0}")
 
-        src = re.sub(
+        src, c_spd = re.subn(
             r"(void\s+showSpeed\s*\(\s*\)\s*\{[\s\S]*?)(setIfChanged\(\s*speedNum\s*,[^;]+;\s*\n)(\s*\})",
             lambda m: f"{m.group(1)}{m.group(2)}        updateCarMotion(lastMps);\n        syncWeatherFromExistingViews();\n{m.group(3)}",
             src,
             count=1,
         )
+        print(f"[fix.py] showSpeed baglandi: {c_spd > 0}")
 
-        src = re.sub(
+        src, c_str = re.subn(
             r"(street\.setText\(\s*(?!R\.string\.)([^;]+)\s*\);\s*)",
             lambda m: f"{m.group(1)}        syncWeatherLocationLabel({m.group(2)});\n        maybeWeather();\n",
             src,
             count=1,
         )
+        print(f"[fix.py] street.setText baglandi: {c_str > 0}")
 
         src = re.sub(
             r"carName\.setText\([^;]+\);",
@@ -647,7 +647,7 @@ def patch_home_java():
         )
 
         if "buildWeatherAlertText(t, code)" not in src:
-            src = re.sub(
+            src, c_al = re.subn(
                 r"(wSub\.setText\(weatherText\(code\)\);\s*\n)",
                 lambda m: (
                     f"{m.group(1)}"
@@ -661,6 +661,7 @@ def patch_home_java():
                 src,
                 count=1,
             )
+            print(f"[fix.py] wAlert eklendi: {c_al > 0}")
 
         hf.write_text(src, encoding="utf-8")
 
