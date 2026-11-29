@@ -165,7 +165,6 @@ def clean_transparent_bg(img_path: Path):
             new_a = int(max(0, min(255, ((lum - 45.0) / 50.0) * 255)))
             px[x, y] = (r, g, b, min(a, new_a))
 
-    # Şeffaf olmayan alanı kırp ki araç sahneye tam otursun
     bbox = im.getbbox()
     if bbox:
         im = im.crop(bbox)
@@ -247,7 +246,6 @@ def patch_home_java():
     for hf in home_files:
         src = hf.read_text(encoding="utf-8", errors="ignore")
 
-        # 1) Sağ panel düzeni: Üstte [Wi-Fi | Bluetooth | Özel Uygulama (+)], Ortada [Hava Durumu Widget], Altta [Müzik]
         old_right = """    quick = glassBg(dp(26));
     quick.setOrientation(LinearLayout.HORIZONTAL);
     quick.setGravity(Gravity.CENTER);
@@ -278,7 +276,6 @@ def patch_home_java():
             1,
         )
 
-        # 2) Sağ üstteki 3. karo: Kullanıcının seçebileceği Hızlı Uygulama Kısayolu (+) + Ortada Hava Durumu Widget
         old_status = """  void buildStatus() {
     wifiIc = new Glyph(Glyph.WIFI);
     btIc = new Glyph(Glyph.BT);
@@ -418,7 +415,6 @@ def patch_home_java():
         if old_status in src:
             src = src.replace(old_status, new_status, 1)
 
-        # Drawer'da QUICK_SLOT seçimi ve kaldırması desteği
         src = src.replace(
             "if (slot >= 0 && loadFavs()[slot] != null) {",
             "if (slot == QUICK_SLOT && getSharedPreferences(\"home\", MODE_PRIVATE).getString(\"quick_app_pkg\", null) != null) {\n      TextView rmQ = text(17, 0xFFFDA4AF, \"sans-serif-medium\");\n      rmQ.setText(R.string.remove_shortcut);\n      rmQ.setPadding(dp(20), dp(10), dp(20), dp(10));\n      rmQ.setOnClickListener(v -> { closeDrawer(); getSharedPreferences(\"home\", MODE_PRIVATE).edit().remove(\"quick_app_pkg\").remove(\"quick_app_cls\").remove(\"quick_app_lbl\").apply(); updateQuickAppTile(); });\n      head.addView(rmQ);\n    } else if (slot >= 0 && slot < SLOTS && loadFavs()[slot] != null) {",
@@ -431,7 +427,6 @@ def patch_home_java():
         )
         src = src.replace("updateCanChip();", "updateCanChip(); updateQuickAppTile();", 1)
 
-        # Hava durumu sıcaklığı ve konumu widget'a yaz
         old_weather_ui = """          String extra = "   ↑" + max + "° ↓" + min + "°";
           android.text.SpannableString sp = new android.text.SpannableString(t + "°" + extra);
           int st = sp.length() - extra.length();
@@ -456,7 +451,6 @@ def patch_home_java():
             "        if (!txt.equals(offlineShown)) { street.setText(txt); offlineShown = txt; if (wLoc != null && city != null) wLoc.setText(city); }",
         )
 
-        # 3) Araç bilgisi: Fiat Linea 2012 • 16 ALJ 169 • Beyaz
         old_car_info = """  void showCarInfo() {
     android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
     String n = sp.getString("car_name", ""), d = sp.getString("car_details", "");
@@ -478,17 +472,17 @@ def patch_home_java():
         if old_car_info in src:
             src = src.replace(old_car_info, new_car_info, 1)
 
-        # 4) 97598.jpg'deki gibi 3D perspektifli 3 şeritli yol (sol eğik çizgi, orta kesikli dikey çizgi, sağ eğik çizgi)
+        # Arabanın lastikleri yol çizgilerinin tam tepe hizasıyla buluşacak şekilde hizalandı
         old_stage = """    FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
     cl.bottomMargin = dp(16);
     stage.addView(carImg, cl);"""
 
         new_stage = """    roadView = new RoadMotionView(this);
-    FrameLayout.LayoutParams rvl = new FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM);
+    FrameLayout.LayoutParams rvl = new FrameLayout.LayoutParams(-1, dp(118), Gravity.BOTTOM);
     rvl.bottomMargin = 0;
     stage.addView(roadView, rvl);
     FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-    cl.bottomMargin = dp(24);
+    cl.bottomMargin = dp(22);
     stage.addView(carImg, cl);"""
 
         if old_stage in src:
@@ -525,11 +519,11 @@ def patch_home_java():
 
     RoadMotionView(Context c) {
       super(c);
-      roadFill.setColor(0x66060B19);
-      edgeLine.setColor(0xE6FFFFFF);
+      roadFill.setColor(0x52050914);
+      edgeLine.setColor(0xF2FFFFFF);
       edgeLine.setStyle(Paint.Style.STROKE);
       edgeLine.setStrokeCap(Paint.Cap.ROUND);
-      centerDash.setColor(0xF2FFFFFF);
+      centerDash.setColor(0xFAFFFFFF);
       centerDash.setStyle(Paint.Style.STROKE);
       centerDash.setStrokeCap(Paint.Cap.ROUND);
     }
@@ -546,12 +540,12 @@ def patch_home_java():
       float w = getWidth(), h = getHeight();
       if (w <= 0 || h <= 0) return;
       float cx = w * 0.5f;
-      float topY = h * 0.14f;
-      float botY = h * 0.96f;
-      float topHalf = w * 0.24f;
-      float botHalf = w * 0.42f;
+      // Arabanın alt lastik/tampon çizgisiyle tam hizalı başlangıç
+      float topY = h * 0.22f;
+      float botY = h * 0.98f;
+      float topHalf = w * 0.18f;
+      float botHalf = w * 0.44f;
 
-      // Perspektif asfalt yamuk alanı
       roadPath.reset();
       roadPath.moveTo(cx - topHalf, topY);
       roadPath.lineTo(cx + topHalf, topY);
@@ -560,23 +554,23 @@ def patch_home_java():
       roadPath.close();
       cv.drawPath(roadPath, roadFill);
 
-      // Sol ve sağ eğik şerit sınır çizgileri
       edgeLine.setStrokeWidth(dp(4));
       cv.drawLine(cx - topHalf, topY, cx - botHalf, botY, edgeLine);
       cv.drawLine(cx + topHalf, topY, cx + botHalf, botY, edgeLine);
 
-      // Ortada perspektifle büyüyerek aşağı akan kesikli şerit çizgisi
       float span = botY - topY;
-      int segs = 3;
+      int segs = 4;
       for (int i = -1; i <= segs; i++) {
         float t0 = (i + phase) / (float) segs;
-        float t1 = t0 + 0.16f;
+        float t1 = t0 + 0.14f;
         float ct0 = Math.max(0f, Math.min(1f, t0));
         float ct1 = Math.max(0f, Math.min(1f, t1));
         if (ct1 > ct0) {
-          float y0 = topY + span * (ct0 * ct0 * 0.35f + ct0 * 0.65f);
-          float y1 = topY + span * (ct1 * ct1 * 0.35f + ct1 * 0.65f);
-          centerDash.setStrokeWidth(dp(3) + dp(3) * ct1);
+          float p0 = ct0 * ct0 * 0.45f + ct0 * 0.55f;
+          float p1 = ct1 * ct1 * 0.45f + ct1 * 0.55f;
+          float y0 = topY + span * p0;
+          float y1 = topY + span * p1;
+          centerDash.setStrokeWidth(dp(2.5f) + dp(3.5f) * p1);
           cv.drawLine(cx, y0, cx, y1, centerDash);
         }
       }
@@ -585,7 +579,7 @@ def patch_home_java():
         long now = SystemClock.uptimeMillis();
         float dt = Math.min(0.05f, (now - lastFrame) / 1000f);
         lastFrame = now;
-        phase = (phase + speedMps * 0.18f * dt) % 1.0f;
+        phase = (phase + speedMps * 0.22f * dt) % 1.0f;
         postInvalidateOnAnimation();
       }
     }
@@ -610,7 +604,6 @@ def patch_home_java():
         if old_load_car in src:
             src = src.replace(old_load_car, new_load_car, 1)
 
-        # 5) "Nereye?" butonuna basınca yüklü tüm navigasyon / harita uygulamalarını seçtir
         old_where_to = """    go.setOnClickListener(v -> { if (!open("com.waze", null)) open("com.google.android.apps.maps", null); });"""
         new_where_to = """    go.setOnClickListener(v -> openNavChooser());"""
         if old_where_to in src:
