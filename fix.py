@@ -358,7 +358,7 @@ private void syncWeatherFromExistingViews(android.view.View root) {
         CharSequence cs = ((android.widget.TextView) root).getText();
         if (cs != null) {
             String t = cs.toString().trim();
-            if (t.matches("^-?\\d+\\s*°[CF]?$")) {
+            if (t.matches("^-?\\\\d+\\\\s*°[CF]?$")) {
                 if (midWeatherTempView != null) midWeatherTempView.setText(t);
             } else if (t.equalsIgnoreCase("Fog") || t.equalsIgnoreCase("Clear") || t.equalsIgnoreCase("Overcast")
                     || t.equals("Açık") || t.equals("Kapalı") || t.equals("Sisli")) {
