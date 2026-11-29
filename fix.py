@@ -16,41 +16,41 @@ for img_name in ("car_off.png", "car_on.png"):
     else:
         raise FileNotFoundError(f"HATA: {img_name} bulunamadi!")
 
-# 2. strings.xml Türkçe çeviriler (arayüz + navigasyon ayarları)
+# 2. strings.xml Türkçe çeviriler (XML yapısını bozmadan düz metin değişimi)
 strings_path = os.path.join(base_dir, "app/src/main/res/values/strings.xml")
 if os.path.exists(strings_path):
     with open(strings_path, "r", encoding="utf-8") as f:
         content = f.read()
 
-    replacements = {
-        r'<string name="car_label">MY CAR</string>': '<string name="car_label">ARABAM</string>',
-        r'<string name="car_default_name">Your car</string>': '<string name="car_default_name">Fiat Linea 2012</string>',
-        r'<string name="car_default_details">Tap Edit to add its name and a photo</string>': '<string name="car_default_details">16 ALJ 169 · Gümüş</string>',
-        r'<string name="car_edit">✎  Edit</string>': '<string name="car_edit">✎  Düzenle</string>',
-        r'<string name="car_remove_photo">Remove photo</string>': '<string name="car_remove_photo">Fotoğrafı Kaldır</string>',
-        r'<string name="you_are_on">YOU ARE ON</string>': '<string name="you_are_on">KONUM</string>',
-        r'<string name="where_to">Where to\?</string>': '<string name="where_to">Nereye?</string>',
-        r'<string name="state_off">Off</string>': '<string name="state_off">Kapalı</string>',
-        r'<string name="wifi_connected">Connected</string>': '<string name="wifi_connected">Bağlı</string>',
-        r'<string name="wifi_no_network">No network</string>': '<string name="wifi_no_network">Ağ Yok</string>',
-        r'<string name="bt_none_connected">None connected</string>': '<string name="bt_none_connected">Bağlı Değil</string>',
-        r'<string name="weather_clear">Clear</string>': '<string name="weather_clear">Açık</string>',
-        r'<string name="weather_overcast">Overcast</string>': '<string name="weather_overcast">Kapalı</string>',
-        r'<string name="media_music">MUSIC</string>': '<string name="media_music">MÜZİK  ⋮</string>',
-        r'<string name="media_nothing_playing">Nothing playing</string>': '<string name="media_nothing_playing">Hiçbir şey çalmıyor</string>',
-        r'>Settings<': '>Ayarlar<',
-        r'>SPEED AND DISTANCE<': '>HIZ VE MESAFE<',
-        r'>OFFLINE MAPS<': '>ÇEVRİMDIŞI HARİTALAR<',
-        r'>No offline maps yet\. Choose an area to keep its map on the unit and use it without internet\.<': '>Henüz çevrimdışı harita yok. Haritayı cihazda tutup internetsiz kullanmak için bir bölge seçin.<',
-        r'>\+ Choose an area to download<': '>+ İndirilecek bölge seç<',
-        r'>MAP SERVER<': '>HARİTA SUNUCUSU<',
-        r'>OpenStreetMap \(default\)<': '>OpenStreetMap (varsayılan)<',
-        r'>Your own server or a provider that allows offline use lets you download bigger areas\.': '>Kendi sunucunuz veya çevrimdışı kullanıma izin veren sağlayıcı daha büyük alan indirmenizi sağlar.<',
-        r'>Close<': '>Kapat<',
+    exact_replacements = {
+        '<string name="car_label">MY CAR</string>': '<string name="car_label">ARABAM</string>',
+        '<string name="car_default_name">Your car</string>': '<string name="car_default_name">Fiat Linea 2012</string>',
+        '<string name="car_default_details">Tap Edit to add its name and a photo</string>': '<string name="car_default_details">16 ALJ 169 · Gümüş</string>',
+        '<string name="car_edit">✎  Edit</string>': '<string name="car_edit">✎  Düzenle</string>',
+        '<string name="car_remove_photo">Remove photo</string>': '<string name="car_remove_photo">Fotoğrafı Kaldır</string>',
+        '<string name="you_are_on">YOU ARE ON</string>': '<string name="you_are_on">KONUM</string>',
+        '<string name="where_to">Where to?</string>': '<string name="where_to">Nereye?</string>',
+        '<string name="state_off">Off</string>': '<string name="state_off">Kapalı</string>',
+        '<string name="wifi_connected">Connected</string>': '<string name="wifi_connected">Bağlı</string>',
+        '<string name="wifi_no_network">No network</string>': '<string name="wifi_no_network">Ağ Yok</string>',
+        '<string name="bt_none_connected">None connected</string>': '<string name="bt_none_connected">Bağlı Değil</string>',
+        '<string name="weather_clear">Clear</string>': '<string name="weather_clear">Açık</string>',
+        '<string name="weather_overcast">Overcast</string>': '<string name="weather_overcast">Kapalı</string>',
+        '<string name="media_music">MUSIC</string>': '<string name="media_music">MÜZİK  ⋮</string>',
+        '<string name="media_nothing_playing">Nothing playing</string>': '<string name="media_nothing_playing">Hiçbir şey çalmıyor</string>',
+        '>Settings<': '>Ayarlar<',
+        '>SPEED AND DISTANCE<': '>HIZ VE MESAFE<',
+        '>OFFLINE MAPS<': '>ÇEVRİMDIŞI HARİTALAR<',
+        '>No offline maps yet. Choose an area to keep its map on the unit and use it without internet.<': '>Henüz çevrimdışı harita yok. Haritayı cihazda tutup internetsiz kullanmak için bir bölge seçin.<',
+        '>+ Choose an area to download<': '>+ İndirilecek bölge seç<',
+        '>MAP SERVER<': '>HARİTA SUNUCUSU<',
+        '>OpenStreetMap (default)<': '>OpenStreetMap (varsayılan)<',
+        '>Your own server or a provider that allows offline use lets you download bigger areas.<': '>Kendi sunucunuz veya çevrimdışı kullanıma izin veren sağlayıcı daha büyük alan indirmenizi sağlar.<',
+        '>Close<': '>Kapat<',
     }
 
-    for pattern, replacement in replacements.items():
-        content = re.sub(pattern, replacement, content)
+    for old_str, new_str in exact_replacements.items():
+        content = content.replace(old_str, new_str)
 
     with open(strings_path, "w", encoding="utf-8") as f:
         f.write(content)
@@ -61,16 +61,16 @@ for xml_path in glob.glob(os.path.join(base_dir, "app/src/main/res/layout/*.xml"
         xml_content = f.read()
     new_xml = re.sub(r'android:src="@drawable/[^"]*car[^"]*"', 'android:src="@drawable/car_off"', xml_content, flags=re.IGNORECASE)
     new_xml = re.sub(r'app:srcCompat="@drawable/[^"]*car[^"]*"', 'app:srcCompat="@drawable/car_off"', new_xml, flags=re.IGNORECASE)
-    xml_map = {
-        r'android:text="Settings"': 'android:text="Ayarlar"',
-        r'android:text="SPEED AND DISTANCE"': 'android:text="HIZ VE MESAFE"',
-        r'android:text="OFFLINE MAPS"': 'android:text="ÇEVRİMDIŞI HARİTALAR"',
-        r'android:text="\+ Choose an area to download"': 'android:text="+ İndirilecek bölge seç"',
-        r'android:text="MAP SERVER"': 'android:text="HARİTA SUNUCUSU"',
-        r'android:text="Close"': 'android:text="Kapat"',
+    xml_exact_map = {
+        'android:text="Settings"': 'android:text="Ayarlar"',
+        'android:text="SPEED AND DISTANCE"': 'android:text="HIZ VE MESAFE"',
+        'android:text="OFFLINE MAPS"': 'android:text="ÇEVRİMDIŞI HARİTALAR"',
+        'android:text="+ Choose an area to download"': 'android:text="+ İndirilecek bölge seç"',
+        'android:text="MAP SERVER"': 'android:text="HARİTA SUNUCUSU"',
+        'android:text="Close"': 'android:text="Kapat"',
     }
-    for k, v in xml_map.items():
-        new_xml = re.sub(k, v, new_xml)
+    for k, v in xml_exact_map.items():
+        new_xml = new_xml.replace(k, v)
     if new_xml != xml_content:
         with open(xml_path, "w", encoding="utf-8") as f:
             f.write(new_xml)
@@ -190,7 +190,6 @@ public class RoadMotionView extends View {{
         float botHalfW = w * 0.46f;
         float cx = w * 0.5f;
 
-        // Perspektif yol yüzeyi
         Path roadPath = new Path();
         roadPath.moveTo(cx - topHalfW, topY);
         roadPath.lineTo(cx + topHalfW, topY);
@@ -204,7 +203,6 @@ public class RoadMotionView extends View {{
         roadPaint.setShader(new LinearGradient(cx, topY, cx, botY, topColor, botColor, Shader.TileMode.CLAMP));
         canvas.drawPath(roadPath, roadPaint);
 
-        // Siyah-beyaz kenar kaldırım bordürleri (sol ve sağ)
         int curbBlocks = 10;
         for (int i = 0; i < curbBlocks; i++) {{
             float t0 = ((i + phase) / curbBlocks);
@@ -228,7 +226,6 @@ public class RoadMotionView extends View {{
                     ? Color.argb(isNight ? 210 : 235, 245, 248, 255)
                     : Color.argb(isNight ? 220 : 225, 15, 18, 26));
 
-            // Sol bordür bloğu
             Path leftCurb = new Path();
             leftCurb.moveTo(cx - halfW0 - thickness0, y0);
             leftCurb.lineTo(cx - halfW0, y0);
@@ -237,7 +234,6 @@ public class RoadMotionView extends View {{
             leftCurb.close();
             canvas.drawPath(leftCurb, curbPaint);
 
-            // Sağ bordür bloğu
             Path rightCurb = new Path();
             rightCurb.moveTo(cx + halfW0, y0);
             rightCurb.lineTo(cx + halfW0 + thickness0, y0);
@@ -247,13 +243,11 @@ public class RoadMotionView extends View {{
             canvas.drawPath(rightCurb, curbPaint);
         }}
 
-        // Sol ve sağ şerit çizgileri
         edgeLinePaint.setColor(isNight ? Color.argb(140, 220, 228, 245) : Color.argb(155, 255, 255, 255));
         edgeLinePaint.setStrokeWidth(Math.max(2f, w * 0.003f));
         canvas.drawLine(cx - topHalfW, topY, cx - botHalfW, botY, edgeLinePaint);
         canvas.drawLine(cx + topHalfW, topY, cx + botHalfW, botY, edgeLinePaint);
 
-        // Orta kesik şerit ve iç şerit çizgileri
         int segments = 6;
         for (int i = 0; i < segments; i++) {{
             float t0 = ((i + phase) / segments);
@@ -291,7 +285,6 @@ if os.path.exists(home_path):
     with open(home_path, "r", encoding="utf-8") as f:
         content = f.read()
 
-    # Diyalog/ayar metinlerinde kalan İngilizce ifadeleri Türkçeye çevir
     java_tr_map = {
         '"Settings"': '"Ayarlar"',
         '"SPEED AND DISTANCE"': '"HIZ VE MESAFE"',
