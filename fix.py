@@ -1,89 +1,138 @@
 #!/usr/bin/env python3
 from pathlib import Path
 import re
+import xml.etree.ElementTree as ET
 
-p = Path("Home.java")
-src = p.read_text(encoding="utf-8")
+try:
+    from PIL import Image
+except ImportError:
+    Image = None
 
-# 1. Alanlar
-if "TextView wLoc, wRange, wAlert, qAppVal, qAppSub;" not in src:
-    src = src.replace(
-        "  TextView streetLabel, clock, dockTemp, speedNum, street, mTitle, mArtist, mApp;",
-        "  TextView streetLabel, clock, dockTemp, speedNum, street, mTitle, mArtist, mApp;\n"
-        "  TextView wLoc, wRange, wAlert, qAppVal, qAppSub;\n"
-        "  ImageView qAppIv;\n"
-        "  GradientDrawable qAppBg;\n"
-        '  static final String PREF_QUICK_PKG = "quick_tile_pkg";\n'
-        '  static final String PREF_QUICK_LBL = "quick_tile_lbl";',
-        1,
-    )
+ROOT = Path(".")
 
-# 2. Sağ panelde quick altına hava durumu kartı ekle
-if "buildWeatherWidget()" not in src:
-    src = src.replace(
-        "    right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
-        "    right.addView(quick, new LinearLayout.LayoutParams(-1, dp(156)));\n"
-        "    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(96));\n"
-        "    wlp.topMargin = dp(12);\n"
-        "    right.addView(buildWeatherWidget(), wlp);",
-        1,
-    )
+TR_STRINGS = {
+    "car_label": "ARABAM",
+    "car_default_name": "Fiat Linea 2012",
+    "car_default_details": "16 ALJ 169 • Beyaz",
+    "car_edit": "Düzenle",
+    "car_edit_title": "Araç Bilgileri",
+    "car_name_hint": "Araç adı (ör. Fiat Linea 2012)",
+    "car_details_hint": "Plaka / renk (ör. 16 ALJ 169 • Beyaz)",
+    "car_choose_photo": "Fotoğraf Seç",
+    "car_remove_photo": "Fotoğrafı Kaldır",
+    "car_photo_error": "Fotoğraf kaydedilemedi",
+    "car_no_gallery": "Galeri uygulaması bulunamadı",
+    "vehicle_data": "Araç Verisi",
+    "save": "Kaydet",
+    "cancel": "İptal",
+    "close": "Kapat",
+    "settings": "Ayarlar",
+    "settings_units": "BİRİMLER",
+    "units_metric": "km/h • km",
+    "units_imperial": "mph • mil",
+    "settings_panel": "SAĞ PANEL GENİŞLİĞİ",
+    "panel_auto": "Otomatik",
+    "panel_medium": "Orta (%32)",
+    "panel_small": "Dar (%20)",
+    "panel_hidden": "Gizli",
+    "settings_offline_maps": "ÇEVRİMDIŞI HARİTALAR",
+    "offline_none": "İndirilmiş çevrimdışı harita yok",
+    "offline_area_info": r"%1$s • %2$s%3$s",
+    "offline_other_server": "Farklı sunucu",
+    "offline_show": "Göster",
+    "offline_delete": "Sil",
+    "offline_delete_confirm": "\"%1$s\" çevrimdışı haritası silinsin mi?",
+    "offline_choose_area": "Bölge Seç ve İndir",
+    "offline_downloading": r"%1$s indiriliyor... %%%2$d",
+    "offline_failed": "Harita indirilemedi",
+    "offline_partial": "%1$s kısmen indirildi (%2$d hata)",
+    "offline_done": "%1$s indirildi",
+    "offline_cancel_confirm": "\"%1$s\" indirmesi iptal edilsin mi?",
+    "offline_stop": "Durdur",
+    "offline_keep": "Devam Et",
+    "detail_low": "Düşük",
+    "detail_medium": "Orta",
+    "detail_high": "Yüksek",
+    "detail_max": "En Yüksek",
+    "settings_server": "HARİTA SUNUCUSU",
+    "server_osm": "OpenStreetMap (Varsayılan)",
+    "server_hint": "{z}/{x}/{y} şablonu girilmezse OpenStreetMap kullanılır",
+    "server_change": "Sunucuyu Değiştir",
+    "server_title": "Harita Sunucusu URL",
+    "server_help": "Örnek: https://tile.example.com/{z}/{x}/{y}.png",
+    "server_invalid": "Geçerli bir {z}, {x}, {y} içeren http(s) URL girin",
+    "server_osm_short": "OSM Varsayılan",
+    "settings_streets": "ÇEVRİMDIŞI SOKAK VERİSİ",
+    "settings_streets_hint": "İnternetsiz sokak adı için streets.bin içe aktarabilirsiniz",
+    "settings_streets_import": "streets.bin İçe Aktar",
+    "streets_imported": "Sokak verisi içe aktarıldı",
+    "streets_invalid": "Geçersiz streets.bin dosyası",
+    "area_search_hint": "İl, ilçe veya bölge ara...",
+    "area_search": "Ara",
+    "area_title": "SEÇİLİ BÖLGE",
+    "area_detail": "Detay: %1$s",
+    "area_download": "İndir",
+    "area_osm_limit": "OSM sunucusunda geniş alan için detay seviyesini düşürebilirsiniz",
+    "area_too_big": "Alan çok geniş, biraz daha yakınlaştırın",
+    "area_size": "%1$s karo • Tahmini %2$s",
+    "area_not_found": "Konum bulunamadı",
+    "area_name_hint": "Bölge adı",
+    "area_name_title": "Bölgeye İsim Ver",
+    "area_default_name": "Bölge %1$d",
+    "trip": "YOLCULUK",
+    "driving": "SÜRÜŞ",
+    "top_speed": "EN YÜKSEK HIZ",
+    "total": "TOPLAM",
+    "trip_none": "Aktif yolculuk yok • GPS ile ölçülüyor",
+    "trip_since": "Başlangıç: %1$s",
+    "you_are_on": "BULUNDUĞUNUZ YOL",
+    "where_to": "Nereye?",
+    "searching_gps": "GPS aranıyor...",
+    "gps_off": "GPS kapalı",
+    "gps_off_label": "GPS KAPALI",
+    "gps_searching_label": "GPS ARANIYOR",
+    "gps_last_position_label": "SON KONUM",
+    "offline_last_street": "SON BİLİNEN SOKAK",
+    "no_location_permission": "Konum izni verilmedi",
+    "osm_attribution": "© OpenStreetMap katkıda bulunanlar",
+    "wifi": "Wi-Fi",
+    "bluetooth": "Bluetooth",
+    "state_off": "Kapalı",
+    "wifi_no_network": "Ağ Yok",
+    "wifi_connected": "Bağlı",
+    "bt_device": "Bluetooth Cihazı",
+    "bt_none_connected": "Bağlı cihaz yok",
+    "weather_searching": "Hava durumu alınıyor...",
+    "weather_clear": "Açık",
+    "weather_partly_cloudy": "Parçalı Bulutlu",
+    "weather_overcast": "Kapalı",
+    "weather_fog": "Sisli",
+    "weather_thunderstorm": "Fırtına",
+    "weather_showers": "Sağanak Yağışlı",
+    "weather_rain": "Yağmurlu",
+    "weather_drizzle": "Çiseleyen",
+    "media_music": "MÜZİK",
+    "media_playing": "ÇALIYOR • %1$s",
+    "media_paused": "DURAKLATILDI • %1$s",
+    "media_last_played": "SON ÇALAN • %1$s",
+    "media_need_access": "Bildirim erişimi gerekli",
+    "media_tap_to_allow": "Bildirim erişimine izin verin",
+    "media_bluetooth": "Bluetooth Ses",
+    "media_bluetooth_hint": "Telefon üzerinden çalınıyor",
+    "media_nothing_playing": "Çalan parça yok",
+    "media_tap_to_open": "Oynatıcıyı açmak için dokunun",
+    "all_apps": "Tüm Uygulamalar",
+    "choose_shortcut_app": "Kısayol Uygulaması Seç",
+    "remove_shortcut": "Kısayolu Kaldır",
+}
 
-# 3. buildStatus içindeki 3. kutuyu (idx == 2) uygulama kısayol kutusuna çevir
-old_status_tail = """    View w = statusTile(wifiBg, wifiIc, getString(R.string.wifi), 0);
-    View b = statusTile(btBg, btIc, getString(R.string.bluetooth), 1);
-    View t = statusTile(circleBg(0xFFF59E0B), wIc, "--°", 2);
-    w.setOnClickListener(v -> { if (!start(new Intent("android.settings.panel.action.WIFI"))) start(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)); });
-    b.setOnClickListener(v -> { if (!open("com.jancar.bluetooth", "com.jancar.bluetooth.activity.MainActivity")) start(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); });
-    t.setOnClickListener(v -> { lastWeatherAt = 0; maybeWeather(); });
-    wSub.setText(R.string.weather_searching);"""
+HELPERS = """
+  TextView wLoc, wRange, wAlert, qAppVal, qAppSub;
+  ImageView qAppIv;
+  GradientDrawable qAppBg;
+  static final String PREF_QUICK_PKG = "quick_tile_pkg";
+  static final String PREF_QUICK_LBL = "quick_tile_lbl";
 
-new_status_tail = """    View w = statusTile(wifiBg, wifiIc, getString(R.string.wifi), 0);
-    View b = statusTile(btBg, btIc, getString(R.string.bluetooth), 1);
-    View qTile = buildQuickAppTile();
-    LinearLayout.LayoutParams qTileLp = new LinearLayout.LayoutParams(0, -1, 1);
-    qTileLp.leftMargin = dp(8);
-    quick.addView(qTile, qTileLp);
-    w.setOnClickListener(v -> { if (!start(new Intent("android.settings.panel.action.WIFI"))) start(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)); });
-    b.setOnClickListener(v -> { if (!open("com.jancar.bluetooth", "com.jancar.bluetooth.activity.MainActivity")) start(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); });"""
-
-assert old_status_tail in src, "buildStatus bloğu bulunamadı"
-src = src.replace(old_status_tail, new_status_tail, 1)
-
-# 4. maybeWeather içinde derece, alt/üst ve uyarıyı güncelle
-old_weather_ui = """          wIc.kind = code == 0 ? Glyph.SUN : (code >= 51 ? Glyph.RAIN : Glyph.CLOUD);
-          wIc.invalidateSelf();
-          String extra = "   ↑" + max + "° ↓" + min + "°";
-          android.text.SpannableString sp = new android.text.SpannableString(t + "°" + extra);
-          int st = sp.length() - extra.length();
-          sp.setSpan(new android.text.style.RelativeSizeSpan(0.75f), st, sp.length(), 0);
-          sp.setSpan(new android.text.style.ForegroundColorSpan(MUTED), st, sp.length(), 0);
-          wVal.setText(sp);
-          wSub.setText(weatherText(code));"""
-
-new_weather_ui = """          wIc.kind = code == 0 ? Glyph.SUN : (code >= 51 ? Glyph.RAIN : Glyph.CLOUD);
-          wIc.invalidateSelf();
-          if (wVal != null) wVal.setText(t + "°");
-          if (wRange != null) wRange.setText("↑" + max + "° ↓" + min + "°");
-          if (wSub != null) wSub.setText(weatherText(code));
-          if (wLoc != null && street != null && street.getText() != null) {
-            String[] parts = street.getText().toString().split(" · ");
-            String clean = parts[parts.length - 1].trim();
-            if (!clean.isEmpty() && !clean.equalsIgnoreCase("GPS ARANIYOR") && !clean.equalsIgnoreCase("GPS KAPALI")) {
-              wLoc.setText(clean);
-            }
-          }
-          if (wAlert != null) {
-            String alertTxt = buildWeatherAlertText(t, code);
-            wAlert.setText(alertTxt);
-            wAlert.setVisibility(alertTxt.isEmpty() ? View.GONE : View.VISIBLE);
-          }"""
-
-assert old_weather_ui in src, "maybeWeather bloğu bulunamadı"
-src = src.replace(old_weather_ui, new_weather_ui, 1)
-
-# 5. Yardımcı metotları ekle
-helpers = """
   boolean isWinterTireSeason() {
     Calendar cal = Calendar.getInstance();
     int m = cal.get(Calendar.MONTH);
@@ -246,9 +295,112 @@ helpers = """
   }
 """
 
-if "View buildQuickAppTile()" not in src:
-    idx = src.rfind("}")
-    src = src[:idx] + helpers + "\n}\n"
 
-p.write_text(src, encoding="utf-8")
-print("OK: Home.java güncellendi.")
+def patch_strings_xml():
+    for res_dir in ROOT.rglob("res"):
+        if not res_dir.is_dir() or "build" in res_dir.parts:
+            continue
+        sf = res_dir / "values" / "strings.xml"
+        if not sf.is_file():
+            continue
+        try:
+            tree = ET.parse(sf)
+            for elem in tree.getroot().findall("string"):
+                k = elem.attrib.get("name", "")
+                if k in TR_STRINGS:
+                    elem.text = TR_STRINGS[k]
+            tree.write(sf, encoding="utf-8", xml_declaration=True)
+        except Exception:
+            pass
+
+
+def patch_home_java():
+    home_files = [p for p in ROOT.rglob("Home.java") if "build" not in p.parts and ".git" not in p.parts]
+    print(f"[fix.py] Bulunan Home.java sayisi: {len(home_files)}")
+    for p in home_files:
+        src = p.read_text(encoding="utf-8", errors="ignore")
+
+        if "TextView wLoc, wRange, wAlert, qAppVal, qAppSub;" not in src:
+            src = re.sub(
+                r"(\bTextView\b[^\n]*\bdockTemp\b[^\n]*;)",
+                lambda m: m.group(1)
+                + "\n  TextView wLoc, wRange, wAlert, qAppVal, qAppSub;\n"
+                + "  ImageView qAppIv;\n"
+                + "  GradientDrawable qAppBg;\n"
+                + '  static final String PREF_QUICK_PKG = "quick_tile_pkg";\n'
+                + '  static final String PREF_QUICK_LBL = "quick_tile_lbl";',
+                src,
+                count=1,
+            )
+
+        if "buildWeatherWidget()" not in src:
+            src = re.sub(
+                r"(right\.addView\(quick,\s*new\s+LinearLayout\.LayoutParams\(-1,\s*dp\(\d+\)\)\);)",
+                lambda m: m.group(1)
+                + "\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(96));\n"
+                + "    wlp.topMargin = dp(12);\n"
+                + "    right.addView(buildWeatherWidget(), wlp);",
+                src,
+                count=1,
+            )
+
+        # 3. kutu (statusTile(..., 2)) yerine buildQuickAppTile() koy
+        if "buildQuickAppTile()" not in src:
+            src, c_tile = re.subn(
+                r"View\s+t\s*=\s*statusTile\([^;]*,\s*2\s*\);\s*\n[^\n]*w\.setOnClickListener[^\n]*\n[^\n]*b\.setOnClickListener[^\n]*\n[^\n]*t\.setOnClickListener[^\n]*\n[^\n]*wSub\.setText[^\n]*",
+                "View qTile = buildQuickAppTile();\n"
+                "    LinearLayout.LayoutParams qTileLp = new LinearLayout.LayoutParams(0, -1, 1);\n"
+                "    qTileLp.leftMargin = dp(8);\n"
+                "    quick.addView(qTile, qTileLp);\n"
+                '    w.setOnClickListener(v -> { if (!start(new Intent("android.settings.panel.action.WIFI"))) start(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)); });\n'
+                '    b.setOnClickListener(v -> { if (!open("com.jancar.bluetooth", "com.jancar.bluetooth.activity.MainActivity")) start(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); });',
+                src,
+                count=1,
+            )
+            if c_tile > 0:
+                src = re.sub(
+                    r"else\s*\{\s*wVal\s*=\s*v;\s*wSub\s*=\s*sub;\s*\}",
+                    "else { /* wVal ve wSub alt kartta tutuluyor */ }",
+                    src,
+                    count=1,
+                )
+            print(f"[fix.py] 3. kutu kısayola çevrildi: {c_tile > 0}")
+
+        # Hava durumu verisini alt karttaki wVal, wRange, wSub, wLoc, wAlert alanlarına bas
+        if "buildWeatherAlertText(t, code)" not in src:
+            src = re.sub(
+                r"(wSub\.setText\(weatherText\(code\)\);\s*)",
+                lambda m: m.group(1)
+                + "\n          if (wVal != null) wVal.setText(t + \"°\");\n"
+                + "          if (wRange != null) wRange.setText(\"↑\" + max + \"° ↓\" + min + \"°\");\n"
+                + "          if (wLoc != null && street != null && street.getText() != null) {\n"
+                + "            String[] parts = street.getText().toString().split(\" · \");\n"
+                + "            String clean = parts[parts.length - 1].trim();\n"
+                + "            if (!clean.isEmpty() && !clean.equalsIgnoreCase(\"GPS ARANIYOR\") && !clean.equalsIgnoreCase(\"GPS KAPALI\")) {\n"
+                + "              wLoc.setText(clean);\n"
+                + "            }\n"
+                + "          }\n"
+                + "          if (wAlert != null) {\n"
+                + "            String alertTxt = buildWeatherAlertText(t, code);\n"
+                + "            wAlert.setText(alertTxt);\n"
+                + "            wAlert.setVisibility(alertTxt.isEmpty() ? View.GONE : View.VISIBLE);\n"
+                + "          }\n",
+                src,
+                count=1,
+            )
+
+        if "View buildQuickAppTile()" not in src:
+            idx = src.rfind("}")
+            if idx != -1:
+                src = src[:idx] + HELPERS + "\n}\n"
+
+        p.write_text(src, encoding="utf-8")
+
+
+def main():
+    patch_strings_xml()
+    patch_home_java()
+
+
+if __name__ == "__main__":
+    main()
