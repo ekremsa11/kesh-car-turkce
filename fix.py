@@ -348,6 +348,22 @@ def inject_trip_reset_hooks(src: str) -> str:
     d.setOnDismissListener(x -> immersive());
     d.show();
   }
+
+  View buildResetTripBtn() {
+    TextView btn = new TextView(this);
+    btn.setText("↺");
+    btn.setTextColor(0xFFE2E8F0);
+    btn.setTextSize(16);
+    btn.setGravity(Gravity.CENTER);
+    btn.setPadding(dp(10), dp(4), dp(10), dp(4));
+    GradientDrawable bg = new GradientDrawable();
+    bg.setColor(0x33FFFFFF);
+    bg.setCornerRadius(dp(12));
+    btn.setBackground(bg);
+    press(btn);
+    btn.setOnClickListener(v -> confirmResetTripStats());
+    return btn;
+  }
 """
     src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", reset_helper + r"\n  \1", src, count=1)
 
@@ -356,13 +372,26 @@ def inject_trip_reset_hooks(src: str) -> str:
     attached = False
     for line in lines:
         out.append(line)
-        if not attached and ("speedNum" in line or "R.string.top_speed" in line or "R.string.trip" in line):
-            m = re.match(r"^[ \t]*([A-Za-z_][A-Za-z0-9_]*)\s*\.", line)
+        if not attached and re.search(r"\baddView\s*\(", line) and ("top_speed" in line or "R.string.top_speed" in line or "speedNum" in line):
+            m = re.match(r"^([ \t]*)([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*addView\s*\(", line)
             if m:
-                view_var = m.group(1)
-                indent = re.match(r"^[ \t]*", line).group(0)
-                out.append(f"{indent}{view_var}.setOnLongClickListener(v -> {{ confirmResetTripStats(); return true; }});\n")
+                indent, parent_var = m.group(1), m.group(2)
+                out.append(f"{indent}{parent_var}.addView(buildResetTripBtn());\n")
+                out.append(f"{indent}{parent_var}.setOnLongClickListener(v -> {{ confirmResetTripStats(); return true; }});\n")
                 attached = True
+    if not attached:
+        for line in lines:
+            pass
+        out2 = []
+        for line in out:
+            out2.append(line)
+            if not attached and ("R.string.top_speed" in line or "speedNum" in line):
+                m = re.match(r"^([ \t]*)([A-Za-z_][A-Za-z0-9_]*)\s*\.", line)
+                if m:
+                    indent, v_var = m.group(1), m.group(2)
+                    out2.append(f"{indent}{v_var}.setOnLongClickListener(v -> {{ confirmResetTripStats(); return true; }});\n")
+                    attached = True
+        return "".join(out2)
     return "".join(out)
 
 
