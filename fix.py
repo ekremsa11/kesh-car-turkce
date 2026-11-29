@@ -294,7 +294,6 @@ def patch_home_java():
             )  
 
         # 2. "NEREYE?" BUTONUNU TÜM UYGULAMALARI AÇACAK ŞEKİLDE DEĞİŞTİR
-        # Orijinal kodda "go.setOnClickListener(v -> { if (!open("com.waze", null)) open("com.google.android.apps.maps", null); });" yazıyor.
         src = re.sub(
             r"go\.setOnClickListener\(v\s*->\s*\{\s*if\s*\(!open\(\"com\.waze\",\s*null\)\)\s*open\(\"com\.google\.android\.apps\.maps\",\s*null\);\s*\}\);", 
             "go.setOnClickListener(v -> {\n"
@@ -306,13 +305,22 @@ def patch_home_java():
             count=1
         )
 
-        # 3. KÜÇÜK HAVA DURUMU İKONUNU SENİN UYGULAMANI AÇACAK ŞEKİLDE DEĞİŞTİR
-        # Orijinal kodda: View t = statusTile(circleBg(0xFFF59E0B), wIc, "--°", 2);
+        # 3. SAĞ ÜSTTEKİ HAVA DURUMU İKONUNU TEMİZLE VE DEĞİŞTİR
+        # Orijinal kod: View t = statusTile(circleBg(0xFFF59E0B), wIc, "--°", 2);
+        # Yeni kod: Hava durumu textlerini sıfırla, ikon olarak Glyph.NAV kullan (aşağıda ekliyoruz)
+        src = src.replace(
+            'View t = statusTile(circleBg(0xFF10B981), new Glyph(Glyph.SUN), "Navigasyon", 2); // İkonu ve rengi değiştirdik',
+            'View t = statusTile(circleBg(0xFF3B82F6), new Glyph(Glyph.NAV), "Navigasyon", 2);\n'
+            '        wVal.setVisibility(View.GONE); wSub.setVisibility(View.GONE);'
+        )
+        # Orijinal koddaki orijinal satırı da bulup değiştirelim (eğer ilk replace tutmazsa)
         src = src.replace(
             'View t = statusTile(circleBg(0xFFF59E0B), wIc, "--°", 2);',
-            'View t = statusTile(circleBg(0xFF10B981), new Glyph(Glyph.SUN), "Navigasyon", 2); // İkonu ve rengi değiştirdik'
+            'View t = statusTile(circleBg(0xFF3B82F6), new Glyph(Glyph.NAV), "Navigasyon", 2);\n'
+            '        wVal.setVisibility(View.GONE); wSub.setVisibility(View.GONE);'
         )
-        # Ve tıklama olayını değiştir
+        
+        # Tıklama olayını değiştir
         src = re.sub(
             r"t\.setOnClickListener\(v\s*->\s*\{\s*lastWeatherAt\s*=\s*0;\s*maybeWeather\(\);\s*\}\);",
             "t.setOnClickListener(v -> {\n"
@@ -322,8 +330,10 @@ def patch_home_java():
             src
         )
 
+        # Hava durumu arka plan güncellemesini durdur (wVal ve wSub'a yazmasın)
+        src = re.sub(r"wIc\.kind = code == 0.*?wSub\.setText\(weatherText\(code\)\);", "", src, flags=re.DOTALL)
+
         # 4. BÜYÜK WIDGET'I (KIŞLIK LASTİK UYARISI) GERİ EKLE
-        # Bunu sağ panele, wifi/bluetooth'un hemen altına ekliyoruz.
         winter_widget_method = """
     View buildWinterWidget() {
         LinearLayout card = new LinearLayout(this);
@@ -345,10 +355,10 @@ def patch_home_java():
         texts.setOrientation(LinearLayout.VERTICAL);
         texts.setPadding(dp(12), 0, 0, 0);
         TextView title = text(14, TXT, "sans-serif-medium");
-        title.setText("Konum bekleniyor");
+        title.setText("Kış Lastiği Uyarısı");
         texts.addView(title);
         TextView sub = text(11, 0xFFFBBF24, "sans-serif-medium");
-        sub.setText("7°C altı • Kış lastiği dönemi (15 Kas-15 Nis)");
+        sub.setText("15 Kasım - 15 Nisan arası kış lastiği zorunludur");
         texts.addView(sub);
         card.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
         
@@ -356,13 +366,29 @@ def patch_home_java():
     }
     """
         if "buildWinterWidget()" not in src:
-            # Metodu sınıfa ekle
             src = re.sub(r"(void\s+buildStatus\s*\(\s*\)\s*\{)", winter_widget_method + r"\n  \1", src, count=1)
-            # Ve ekrana bas (quick'in hemen altına)
             src = src.replace(
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(76));\n    wlp.topMargin = dp(12);\n    right.addView(buildWinterWidget(), wlp);"
             )
+
+        # 5. GLYPH SINIFINA NAVIGASYON OKU EKLE
+        if "static final int NAV = 5;" not in src:
+            src = src.replace("static final int WIFI = 0, BT = 1, SUN = 2, CLOUD = 3, RAIN = 4;", "static final int WIFI = 0, BT = 1, SUN = 2, CLOUD = 3, RAIN = 4, NAV = 5;")
+            # Glyph çizim kısmına NAV'ı ekle
+            nav_draw = """
+      } else if (kind == NAV) {
+        p.setStyle(Paint.Style.FILL);
+        Path t = new Path();
+        float cx = x + w / 2, cy = y + h / 2;
+        t.moveTo(cx, y + h * 0.15f);
+        t.lineTo(cx + w * 0.35f, y + h * 0.85f);
+        t.lineTo(cx, y + h * 0.65f);
+        t.lineTo(cx - w * 0.35f, y + h * 0.85f);
+        t.close();
+        c.drawPath(t, p);
+      """
+            src = src.replace("      } else {\n        p.setStyle(Paint.Style.FILL);\n        float by = kind == RAIN", nav_draw + "\n      } else {\n        p.setStyle(Paint.Style.FILL);\n        float by = kind == RAIN")
 
         hf.write_text(src, encoding="utf-8")
 
