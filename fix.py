@@ -29,7 +29,6 @@ def clean_car_assets():
         px = im.load()
         w, h = im.size
 
-        # Köşeler siyah/koyu ise dış arka planı saydam yap; zaten şeffafsa dokunma
         corners = [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)]
         dark_corners = sum(
             1 for x, y in corners if px[x, y][0] < 45 and px[x, y][1] < 45 and px[x, y][2] < 45
@@ -65,20 +64,7 @@ def clean_car_assets():
         im.save(img_path, "PNG")
 
 
-def ensure_visual_weather_classes():
-    java_files = [p for p in ROOT.rglob("*.java") if "build" not in p.parts]
-    if not java_files:
-        return
-
-    sample = java_files[0]
-    pkg_match = re.search(
-        r"^\s*package\s+([a-zA-Z0-9_.]+)\s*;",
-        sample.read_text(encoding="utf-8", errors="ignore"),
-        re.M,
-    )
-    pkg = pkg_match.group(1) if pkg_match else "com.kesh.carlauncher"
-    pkg_dir = sample.parent
-
+def ensure_weather_icon_class(pkg: str, pkg_dir: Path):
     icon_java = pkg_dir / "AnimatedWeatherIconView.java"
     icon_code = f"""package {pkg};
 
@@ -94,7 +80,7 @@ import android.view.animation.LinearInterpolator;
 
 public class AnimatedWeatherIconView extends View {{
 
-    private int weatherCode = 0;
+    private int weatherCode = 3;
     private boolean isNight = false;
     private float phase = 0f;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -137,31 +123,17 @@ public class AnimatedWeatherIconView extends View {{
 
         float cx = w * 0.5f;
         float cy = h * 0.5f;
-        float r = Math.min(w, h) * 0.26f;
+        float r = Math.min(w, h) * 0.25f;
         float bob = (float) Math.sin(phase * Math.PI * 2.0) * (h * 0.04f);
 
         if (weatherCode <= 2) {{
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(isNight ? Color.parseColor("#E2E8F0") : Color.parseColor("#FBBF24"));
             canvas.drawCircle(cx, cy + bob, r * 1.15f, paint);
-
-            if (!isNight) {{
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(Math.max(2f, h * 0.06f));
-                float pulse = 1f + 0.15f * (float) Math.sin(phase * Math.PI * 2.0);
-                for (int i = 0; i < 8; i++) {{
-                    double ang = i * Math.PI / 4.0 + phase * Math.PI * 0.5;
-                    float x1 = cx + (float) Math.cos(ang) * r * 1.35f * pulse;
-                    float y1 = cy + bob + (float) Math.sin(ang) * r * 1.35f * pulse;
-                    float x2 = cx + (float) Math.cos(ang) * r * 1.75f * pulse;
-                    float y2 = cy + bob + (float) Math.sin(ang) * r * 1.75f * pulse;
-                    canvas.drawLine(x1, y1, x2, y2, paint);
-                }}
-            }}
         }}
 
         if (weatherCode >= 1) {{
-            float cloudY = cy + (weatherCode <= 2 ? h * 0.10f : bob * 0.5f);
+            float cloudY = cy + (weatherCode <= 2 ? h * 0.08f : bob * 0.5f);
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(weatherCode >= 51 ? Color.parseColor("#94A3B8") : Color.parseColor("#F8FAFC"));
 
@@ -173,17 +145,17 @@ public class AnimatedWeatherIconView extends View {{
             if ((weatherCode >= 51 && weatherCode <= 67) || (weatherCode >= 80 && weatherCode <= 82) || weatherCode >= 95) {{
                 paint.setColor(Color.parseColor("#38BDF8"));
                 paint.setStrokeWidth(Math.max(2f, h * 0.055f));
-                float dropOffset = phase * (h * 0.22f);
+                float dropOffset = phase * (h * 0.20f);
                 for (int i = -1; i <= 1; i++) {{
                     float rx = cx + i * r * 0.65f;
                     float ry = cloudY + r * 0.85f + dropOffset;
-                    canvas.drawLine(rx, ry, rx - r * 0.15f, ry + h * 0.11f, paint);
+                    canvas.drawLine(rx, ry, rx - r * 0.15f, ry + h * 0.10f, paint);
                 }}
             }}
 
             if ((weatherCode >= 71 && weatherCode <= 77) || (weatherCode >= 85 && weatherCode <= 86)) {{
                 paint.setColor(Color.WHITE);
-                float snowY = cloudY + r * 0.9f + phase * (h * 0.20f);
+                float snowY = cloudY + r * 0.9f + phase * (h * 0.18f);
                 for (int i = -1; i <= 1; i++) {{
                     float sx = cx + i * r * 0.65f + (float) Math.sin(phase * Math.PI * 2 + i) * 3f;
                     canvas.drawCircle(sx, snowY, Math.max(2.5f, h * 0.05f), paint);
@@ -196,144 +168,150 @@ public class AnimatedWeatherIconView extends View {{
     icon_java.write_text(icon_code, encoding="utf-8")
 
 
-def attach_weather_icon_to_layouts():
+def ensure_weather_strip_in_layouts(pkg: str):
     for xml_path in ROOT.rglob("*.xml"):
         if "build" in xml_path.parts or "layout" not in str(xml_path):
             continue
         content = xml_path.read_text(encoding="utf-8", errors="ignore")
-        if "AnimatedWeatherIconView" in content:
+        if "weather_above_music_strip" in content:
             continue
-        if "weather" in content.lower() and ("LinearLayout" in content or "RelativeLayout" in content or "ConstraintLayout" in content):
-            pkg_match = re.search(
-                r'package="([a-zA-Z0-9_.]+)"',
-                (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8", errors="ignore")
-            ) if (ROOT / "app/src/main/AndroidManifest.xml").exists() else None
-            pkg = pkg_match.group(1) if pkg_match else "com.kesh.carlauncher"
-            widget = (
-                f"\n    <{pkg}.AnimatedWeatherIconView\n"
-                f'        android:id="@+id/animated_weather_icon"\n'
-                f'        android:layout_width="32dp"\n'
-                f'        android:layout_height="32dp"\n'
-                f'        android:layout_marginEnd="8dp" />'
+
+        # Müzik kartı veya rightPanel/music id'li görünümün üstüne şerit ekle
+        if "music" in content.lower():
+            strip_xml = (
+                f"\n    <LinearLayout\n"
+                f'        android:id="@+id/weather_above_music_strip"\n'
+                f'        android:layout_width="match_parent"\n'
+                f'        android:layout_height="wrap_content"\n'
+                f'        android:layout_marginBottom="8dp"\n'
+                f'        android:gravity="center_vertical"\n'
+                f'        android:orientation="horizontal"\n'
+                f'        android:padding="8dp">\n'
+                f'        <{pkg}.AnimatedWeatherIconView\n'
+                f'            android:id="@+id/animated_weather_icon"\n'
+                f'            android:layout_width="28dp"\n'
+                f'            android:layout_height="28dp"\n'
+                f'            android:layout_marginEnd="8dp" />\n'
+                f'        <TextView\n'
+                f'            android:id="@+id/weather_strip_text"\n'
+                f'            android:layout_width="wrap_content"\n'
+                f'            android:layout_height="wrap_content"\n'
+                f'            android:text="Hava Durumu"\n'
+                f'            android:textColor="#FFFFFF"\n'
+                f'            android:textSize="14sp" />\n'
+                f"    </LinearLayout>\n"
             )
-            new_content = re.sub(r"(<TextView[^>]*weather[^>]*/>)", widget + r"\n    \1", content, count=1, flags=re.I)
+            new_content = re.sub(
+                r'(<[^>]+id="@\+id/[^"]*music[^"]*"[^>]*>)',
+                strip_xml + r"\1",
+                content,
+                count=1,
+                flags=re.I,
+            )
             if new_content != content:
                 xml_path.write_text(new_content, encoding="utf-8")
 
 
-def wire_visual_weather_in_ui():
-    for file_path in ROOT.rglob("*.java"):
-        if "build" in file_path.parts:
-            continue
-        content = file_path.read_text(encoding="utf-8", errors="ignore")
-        if "weather" not in content.lower() or "AnimatedWeatherIconView" in content:
-            continue
+def patch_sources():
+    java_files = [p for p in ROOT.rglob("*.java") if "build" not in p.parts]
+    if not java_files:
+        return
 
-        if "void updateWeatherUI" in content or "private void updateWeatherUI" in content:
-            hook = (
-                "\n        try {\n"
-                "            android.view.View wv = findViewById(getResources().getIdentifier(\"animated_weather_icon\", \"id\", getPackageName()));\n"
-                "            if (wv instanceof AnimatedWeatherIconView) {\n"
-                "                int hr = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);\n"
-                "                ((AnimatedWeatherIconView) wv).setWeather(currentWeatherCode, hr < 6 || hr >= 19);\n"
-                "            }\n"
-                "        } catch (Exception ignored) {}\n"
-            )
-            new_content = re.sub(
-                r"((?:private\s+|public\s+|protected\s+)?void\s+updateWeatherUI\s*\([^)]*\)\s*\{)",
-                r"\1" + hook,
-                content,
-                count=1,
-            )
-            if new_content != content:
-                file_path.write_text(new_content, encoding="utf-8")
+    pkg_match = re.search(
+        r"^\s*package\s+([a-zA-Z0-9_.]+)\s*;",
+        java_files[0].read_text(encoding="utf-8", errors="ignore"),
+        re.M,
+    )
+    pkg = pkg_match.group(1) if pkg_match else "com.kesh.carlauncher"
+    ensure_weather_icon_class(pkg, java_files[0].parent)
+    ensure_weather_strip_in_layouts(pkg)
 
-
-def localize_turkish_ui():
-    replacements = {
-        '"Offline Maps"': '"Çevrimdışı Haritalar"',
-        '"Offline map"': '"Çevrimdışı harita"',
-        '"Download Map"': '"Harita İndir"',
-        '"Download map"': '"Harita indir"',
-        '"Downloading map..."': '"Harita indiriliyor..."',
-        '"Downloading..."': '"İndiriliyor..."',
-        '"Map downloaded"': '"Harita indirildi"',
-        '"No map data"': '"Harita verisi yok"',
-        '"No maps downloaded"': '"İndirilmiş harita yok"',
-        '"Search location"': '"Konum ara"',
-        '"Search map"': '"Haritada ara"',
-        '"Current location"': '"Mevcut konum"',
-        '"My location"': '"Konumum"',
-        '"Recenter"': '"Merkezle"',
-        '"Center"': '"Ortala"',
-        '"Zoom in"': '"Yakınlaştır"',
-        '"Zoom out"': '"Uzaklaştır"',
-        '"Route"': '"Rota"',
-        '"Calculate route"': '"Rota hesapla"',
-        '"Start navigation"': '"Navigasyonu başlat"',
-        '"Stop navigation"': '"Navigasyonu durdur"',
-        '"Rerouting..."': '"Rota yeniden hesaplanıyor..."',
-        '"Arrived"': '"Varış noktasına ulaşıldı"',
-        '"GPS signal lost"': '"GPS sinyali kayboldu"',
-        '"Waiting for GPS..."': '"GPS bekleniyor..."',
-        '"Turn left"': '"Sola dön"',
-        '"Turn right"': '"Sağa dön"',
-        '"Keep straight"': '"Düz devam et"',
-        '"Meters"': '"Metre"',
-        '"Kilometers"': '"Kilometre"',
-        '"Clear sky"': '"Açık"',
-        '"Mostly clear"': '"Az bulutlu"',
-        '"Partly cloudy"': '"Parçalı bulutlu"',
-        '"Overcast"': '"Kapalı"',
-        '"Fog"': '"Sisli"',
-        '"Drizzle"': '"Çiseleyen yağmur"',
-        '"Rain"': '"Yağmurlu"',
-        '"Snow"': '"Karlı"',
-        '"Thunderstorm"': '"Gök gürültülü"',
-        '"Loading..."': '"Yükleniyor..."',
-        '"Cancel"': '"İptal"',
-        '"Save"': '"Kaydet"',
-        '"Delete"': '"Sil"',
-        '"Select app"': '"Uygulama seç"',
-        '"Choose application"': '"Uygulama seçin"',
-        ">Offline Maps<": ">Çevrimdışı Haritalar<",
-        ">Download Map<": ">Harita İndir<",
-        ">Search location<": ">Konum ara<",
-        ">Navigation<": ">Navigasyon<",
-        ">Settings<": ">Ayarlar<",
-        ">Weather<": ">Hava Durumu<",
-        ">Select app<": ">Uygulama seç<",
-        ">Cancel<": ">İptal<",
-        ">Save<": ">Kaydet<",
+    string_map = {
+        "MY CAR": "ARABAM",
+        "Your car": "Fiat Linea 2012",
+        "Tap Edit to add its name and a photo": "16 ALJ 169 • Gümüş",
+        "Edit": "Düzenle",
+        "TRIP": "YOLCULUK",
+        "DRIVING": "SÜRÜŞ",
+        "TOP SPEED": "EN YÜKSEK HIZ",
+        "TOTAL": "TOPLAM",
+        "No trip right now - measured by Kesh Car's GPS": "Aktif yolculuk yok - GPS ile ölçülüyor",
+        "No network": "Ağ Yok",
+        "Off": "Kapalı",
+        "Overcast": "Kapalı",
+        "Clear sky": "Açık",
+        "Partly cloudy": "Parçalı Bulutlu",
+        "Rain": "Yağmurlu",
+        "Snow": "Karlı",
+        "MUSIC": "MÜZİK",
+        "See what's playing": "Çalan parçayı gör",
+        "Tap to allow notification access": "Bildirim erişimine izin verin",
+        "Offline Maps": "Çevrimdışı Haritalar",
+        "Offline map": "Çevrimdışı harita",
+        "Download Map": "Harita İndir",
+        "Download map": "Harita indir",
+        "Downloading map...": "Harita indiriliyor...",
+        "Downloading...": "İndiriliyor...",
+        "Map downloaded": "Harita indirildi",
+        "No map data": "Harita verisi yok",
+        "No maps downloaded": "İndirilmiş harita yok",
+        "Search location": "Konum ara",
+        "Search map": "Haritada ara",
+        "Current location": "Mevcut konum",
+        "My location": "Konumum",
+        "Recenter": "Merkezle",
+        "Center": "Ortala",
+        "Zoom in": "Yakınlaştır",
+        "Zoom out": "Uzaklaştır",
+        "Route": "Rota",
+        "Calculate route": "Rota hesapla",
+        "Start navigation": "Navigasyonu başlat",
+        "Stop navigation": "Navigasyonu durdur",
+        "Rerouting...": "Rota yeniden hesaplanıyor...",
+        "Arrived": "Varış noktasına ulaşıldı",
+        "GPS signal lost": "GPS sinyali kayboldu",
+        "Waiting for GPS...": "GPS bekleniyor...",
+        "Turn left": "Sola dön",
+        "Turn right": "Sağa dön",
+        "Keep straight": "Düz devam et",
+        "Meters": "Metre",
+        "Kilometers": "Kilometre",
+        "Loading...": "Yükleniyor...",
+        "Cancel": "İptal",
+        "Save": "Kaydet",
+        "Delete": "Sil",
+        "Select app": "Uygulama seç",
+        "Choose application": "Uygulama seçin",
     }
 
-    target_exts = {".java", ".kt", ".xml"}
-    for file_path in ROOT.rglob("*"):
-        if not file_path.is_file() or file_path.suffix.lower() not in target_exts:
+    for path in ROOT.rglob("*"):
+        if not path.is_file() or path.suffix.lower() not in {".java", ".kt", ".xml"}:
             continue
-        if "build" in file_path.parts or ".git" in file_path.parts:
+        if "build" in path.parts or ".git" in path.parts:
             continue
 
-        content = file_path.read_text(encoding="utf-8", errors="ignore")
-        new_content = content
+        txt = path.read_text(encoding="utf-8", errors="ignore")
+        new_txt = txt
 
-        for eng, tr in replacements.items():
-            new_content = new_content.replace(eng, tr)
+        for eng, tr in string_map.items():
+            # Java/Kotlin çift tırnak veya tek tırnaklı sabitler
+            new_txt = new_txt.replace(f'"{eng}"', f'"{tr}"')
+            # XML >Metin< etiketleri ve android:text="Metin" / hint="Metin" / title="Metin"
+            new_txt = new_txt.replace(f">{eng}<", f">{tr}<")
+            new_txt = new_txt.replace(f'android:text="{eng}"', f'android:text="{tr}"')
+            new_txt = new_txt.replace(f'android:hint="{eng}"', f'android:hint="{tr}"')
+            new_txt = new_txt.replace(f'android:title="{eng}"', f'android:title="{tr}"')
 
-        if any(k in file_path.name for k in ("Map", "Offline", "Nav", "Weather", "Home")):
-            new_content = re.sub(r'"Offline map([^"]*)"', r'"Çevrimdışı harita\1"', new_content, flags=re.I)
-            new_content = re.sub(r'"Download([^"]*map[^"]*)"', r'"Harita indir"', new_content, flags=re.I)
+        if path.suffix.lower() in {".java", ".kt"} and ("speed" in new_txt.lower() or "road" in new_txt.lower()):
+            new_txt = re.sub(r"(speedKmh\s*<\s*)0\.5f", r"\g<1>1.5f", new_txt)
 
-        if new_content != content:
-            file_path.write_text(new_content, encoding="utf-8")
+        if new_txt != txt:
+            path.write_text(new_txt, encoding="utf-8")
 
 
 def main():
     clean_car_assets()
-    ensure_visual_weather_classes()
-    attach_weather_icon_to_layouts()
-    wire_visual_weather_in_ui()
-    localize_turkish_ui()
+    patch_sources()
 
 
 if __name__ == "__main__":
