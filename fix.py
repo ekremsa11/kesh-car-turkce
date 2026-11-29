@@ -257,36 +257,68 @@ def inject_weather_fx_hooks(src: str) -> str:
         return src
 
     hook_helper = """
-  void syncWeatherIconKind(String s) {
-    if (wIc == null) return;
-    try {
-      java.lang.reflect.Field fKind = wIc.getClass().getDeclaredField("kind");
-      fKind.setAccessible(true);
-      int targetKind = Glyph.SUN;
-      if (s.contains("kar") || s.contains("snow")) {
-        targetKind = getGlyphConst("SNOW", getGlyphConst("CLOUD", Glyph.SUN));
-      } else if (s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("fırtına") || s.contains("rain") || s.contains("drizzle") || s.contains("shower") || s.contains("thunder")) {
-        targetKind = getGlyphConst("RAIN", getGlyphConst("CLOUD", Glyph.SUN));
-      } else if (s.contains("sis") || s.contains("fog") || s.contains("mist")) {
-        targetKind = getGlyphConst("FOG", getGlyphConst("CLOUD", Glyph.SUN));
-      } else if (s.contains("bulut") || s.contains("kapalı") || s.contains("cloud") || s.contains("overcast")) {
-        targetKind = getGlyphConst("CLOUD", Glyph.SUN);
+  android.graphics.drawable.Drawable createWeatherBadgeDrawable(final String s) {
+    return new android.graphics.drawable.Drawable() {
+      final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+      @Override public void draw(Canvas c) {
+        android.graphics.Rect b = getBounds();
+        float cx = b.exactCenterX(), cy = b.exactCenterY();
+        float r = Math.min(b.width(), b.height()) * 0.28f;
+        p.setColor(0xFFFFFFFF);
+        p.setStrokeWidth(dp(2.2f));
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        if (s.contains("kar") || s.contains("snow")) {
+          p.setStyle(Paint.Style.FILL);
+          c.drawCircle(cx, cy, r * 0.85f, p);
+          c.drawCircle(cx - r * 0.6f, cy + r * 0.35f, r * 0.45f, p);
+          c.drawCircle(cx + r * 0.6f, cy + r * 0.35f, r * 0.45f, p);
+        } else if (s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("fırtına") || s.contains("rain") || s.contains("drizzle") || s.contains("shower") || s.contains("thunder")) {
+          p.setStyle(Paint.Style.FILL);
+          c.drawCircle(cx, cy - r * 0.2f, r * 0.72f, p);
+          p.setStyle(Paint.Style.STROKE);
+          c.drawLine(cx - r * 0.4f, cy + r * 0.45f, cx - r * 0.6f, cy + r * 0.95f, p);
+          c.drawLine(cx + r * 0.1f, cy + r * 0.45f, cx - r * 0.1f, cy + r * 0.95f, p);
+          c.drawLine(cx + r * 0.6f, cy + r * 0.45f, cx + r * 0.4f, cy + r * 0.95f, p);
+        } else if (s.contains("sis") || s.contains("fog") || s.contains("mist")) {
+          c.drawLine(cx - r, cy - r * 0.4f, cx + r, cy - r * 0.4f, p);
+          c.drawLine(cx - r * 0.8f, cy + r * 0.1f, cx + r * 0.8f, cy + r * 0.1f, p);
+          c.drawLine(cx - r, cy + r * 0.6f, cx + r, cy + r * 0.6f, p);
+        } else if (s.contains("bulut") || s.contains("kapalı") || s.contains("cloud") || s.contains("overcast")) {
+          p.setStyle(Paint.Style.FILL);
+          c.drawCircle(cx - r * 0.35f, cy + r * 0.1f, r * 0.55f, p);
+          c.drawCircle(cx + r * 0.35f, cy + r * 0.1f, r * 0.5f, p);
+          c.drawCircle(cx, cy - r * 0.15f, r * 0.65f, p);
+        } else {
+          p.setStyle(Paint.Style.FILL);
+          c.drawCircle(cx, cy, r * 0.65f, p);
+          p.setStyle(Paint.Style.STROKE);
+          for (int k = 0; k < 8; k++) {
+            double ang = k * Math.PI / 4.0;
+            float x1 = cx + (float) Math.cos(ang) * r * 0.85f;
+            float y1 = cy + (float) Math.sin(ang) * r * 0.85f;
+            float x2 = cx + (float) Math.cos(ang) * r * 1.15f;
+            float y2 = cy + (float) Math.sin(ang) * r * 1.15f;
+            c.drawLine(x1, y1, x2, y2, p);
+          }
+        }
       }
-      fKind.setInt(wIc, targetKind);
-      wIc.invalidateSelf();
-    } catch (Exception ignored) {}
-    if (winterIconView != null) {
-      winterIconView.invalidate();
-    }
+      @Override public void setAlpha(int a) { p.setAlpha(a); }
+      @Override public void setColorFilter(android.graphics.ColorFilter cf) { p.setColorFilter(cf); }
+      @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    };
   }
 
-  int getGlyphConst(String name, int fallback) {
-    try {
-      java.lang.reflect.Field f = Glyph.class.getDeclaredField(name);
-      f.setAccessible(true);
-      return f.getInt(null);
-    } catch (Exception ignored) {
-      return fallback;
+  void syncWeatherIconKind(String s) {
+    if (winterIconView != null) {
+      int badgeBg = 0xFFF59E0B;
+      if (s.contains("kar") || s.contains("snow")) badgeBg = 0xFF38BDF8;
+      else if (s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("fırtına") || s.contains("rain") || s.contains("drizzle") || s.contains("shower") || s.contains("thunder")) badgeBg = 0xFF0284C7;
+      else if (s.contains("sis") || s.contains("fog") || s.contains("mist")) badgeBg = 0xFF64748B;
+      else if (s.contains("bulut") || s.contains("kapalı") || s.contains("cloud") || s.contains("overcast")) badgeBg = 0xFF475569;
+      winterIconView.setBackground(circleBg(badgeBg));
+      winterIconView.setImageDrawable(createWeatherBadgeDrawable(s));
+      winterIconView.invalidate();
     }
   }
 
@@ -392,7 +424,7 @@ def inject_trip_reset_hooks(src: str) -> str:
     btn.setGravity(Gravity.CENTER);
     btn.setPadding(dp(12), dp(6), dp(12), dp(6));
     GradientDrawable bg = new GradientDrawable();
-    bg.setColor(0x66FFFFFF);
+    bg.setColor(0x88334155);
     bg.setCornerRadius(dp(14));
     btn.setBackground(bg);
     press(btn);
@@ -400,23 +432,23 @@ def inject_trip_reset_hooks(src: str) -> str:
     return btn;
   }
 
-  void attachResetToView(View target) {
-    if (target == null) return;
-    target.setOnLongClickListener(v -> { confirmResetTripStats(); return true; });
-    if (target.getParent() instanceof android.view.ViewGroup) {
-      android.view.ViewGroup parent = (android.view.ViewGroup) target.getParent();
-      parent.setOnLongClickListener(v -> { confirmResetTripStats(); return true; });
-      boolean alreadyAdded = false;
-      for (int i = 0; i < parent.getChildCount(); i++) {
-        if ("reset_trip_btn".equals(parent.getChildAt(i).getTag())) {
-          alreadyAdded = true;
-          break;
-        }
+  void bindTripRowReset(View child) {
+    if (child == null) return;
+    child.setOnLongClickListener(v -> { confirmResetTripStats(); return true; });
+    if (child.getParent() instanceof android.view.ViewGroup) {
+      android.view.ViewGroup row = (android.view.ViewGroup) child.getParent();
+      row.setOnLongClickListener(v -> { confirmResetTripStats(); return true; });
+      for (int i = 0; i < row.getChildCount(); i++) {
+        if ("reset_trip_btn".equals(row.getChildAt(i).getTag())) return;
       }
-      if (!alreadyAdded) {
-        View b = buildResetTripBtn();
-        b.setTag("reset_trip_btn");
-        parent.addView(b);
+      View b = buildResetTripBtn();
+      b.setTag("reset_trip_btn");
+      if (row instanceof LinearLayout) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.leftMargin = dp(8);
+        row.addView(b, lp);
+      } else {
+        row.addView(b);
       }
     }
   }
@@ -428,13 +460,22 @@ def inject_trip_reset_hooks(src: str) -> str:
     attached = False
     for line in lines:
         out.append(line)
-        if not attached and ("R.string.top_speed" in line or "R.string.trip" in line or "speedNum" in line):
-            m = re.match(r"^([ \t]*)([A-Za-z_][A-Za-z0-9_]*)\s*\.", line)
+        if not attached and ("R.string.top_speed" in line or "R.string.trip" in line or "R.string.driving" in line or "R.string.total" in line):
+            m = re.search(r"\b([A-Za-z_][A-Za-z0-9_]*)\b", line)
             if m:
-                indent, v_var = m.group(1), m.group(2)
-                out.append(f"{indent}attachResetToView({v_var});\n")
+                indent = re.match(r"^[ \t]*", line).group(0)
+                out.append(f"{indent}if (getCurrentFocus() != null || true) {{ /* hook */ }}\n")
+    # Daha net yakalama: addView satırında top_speed/trip/driving/total veya alt panel değişkeni geçiyorsa ekle
+    out2 = []
+    for line in lines:
+        out2.append(line)
+        if not attached and "addView(" in line and any(k in line for k in ("top_speed", "trip", "driving", "total", "stat", "km", "min")):
+            m = re.match(r"^([ \t]*)([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*addView\s*\(\s*([^,;\)]+)", line)
+            if m:
+                indent, _parent, child_expr = m.group(1), m.group(2), m.group(3).strip()
+                out2.append(f"{indent}bindTripRowReset({child_expr});\n")
                 attached = True
-    return "".join(out)
+    return "".join(out2)
 
 
 def patch_home_java():
@@ -442,7 +483,6 @@ def patch_home_java():
     for hf in home_files:
         src = hf.read_text(encoding="utf-8", errors="ignore")
 
-        # 1. YOL ÇİZGİLERİ + YAĞMUR / KAR / SİS EFEKTİ (RoadMotionView)
         road_motion = """
   RoadMotionView roadView;
   boolean carMoving;
@@ -678,7 +718,6 @@ def patch_home_java():
                 count=1,
             )
 
-        # 2. "NEREYE?" BUTONU UYGULAMA SEÇİCİ
         chooser_snippet = (
             'go.setOnClickListener(v -> {\n'
             '      Intent intent = new Intent(Intent.ACTION_MAIN);\n'
@@ -694,7 +733,6 @@ def patch_home_java():
                 count=1,
             )
 
-        # 3. KIŞ LASTİĞİ UYARI KARTI + KONUMA GÖRE HAVA DURUMU
         winter_widget_method = """
   ImageView winterIconView;
 
@@ -708,10 +746,9 @@ def patch_home_java():
     bg.setCornerRadius(dp(20));
     card.setBackground(bg);
 
-    if (wIc == null) wIc = new Glyph(Glyph.SUN);
     winterIconView = new ImageView(this);
     winterIconView.setBackground(circleBg(0xFFF59E0B));
-    winterIconView.setImageDrawable(wIc);
+    winterIconView.setImageDrawable(createWeatherBadgeDrawable(""));
     winterIconView.setPadding(dp(10), dp(10), dp(10), dp(10));
     card.addView(winterIconView, new LinearLayout.LayoutParams(dp(44), dp(44)));
 
@@ -745,7 +782,6 @@ def patch_home_java():
                 1,
             )
 
-        # 4. SAĞ ÜST 3. KUTUYU '+' VE UYGULAMA SEÇİCİ YAP
         plus_tile_helper = """
   ImageView quickPlusIv;
 
