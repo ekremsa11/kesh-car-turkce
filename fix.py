@@ -13,11 +13,11 @@ ROOT = Path(".")
 TR_STRINGS = {
     "car_label": "ARABAM",
     "car_default_name": "Fiat Linea 2012",
-    "car_default_details": "16 ALJ 169 • Gümüş",
+    "car_default_details": "16 ALJ 169 • Beyaz",
     "car_edit": "Düzenle",
     "car_edit_title": "Araç Bilgileri",
     "car_name_hint": "Araç adı (ör. Fiat Linea 2012)",
-    "car_details_hint": "Plaka / renk / detay (ör. 16 ALJ 169 • Gümüş)",
+    "car_details_hint": "Plaka / renk (ör. 16 ALJ 169 • Beyaz)",
     "car_choose_photo": "Fotoğraf Seç",
     "car_remove_photo": "Fotoğrafı Kaldır",
     "car_photo_error": "Fotoğraf kaydedilemedi",
@@ -124,41 +124,6 @@ TR_STRINGS = {
     "all_apps": "Tüm Uygulamalar",
     "choose_shortcut_app": "Kısayol Uygulaması Seç",
     "remove_shortcut": "Kısayolu Kaldır",
-    "close": "Kapat",
-}
-
-TEXT_REPLACEMENTS = {
-    "MY CAR": "ARABAM",
-    "Your car": "Fiat Linea 2012",
-    "Tap Edit to add its name and a photo": "16 ALJ 169 • Gümüş",
-    "Edit": "Düzenle",
-    "TRIP": "YOLCULUK",
-    "DRIVING": "SÜRÜŞ",
-    "TOP SPEED": "EN YÜKSEK HIZ",
-    "TOTAL": "TOPLAM",
-    "No trip right now - measured by Kesh Car's GPS": "Aktif yolculuk yok • GPS ile ölçülüyor",
-    "No network": "Ağ Yok",
-    "Off": "Kapalı",
-    "Overcast": "Kapalı",
-    "Clear sky": "Açık",
-    "Partly cloudy": "Parçalı Bulutlu",
-    "Rain": "Yağmurlu",
-    "Snow": "Karlı",
-    "MUSIC": "MÜZİK",
-    "See what's playing": "Çalan parçayı gör",
-    "Tap to allow notification access": "Bildirim erişimine izin verin",
-    "You are on": "BULUNDUĞUNUZ YOL",
-    "Where to?": "Nereye?",
-    "Searching GPS...": "GPS aranıyor...",
-    "Offline Maps": "Çevrimdışı Haritalar",
-    "Download Map": "Harita İndir",
-    "Downloading...": "İndiriliyor...",
-    "Search location": "Konum ara",
-    "Cancel": "İptal",
-    "Save": "Kaydet",
-    "Delete": "Sil",
-    "Close": "Kapat",
-    "Settings": "Ayarlar",
 }
 
 
@@ -211,29 +176,33 @@ def sync_car_assets():
         for p in ROOT.rglob(name):
             if "build" not in p.parts and p not in targets:
                 targets.append(p)
-        root_candidate = ROOT / name
-        if root_candidate.is_file() and root_candidate not in targets:
-            targets.append(root_candidate)
+        rc = ROOT / name
+        if rc.is_file() and rc not in targets:
+            targets.append(rc)
 
     for p in targets:
         clean_transparent_bg(p)
 
     drawable_dirs = [p for p in ROOT.rglob("drawable*") if p.is_dir() and "build" not in p.parts]
     off_src = next((p for p in targets if p.name == "car_off.png"), None)
+    on_src = next((p for p in targets if p.name == "car_on.png"), None)
     gen_src = next((p for p in targets if p.name == "car_generic.png"), None)
-    chosen = off_src or gen_src
-    if chosen and chosen.is_file():
-        data = chosen.read_bytes()
-        for dd in drawable_dirs:
-            dst = dd / "car_generic.png"
-            dst.write_bytes(data)
+
+    for dd in drawable_dirs:
+        if off_src and off_src.is_file():
+            (dd / "car_off.png").write_bytes(off_src.read_bytes())
+        if on_src and on_src.is_file():
+            (dd / "car_on.png").write_bytes(on_src.read_bytes())
+        chosen = off_src or gen_src
+        if chosen and chosen.is_file():
+            (dd / "car_generic.png").write_bytes(chosen.read_bytes())
+            xml_old = dd / "car_generic.xml"
+            if xml_old.is_file():
+                xml_old.unlink()
 
 
 def patch_strings_xml():
     res_dirs = [p for p in ROOT.rglob("res") if p.is_dir() and "build" not in p.parts]
-    if not res_dirs:
-        return set()
-
     present_keys = set()
     for res_dir in res_dirs:
         strings_file = res_dir / "values" / "strings.xml"
@@ -264,41 +233,293 @@ def patch_strings_xml():
     return present_keys
 
 
-def patch_code(present_keys: set):
+def patch_home_java():
+    home_files = [p for p in ROOT.rglob("Home.java") if "build" not in p.parts]
+    for hf in home_files:
+        src = hf.read_text(encoding="utf-8", errors="ignore")
+
+        # 1) Sağ panelde Wi-Fi/Bluetooth ile Müzik kartı arasına Hava Durumu Widget'ı yerleştir
+        old_right_block = """    quick = glassBg(dp(26));
+    quick.setOrientation(LinearLayout.HORIZONTAL);
+    quick.setGravity(Gravity.CENTER);
+    right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));
+    buildStatus();
+    LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, 0, 1);
+    mlp.topMargin = dp(14);
+    right.addView(buildMedia(), mlp);"""
+
+        new_right_block = """    quick = glassBg(dp(26));
+    quick.setOrientation(LinearLayout.HORIZONTAL);
+    quick.setGravity(Gravity.CENTER);
+    right.addView(quick, new LinearLayout.LayoutParams(-1, dp(128)));
+    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(88));
+    wlp.topMargin = dp(12);
+    right.addView(buildWeatherWidget(), wlp);
+    buildStatus();
+    LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, 0, 1);
+    mlp.topMargin = dp(12);
+    right.addView(buildMedia(), mlp);"""
+
+        if old_right_block in src:
+            src = src.replace(old_right_block, new_right_block, 1)
+
+        # fitPanel içindeki quickH ve mediaH değerlerini yeni widget yüksekliğine göre ayarla
+        src = src.replace(
+            "int quickH = shortScreen ? dp(124) : dp(170);\n    int mediaH = innerH - quickH - dp(14);",
+            "int quickH = shortScreen ? dp(104) : dp(128);\n    int weatherH = dp(88);\n    int mediaH = innerH - quickH - weatherH - dp(24);",
+            1,
+        )
+
+        # 2) buildStatus() içinden 3. hava durumu karosunu çıkar (sadece Wi-Fi ve Bluetooth kalsın)
+        old_status = """  void buildStatus() {
+    wifiIc = new Glyph(Glyph.WIFI);
+    btIc = new Glyph(Glyph.BT);
+    wIc = new Glyph(Glyph.CLOUD);
+    wifiBg = circleBg(0xFF3B82F6);
+    btBg = circleBg(0xFF6366F1);
+    View w = statusTile(wifiBg, wifiIc, getString(R.string.wifi), 0);
+    View b = statusTile(btBg, btIc, getString(R.string.bluetooth), 1);
+    View t = statusTile(circleBg(0xFFF59E0B), wIc, "--°", 2);
+    w.setOnClickListener(v -> { if (!start(new Intent("android.settings.panel.action.WIFI"))) start(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)); });
+    b.setOnClickListener(v -> { if (!open("com.jancar.bluetooth", "com.jancar.bluetooth.activity.MainActivity")) start(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); });
+    t.setOnClickListener(v -> { lastWeatherAt = 0; maybeWeather(); });
+    wSub.setText(R.string.weather_searching);
+  }"""
+
+        new_status = """  TextView wLoc, wRange;
+
+  View buildWeatherWidget() {
+    LinearLayout card = glassBg(dp(24));
+    card.setOrientation(LinearLayout.HORIZONTAL);
+    card.setGravity(Gravity.CENTER_VERTICAL);
+    card.setPadding(dp(16), dp(10), dp(18), dp(10));
+    wIc = new Glyph(Glyph.CLOUD);
+    ImageView iv = new ImageView(this);
+    iv.setBackground(circleBg(0xFFF59E0B));
+    iv.setImageDrawable(wIc);
+    iv.setPadding(dp(12), dp(12), dp(12), dp(12));
+    iv.setElevation(dp(4));
+    card.addView(iv, new LinearLayout.LayoutParams(dp(54), dp(54)));
+
+    LinearLayout mid = new LinearLayout(this);
+    mid.setOrientation(LinearLayout.VERTICAL);
+    mid.setPadding(dp(14), 0, dp(8), 0);
+    wLoc = text(15, TXT, "sans-serif-medium");
+    wLoc.setText("Konum bekleniyor");
+    wLoc.setSingleLine(true);
+    wLoc.setEllipsize(TextUtils.TruncateAt.END);
+    mid.addView(wLoc);
+    wSub = text(13, MUTED, "sans-serif");
+    wSub.setText(R.string.weather_searching);
+    wSub.setSingleLine(true);
+    wSub.setEllipsize(TextUtils.TruncateAt.END);
+    mid.addView(wSub);
+    card.addView(mid, new LinearLayout.LayoutParams(0, -2, 1));
+
+    LinearLayout rightTemp = new LinearLayout(this);
+    rightTemp.setOrientation(LinearLayout.VERTICAL);
+    rightTemp.setGravity(Gravity.END);
+    wVal = text(24, TXT, "sans-serif-black");
+    wVal.setText("--°");
+    wVal.setIncludeFontPadding(false);
+    rightTemp.addView(wVal);
+    wRange = text(11, MUTED, "sans-serif-medium");
+    wRange.setText("");
+    rightTemp.addView(wRange);
+    card.addView(rightTemp, new LinearLayout.LayoutParams(-2, -2));
+
+    card.setOnClickListener(v -> { lastWeatherAt = 0; maybeWeather(); });
+    press(card);
+    return card;
+  }
+
+  void buildStatus() {
+    wifiIc = new Glyph(Glyph.WIFI);
+    btIc = new Glyph(Glyph.BT);
+    wifiBg = circleBg(0xFF3B82F6);
+    btBg = circleBg(0xFF6366F1);
+    View w = statusTile(wifiBg, wifiIc, getString(R.string.wifi), 0);
+    View b = statusTile(btBg, btIc, getString(R.string.bluetooth), 1);
+    w.setOnClickListener(v -> { if (!start(new Intent("android.settings.panel.action.WIFI"))) start(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)); });
+    b.setOnClickListener(v -> { if (!open("com.jancar.bluetooth", "com.jancar.bluetooth.activity.MainActivity")) start(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); });
+  }"""
+
+        if old_status in src:
+            src = src.replace(old_status, new_status, 1)
+
+        # 3) Hava durumu güncellemesinde dereceyi ve alt/üst sıcaklığı widget'a yaz
+        old_weather_ui = """          String extra = "   ↑" + max + "° ↓" + min + "°";
+          android.text.SpannableString sp = new android.text.SpannableString(t + "°" + extra);
+          int st = sp.length() - extra.length();
+          sp.setSpan(new android.text.style.RelativeSizeSpan(0.75f), st, sp.length(), 0);
+          sp.setSpan(new android.text.style.ForegroundColorSpan(MUTED), st, sp.length(), 0);
+          wVal.setText(sp);
+          wSub.setText(weatherText(code));"""
+
+        new_weather_ui = """          wVal.setText(t + "°");
+          if (wRange != null) wRange.setText("↑" + max + "° ↓" + min + "°");
+          wSub.setText(weatherText(code));"""
+
+        if old_weather_ui in src:
+            src = src.replace(old_weather_ui, new_weather_ui, 1)
+
+        # Konum/şehir adını hava durumu widget'ındaki wLoc alanına da aktar
+        src = src.replace(
+            "        street.setText(r);",
+            "        street.setText(r);\n        if (wLoc != null) { String[] parts = r.split(\" · \"); wLoc.setText(parts[parts.length - 1]); }",
+        )
+        src = src.replace(
+            "        if (!txt.equals(offlineShown)) { street.setText(txt); offlineShown = txt; }",
+            "        if (!txt.equals(offlineShown)) { street.setText(txt); offlineShown = txt; if (wLoc != null && city != null) wLoc.setText(city); }",
+        )
+
+        # 4) Araç bilgisi varsayılanı: Fiat Linea 2012 • 16 ALJ 169 • Beyaz (Gümüş varsa temizle)
+        old_car_info = """  void showCarInfo() {
+    android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
+    String n = sp.getString("car_name", ""), d = sp.getString("car_details", "");
+    carName.setText(n.isEmpty() ? getString(R.string.car_default_name) : n);
+    carDetails.setText(n.isEmpty() && d.isEmpty() ? getString(R.string.car_default_details) : d);
+  }"""
+
+        new_car_info = """  void showCarInfo() {
+    android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
+    String n = sp.getString("car_name", ""), d = sp.getString("car_details", "");
+    if (d.contains("Gümüş")) {
+      d = d.replace("Gümüş", "Beyaz");
+      sp.edit().putString("car_details", d).apply();
+    }
+    carName.setText(n.isEmpty() ? "Fiat Linea 2012" : n);
+    carDetails.setText(d.isEmpty() ? "16 ALJ 169 • Beyaz" : d);
+  }"""
+
+        if old_car_info in src:
+            src = src.replace(old_car_info, new_car_info, 1)
+
+        # 5) Hareketli yol animasyonu + hareket/duruş görseli (car_off / car_on)
+        old_stage = """    FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+    cl.bottomMargin = dp(16);
+    stage.addView(carImg, cl);"""
+
+        new_stage = """    roadView = new RoadMotionView(this);
+    FrameLayout.LayoutParams rvl = new FrameLayout.LayoutParams(-1, dp(52), Gravity.BOTTOM);
+    rvl.bottomMargin = dp(4);
+    stage.addView(roadView, rvl);
+    FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+    cl.bottomMargin = dp(16);
+    stage.addView(carImg, cl);"""
+
+        if old_stage in src:
+            src = src.replace(old_stage, new_stage, 1)
+
+        # showSpeed() içine araç hareket durumunu bağla
+        old_show_speed = """  void showSpeed() {
+    if (lastMps < 0) return;
+    int v = Math.round(lastMps * (mph ? 2.2369363f : 3.6f));
+    setIfChanged(speedNum, String.valueOf(v < 2 ? 0 : v));
+  }"""
+
+        new_show_speed = """  RoadMotionView roadView;
+  boolean carMoving;
+
+  void updateCarMotion(float mps) {
+    boolean moving = mps > 0.5f;
+    if (roadView != null) roadView.setSpeedMps(moving ? mps : 0f);
+    if (moving != carMoving) {
+      carMoving = moving;
+      if (carImg != null && !new File(getFilesDir(), CAR_PHOTO).isFile()) {
+        int resId = getResources().getIdentifier(moving ? "car_on" : "car_off", "drawable", getPackageName());
+        carImg.setImageResource(resId != 0 ? resId : R.drawable.car_generic);
+      }
+    }
+  }
+
+  class RoadMotionView extends View {
+    final Paint roadPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint stripePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    float offset = 0f, speedMps = 0f;
+    long lastFrame = 0L;
+
+    RoadMotionView(Context c) {
+      super(c);
+      roadPaint.setColor(0x550F172A);
+      stripePaint.setColor(0xCCFFFFFF);
+      stripePaint.setStrokeCap(Paint.Cap.ROUND);
+    }
+
+    void setSpeedMps(float mps) {
+      speedMps = mps;
+      if (mps > 0.5f) {
+        lastFrame = SystemClock.uptimeMillis();
+        invalidate();
+      }
+    }
+
+    @Override protected void onDraw(Canvas cv) {
+      float w = getWidth(), h = getHeight();
+      if (w <= 0 || h <= 0) return;
+      cv.drawRoundRect(dp(12), h * 0.25f, w - dp(12), h * 0.9f, dp(14), dp(14), roadPaint);
+      float dashW = dp(34), gapW = dp(26), step = dashW + gapW;
+      stripePaint.setStrokeWidth(dp(4));
+      float y = h * 0.58f;
+      for (float x = -step + (offset % step); x < w - dp(16); x += step) {
+        float sx = Math.max(dp(20), x);
+        float ex = Math.min(w - dp(20), x + dashW);
+        if (ex > sx) cv.drawLine(sx, y, ex, y, stripePaint);
+      }
+      if (speedMps > 0.5f) {
+        long now = SystemClock.uptimeMillis();
+        float dt = Math.min(0.05f, (now - lastFrame) / 1000f);
+        lastFrame = now;
+        offset -= speedMps * dp(18) * dt;
+        postInvalidateOnAnimation();
+      }
+    }
+  }
+
+  void showSpeed() {
+    if (lastMps < 0) return;
+    int v = Math.round(lastMps * (mph ? 2.2369363f : 3.6f));
+    setIfChanged(speedNum, String.valueOf(v < 2 ? 0 : v));
+    updateCarMotion(lastMps);
+  }"""
+
+        if old_show_speed in src:
+            src = src.replace(old_show_speed, new_show_speed, 1)
+
+        # loadCarImage() içinde car_off / car_generic önceliği
+        old_load_car = """    if (!f.isFile()) { carImg.setImageResource(R.drawable.car_generic); return; }"""
+        new_load_car = """    if (!f.isFile()) {
+      int offId = getResources().getIdentifier(carMoving ? "car_on" : "car_off", "drawable", getPackageName());
+      carImg.setImageResource(offId != 0 ? offId : R.drawable.car_generic);
+      return;
+    }"""
+        if old_load_car in src:
+            src = src.replace(old_load_car, new_load_car, 1)
+
+        hf.write_text(src, encoding="utf-8")
+
+
+def patch_remaining_strings(present_keys: set):
     for path in ROOT.rglob("*"):
-        if not path.is_file() or path.suffix.lower() not in {".java", ".kt", ".xml"}:
+        if not path.is_file() or path.suffix.lower() not in {".java", ".kt"}:
             continue
         if "build" in path.parts or ".git" in path.parts:
             continue
-
         txt = path.read_text(encoding="utf-8", errors="ignore")
         new_txt = txt
-
-        for eng, tr in TEXT_REPLACEMENTS.items():
-            new_txt = new_txt.replace(f'"{eng}"', f'"{tr}"')
-            new_txt = new_txt.replace(f">{eng}<", f">{tr}<")
-            new_txt = new_txt.replace(f'android:text="{eng}"', f'android:text="{tr}"')
-            new_txt = new_txt.replace(f'android:hint="{eng}"', f'android:hint="{tr}"')
-            new_txt = new_txt.replace(f'android:title="{eng}"', f'android:title="{tr}"')
-
-        if path.suffix.lower() in {".java", ".kt"}:
-            for k, tr in TR_STRINGS.items():
-                if k not in present_keys:
-                    escaped = tr.replace("\\", "\\\\").replace('"', '\\"')
-                    new_txt = re.sub(
-                        rf"\bgetString\(\s*R\.string\.{re.escape(k)}\s*\)",
-                        f'"{escaped}"',
-                        new_txt,
-                    )
-                    new_txt = re.sub(
-                        rf"\bR\.string\.{re.escape(k)}\b",
-                        f'"{escaped}"',
-                        new_txt,
-                    )
-
-            if "speed" in new_txt.lower() or "road" in new_txt.lower():
-                new_txt = re.sub(r"(speedKmh\s*<\s*)0\.5f", r"\g<1>1.5f", new_txt)
-
+        for k, tr in TR_STRINGS.items():
+            if k not in present_keys:
+                escaped = tr.replace("\\", "\\\\").replace('"', '\\"')
+                new_txt = re.sub(
+                    rf"\bgetString\(\s*R\.string\.{re.escape(k)}\s*\)",
+                    f'"{escaped}"',
+                    new_txt,
+                )
+                new_txt = re.sub(
+                    rf"\bR\.string\.{re.escape(k)}\b",
+                    f'"{escaped}"',
+                    new_txt,
+                )
         if new_txt != txt:
             path.write_text(new_txt, encoding="utf-8")
 
@@ -306,7 +527,8 @@ def patch_code(present_keys: set):
 def main():
     sync_car_assets()
     present_keys = patch_strings_xml()
-    patch_code(present_keys)
+    patch_home_java()
+    patch_remaining_strings(present_keys)
 
 
 if __name__ == "__main__":
