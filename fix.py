@@ -51,7 +51,7 @@ for xml_path in glob.glob(os.path.join(base_dir, "app/src/main/res/layout/*.xml"
     with open(xml_path, "r", encoding="utf-8") as f:
         xml_content = f.read()
     new_xml = re.sub(r'android:src="@drawable/[^"]*car[^"]*"', 'android:src="@drawable/car_off"', xml_content, flags=re.IGNORECASE)
-    new_xml = re.sub(r'app:srcCompat="@drawable/[^"]*car[^"]*"', 'app:srcCompat="@drawable/car_off"', new_xml, flags=re.IGNORECASE)
+    new_xml = re.sub(r'app:srcCompat="@drawable/[^"]*car[^"]*"', 'app:srcCompat="@drawable/car_off"', xml_content, flags=re.IGNORECASE)
     if new_xml != xml_content:
         with open(xml_path, "w", encoding="utf-8") as f:
             f.write(new_xml)
@@ -378,7 +378,7 @@ private void updateRoadSpeedFromGps() {
     if (roadMotionView == null) return;
     try {
         android.location.LocationManager lm = (android.location.LocationManager) getSystemService(LOCATION_SERVICE);
-        if (lm != null && androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_FINE_LOCATION)
+        if (lm != null && checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
                 == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             android.location.Location loc = lm.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER);
             if (loc == null) {
