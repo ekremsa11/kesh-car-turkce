@@ -303,7 +303,8 @@ def patch_home_java():
             helper_methods = """  TextView wLoc, wRange, wAlert, qAppVal, qAppSub;
   ImageView qAppIv;
   GradientDrawable qAppBg;
-  static final int QUICK_SLOT = 99;
+  static final String PREF_QUICK_PKG = "quick_tile_pkg";
+  static final String PREF_QUICK_LBL = "quick_tile_lbl";
 
   boolean isWinterTireSeason() {
     java.util.Calendar cal = java.util.Calendar.getInstance();
@@ -349,8 +350,143 @@ def patch_home_java():
     if (wLoc != null && locText != null && !locText.trim().isEmpty()) {
       String[] parts = locText.split(" · ");
       String clean = parts[parts.length - 1].trim();
-      if (!clean.isEmpty()) wLoc.setText(clean);
+      if (!clean.isEmpty() && !clean.equalsIgnoreCase("GPS ARANIYOR") && !clean.equalsIgnoreCase("GPS KAPALI")) {
+        wLoc.setText(clean);
+      }
     }
+  }
+
+  void syncWeatherFromExistingViews() {
+    if (wLoc != null && street != null) {
+      CharSequence st = street.getText();
+      if (st != null) syncWeatherLocationLabel(st.toString());
+    }
+    if (wVal != null && speedNum != null && (wVal.getText() == null || "--°".contentEquals(wVal.getText()))) {
+      for (int i = 0; i < right.getChildCount(); i++) {
+        View ch = right.getChildAt(i);
+        if (ch instanceof LinearLayout && ch != quick) {
+          LinearLayout row = (LinearLayout) ch;
+          if (row.getChildCount() >= 3) {
+            View last = row.getChildAt(row.getChildCount() - 1);
+            if (last instanceof LinearLayout) {
+              LinearLayout tile = (LinearLayout) last;
+              for (int j = 0; j < tile.getChildCount(); j++) {
+                View tv = tile.getChildAt(j);
+                if (tv instanceof TextView) {
+                  String txt = ((TextView) tv).getText().toString().trim();
+                  if (txt.matches("^-?\\d+°$")) {
+                    wVal.setText(txt);
+                    if (wSub != null && "Hava durumu alınıyor...".contentEquals(wSub.getText())) {
+                      wSub.setText("Güncel konum");
+                    }
+                    break;
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  void openQuickAppPicker() {
+    android.content.pm.PackageManager pm = getPackageManager();
+    android.content.Intent mainIntent = new android.content.Intent(android.content.Intent.ACTION_MAIN, null);
+    mainIntent.addCategory(android.content.Intent.CATEGORY_LAUNCHER);
+    java.util.List<android.content.pm.ResolveInfo> list = pm.queryIntentActivities(mainIntent, 0);
+    java.util.Collections.sort(list, (a, b) -> a.loadLabel(pm).toString().compareToIgnoreCase(b.loadLabel(pm).toString()));
+    String[] names = new String[list.size() + 1];
+    String[] pkgs = new String[list.size() + 1];
+    names[0] = "Kısayolu Kaldır";
+    pkgs[0] = "";
+    for (int i = 0; i < list.size(); i++) {
+      names[i + 1] = list.get(i).loadLabel(pm).toString();
+      pkgs[i + 1] = list.get(i).activityInfo.packageName;
+    }
+    new android.app.AlertDialog.Builder(this)
+        .setTitle("Kısayol Uygulaması Seç")
+        .setItems(names, (d, which) -> {
+          android.content.SharedPreferences sp = getSharedPreferences("launcher_prefs", MODE_PRIVATE);
+          if (which == 0) {
+            sp.edit().remove(PREF_QUICK_PKG).remove(PREF_QUICK_LBL).apply();
+          } else {
+            sp.edit().putString(PREF_QUICK_PKG, pkgs[which]).putString(PREF_QUICK_LBL, names[which]).apply();
+          }
+          refreshQuickAppTile();
+        })
+        .show();
+  }
+
+  void refreshQuickAppTile() {
+    if (qAppVal == null || qAppSub == null || qAppIv == null) return;
+    android.content.SharedPreferences sp = getSharedPreferences("launcher_prefs", MODE_PRIVATE);
+    String pkg = sp.getString(PREF_QUICK_PKG, "");
+    String lbl = sp.getString(PREF_QUICK_LBL, "");
+    if (pkg != null && !pkg.isEmpty()) {
+      try {
+        android.graphics.drawable.Drawable ic = getPackageManager().getApplicationIcon(pkg);
+        qAppIv.setImageDrawable(ic);
+        qAppIv.setPadding(dp(4), dp(4), dp(4), dp(4));
+        qAppVal.setText(lbl != null && !lbl.isEmpty() ? lbl : "Uygulama");
+        qAppSub.setText("Hızlı Aç");
+        return;
+      } catch (Exception ignored) {}
+    }
+    qAppIv.setImageDrawable(new Glyph(Glyph.PLUS));
+    qAppIv.setPadding(dp(11), dp(11), dp(11), dp(11));
+    qAppVal.setText("Uygulama");
+    qAppSub.setText("Ekle");
+  }
+
+  View buildQuickAppTile() {
+    LinearLayout tile = new LinearLayout(this);
+    tile.setOrientation(LinearLayout.VERTICAL);
+    tile.setGravity(Gravity.CENTER);
+    tile.setPadding(dp(6), dp(8), dp(6), dp(8));
+    qAppBg = new GradientDrawable();
+    qAppBg.setCornerRadius(dp(20));
+    qAppBg.setColor(0x28FFFFFF);
+    qAppBg.setStroke(dp(1), 0x33FFFFFF);
+    tile.setBackground(qAppBg);
+
+    qAppIv = new ImageView(this);
+    qAppIv.setBackground(circleBg(0xFF475569));
+    tile.addView(qAppIv, new LinearLayout.LayoutParams(dp(42), dp(42)));
+
+    qAppVal = text(13, TXT, "sans-serif-medium");
+    qAppVal.setGravity(Gravity.CENTER);
+    qAppVal.setSingleLine(true);
+    qAppVal.setEllipsize(TextUtils.TruncateAt.END);
+    LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(-1, -2);
+    vlp.topMargin = dp(4);
+    tile.addView(qAppVal, vlp);
+
+    qAppSub = text(10, MUTED, "sans-serif");
+    qAppSub.setGravity(Gravity.CENTER);
+    qAppSub.setSingleLine(true);
+    tile.addView(qAppSub);
+
+    refreshQuickAppTile();
+
+    tile.setOnClickListener(v -> {
+      android.content.SharedPreferences sp = getSharedPreferences("launcher_prefs", MODE_PRIVATE);
+      String pkg = sp.getString(PREF_QUICK_PKG, "");
+      if (pkg != null && !pkg.isEmpty()) {
+        android.content.Intent launch = getPackageManager().getLaunchIntentForPackage(pkg);
+        if (launch != null) {
+          startActivity(launch);
+          return;
+        }
+      }
+      openQuickAppPicker();
+    });
+    tile.setOnLongClickListener(v -> {
+      openQuickAppPicker();
+      return true;
+    });
+    press(tile);
+    return tile;
   }
 
   View buildWeatherWidget() {
@@ -400,7 +536,11 @@ def patch_home_java():
     rightTemp.addView(wRange);
     card.addView(rightTemp, new LinearLayout.LayoutParams(-2, -2));
 
-    card.setOnClickListener(v -> { lastWeatherAt = 0; maybeWeather(); });
+    card.setOnClickListener(v -> {
+      syncWeatherFromExistingViews();
+      lastWeatherAt = 0;
+      maybeWeather();
+    });
     press(card);
     return card;
   }
@@ -537,6 +677,15 @@ def patch_home_java():
                 count=1,
             )
 
+        # Üst satırdaki 3. kutuyu (hava durumu yerine) uygulama kısayol kutusuna çevir
+        if "buildQuickAppTile()" not in src:
+            src = re.sub(
+                r"(\b\w+)\.setOnClickListener\([^)]*maybeWeather[^)]*\);",
+                r"if (\1.getParent() instanceof LinearLayout && ((LinearLayout) \1.getParent()).getOrientation() == LinearLayout.HORIZONTAL) { View qTile = buildQuickAppTile(); LinearLayout rowP = (LinearLayout) \1.getParent(); int idx = rowP.indexOfChild(\1); LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(0, -1, 1); qlp.leftMargin = dp(8); rowP.removeViewAt(idx); rowP.addView(qTile, idx, qlp); }",
+                src,
+                count=1,
+            )
+
         src = re.sub(
             r"([ \t]*)(stage\.addView\(\s*carImg\b[^\n]*;)",
             (
@@ -555,7 +704,7 @@ def patch_home_java():
 
         src = re.sub(
             r"(void\s+showSpeed\s*\(\s*\)\s*\{[\s\S]*?)(setIfChanged\(\s*speedNum\s*,[^;]+;\s*\n)(\s*\})",
-            r"\1\2        updateCarMotion(lastMps);\n\3",
+            r"\1\2        updateCarMotion(lastMps);\n        syncWeatherFromExistingViews();\n\3",
             src,
             count=1,
         )
