@@ -3,6 +3,11 @@ from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
 
+try:
+    from PIL import Image
+except ImportError:
+    Image = None
+
 ROOT = Path(".")
 
 TR_STRINGS = {
@@ -122,6 +127,100 @@ TR_STRINGS = {
 }
 
 HELPERS = """
+  RoadMotionView roadView;
+  boolean carMoving;
+
+  void updateCarMotion(float mps) {
+    boolean moving = mps > 0.6f;
+    if (roadView != null) {
+      roadView.setSpeedMps(moving ? mps : 0f);
+      roadView.setHeadlightGlow(moving);
+    }
+    if (moving != carMoving) {
+      carMoving = moving;
+      if (carImg != null && !new File(getFilesDir(), CAR_PHOTO).isFile()) {
+        int resId = getResources().getIdentifier(moving ? "car_on" : "car_off", "drawable", getPackageName());
+        carImg.setImageResource(resId != 0 ? resId : R.drawable.car_generic);
+      }
+    }
+  }
+
+  class RoadMotionView extends View {
+    final Paint roadFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint groundShadow = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint beamPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint edgeLine = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint centerDash = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Path roadPath = new Path();
+    final android.graphics.RectF shadowRect = new android.graphics.RectF();
+    float phase = 0f, speedMps = 0f;
+    boolean headlightGlow = false;
+    long lastFrame = 0L;
+    RoadMotionView(Context c) {
+      super(c);
+      roadFill.setColor(0x66050914);
+      groundShadow.setColor(0xC802040A);
+      edgeLine.setColor(0xFFFFFFFF);
+      edgeLine.setStyle(Paint.Style.STROKE);
+      edgeLine.setStrokeCap(Paint.Cap.ROUND);
+      centerDash.setColor(0xFFFFFFFF);
+      centerDash.setStyle(Paint.Style.STROKE);
+      centerDash.setStrokeCap(Paint.Cap.ROUND);
+    }
+    void setSpeedMps(float mps) {
+      speedMps = mps;
+      if (mps > 0.6f) { lastFrame = SystemClock.uptimeMillis(); invalidate(); }
+    }
+    void setHeadlightGlow(boolean active) {
+      if (headlightGlow != active) { headlightGlow = active; invalidate(); }
+    }
+    @Override protected void onDraw(Canvas cv) {
+      float w = getWidth(), h = getHeight();
+      if (w <= 0 || h <= 0) return;
+      float cx = w * 0.5f, topY = h * 0.08f, botY = h * 0.98f;
+      float topHalf = w * 0.14f, botHalf = w * 0.48f;
+      shadowRect.set(cx - w * 0.16f, topY - dp(4f), cx + w * 0.16f, topY + dp(10f));
+      cv.drawOval(shadowRect, groundShadow);
+      roadPath.reset();
+      roadPath.moveTo(cx - topHalf, topY); roadPath.lineTo(cx + topHalf, topY);
+      roadPath.lineTo(cx + botHalf, botY); roadPath.lineTo(cx - botHalf, botY);
+      roadPath.close();
+      cv.drawPath(roadPath, roadFill);
+      if (headlightGlow || speedMps > 0.6f) {
+        float beamTop = topY + dp(2f), beamBot = h * 0.72f, beamRadius = w * 0.35f;
+        android.graphics.RadialGradient rg = new android.graphics.RadialGradient(
+            cx, beamTop + (beamBot - beamTop) * 0.22f, beamRadius,
+            new int[]{0x70FFF3C4, 0x34E0F2FE, 0x00000000},
+            new float[]{0f, 0.55f, 1f}, android.graphics.Shader.TileMode.CLAMP);
+        beamPaint.setShader(rg);
+        cv.save(); cv.clipPath(roadPath);
+        cv.drawRect(cx - beamRadius, beamTop, cx + beamRadius, beamBot, beamPaint);
+        cv.restore();
+      }
+      edgeLine.setStrokeWidth(dp(4f));
+      cv.drawLine(cx - topHalf, topY, cx - botHalf, botY, edgeLine);
+      cv.drawLine(cx + topHalf, topY, cx + botHalf, botY, edgeLine);
+      float span = botY - topY;
+      int segs = 5;
+      for (int i = -1; i <= segs; i++) {
+        float t0 = (i + phase) / (float) segs, t1 = t0 + 0.13f;
+        float ct0 = Math.max(0f, Math.min(1f, t0)), ct1 = Math.max(0f, Math.min(1f, t1));
+        if (ct1 > ct0) {
+          float p0 = ct0 * ct0 * 0.5f + ct0 * 0.5f, p1 = ct1 * ct1 * 0.5f + ct1 * 0.5f;
+          centerDash.setStrokeWidth(dp(3f) + dp(3.5f) * p1);
+          cv.drawLine(cx, topY + span * p0, cx, topY + span * p1, centerDash);
+        }
+      }
+      if (speedMps > 0.6f) {
+        long now = SystemClock.uptimeMillis();
+        float dt = Math.min(0.05f, (now - lastFrame) / 1000f);
+        lastFrame = now;
+        phase = (phase + speedMps * 0.24f * dt) % 1.0f;
+        postInvalidateOnAnimation();
+      }
+    }
+  }
+
   boolean isWinterTireSeason() {
     Calendar cal = Calendar.getInstance();
     int m = cal.get(Calendar.MONTH);
@@ -144,6 +243,17 @@ HELPERS = """
     if (cold7) return "7°C altı • Kış lastiği kullanın";
     if (winterPeriod) return "Kış lastiği dönemi (15 Kas–15 Nis)";
     return "";
+  }
+
+  String resolveWeatherCity(String raw) {
+    if (raw == null) return "Bozüyük";
+    String t = raw.trim();
+    if (t.isEmpty() || t.equalsIgnoreCase("GPS ARANIYOR") || t.equalsIgnoreCase("GPS aranıyor...") || t.equalsIgnoreCase("GPS KAPALI")) {
+      return "Bozüyük";
+    }
+    String[] parts = t.split(" · ");
+    String clean = parts[parts.length - 1].trim();
+    return clean.isEmpty() ? "Bozüyük" : clean;
   }
 
   void openQuickAppPicker() {
@@ -250,7 +360,7 @@ HELPERS = """
     mid.setOrientation(LinearLayout.VERTICAL);
     mid.setPadding(dp(14), 0, dp(8), 0);
     wLoc = text(15, TXT, "sans-serif-medium");
-    wLoc.setText("Bozüyük");
+    wLoc.setText(resolveWeatherCity(street != null && street.getText() != null ? street.getText().toString() : null));
     wLoc.setSingleLine(true);
     wLoc.setEllipsize(TextUtils.TruncateAt.END);
     mid.addView(wLoc);
@@ -286,7 +396,6 @@ HELPERS = """
 
 
 def dedupe_fields(src: str) -> str:
-    # Sınıf gövdesindeki mükerrer alan tanımlarını temizle
     lines = src.splitlines()
     out = []
     seen_vars = set()
@@ -298,13 +407,13 @@ def dedupe_fields(src: str) -> str:
             if name in seen_vars:
                 continue
             seen_vars.add(name)
-        m_field = re.match(r"^(?:TextView|ImageView|GradientDrawable)\s+([^;]+);$", stripped)
+        m_field = re.match(r"^(?:TextView|ImageView|GradientDrawable|RoadMotionView|boolean)\s+([^;]+);$", stripped)
         if m_field and not stripped.startswith("final "):
             parts = [x.strip() for x in m_field.group(1).split(",")]
             kept = []
             for p in parts:
                 var_name = p.split("=")[0].strip()
-                if var_name in {"wLoc", "wRange", "wAlert", "qAppVal", "qAppSub", "qAppIv", "qAppBg"}:
+                if var_name in {"wLoc", "wRange", "wAlert", "qAppVal", "qAppSub", "qAppIv", "qAppBg", "roadView", "carMoving"}:
                     if var_name in seen_vars:
                         continue
                     seen_vars.add(var_name)
@@ -324,7 +433,6 @@ def dedupe_methods(src: str, method_name: str) -> str:
     matches = list(pattern.finditer(src))
     if len(matches) <= 1:
         return src
-    # İlk tanımı tut, sonrakileri kaldır
     for m in reversed(matches[1:]):
         start = m.start()
         brace_idx = src.find("{", m.start())
@@ -412,36 +520,47 @@ def patch_home_java():
                     count=1,
                 )
 
-        if "buildWeatherAlertText(t, code)" not in src:
+        # Konum satırında "GPS aranıyor..." yerine şehir/ilçe adı yaz
+        src = re.sub(
+            r"if\s*\(wLoc\s*!=\s*null[^)]*\)\s*\{[\s\S]*?\}\s*\n",
+            lambda m: (
+                "          if (wLoc != null) {\n"
+                "            String rawSt = (street != null && street.getText() != null) ? street.getText().toString() : null;\n"
+                "            wLoc.setText(resolveWeatherCity(rawSt));\n"
+                "          }\n"
+            ),
+            src,
+            count=1,
+        )
+
+        # roadView + carImg yerleştirme (ön/arka görünüm ve yol çizgileri)
+        if "roadView = new RoadMotionView(this);" not in src:
             src = re.sub(
-                r"(wSub\.setText\(weatherText\(code\)\);\s*)",
-                lambda m: m.group(1)
-                + "\n          if (wVal != null) wVal.setText(t + \"°\");\n"
-                + "          if (wRange != null) wRange.setText(\"↑\" + max + \"° ↓\" + min + \"°\");\n"
-                + "          if (wLoc != null && street != null && street.getText() != null) {\n"
-                + "            String[] parts = street.getText().toString().split(\" · \");\n"
-                + "            String clean = parts[parts.length - 1].trim();\n"
-                + "            if (!clean.isEmpty() && !clean.equalsIgnoreCase(\"GPS ARANIYOR\") && !clean.equalsIgnoreCase(\"GPS KAPALI\")) {\n"
-                + "              wLoc.setText(clean);\n"
-                + "            }\n"
-                + "          }\n"
-                + "          if (wAlert != null) {\n"
-                + "            String alertTxt = buildWeatherAlertText(t, code);\n"
-                + "            wAlert.setText(alertTxt);\n"
-                + "            wAlert.setVisibility(alertTxt.isEmpty() ? View.GONE : View.VISIBLE);\n"
-                + "          }\n",
+                r"([ \t]*)(stage\.addView\(\s*carImg\b[^\n]*;)",
+                lambda m: (
+                    f"{m.group(1)}{m.group(2)}\n"
+                    f"{m.group(1)}carImg.setTranslationY(dp(24));\n"
+                    f"{m.group(1)}roadView = new RoadMotionView(this);\n"
+                    f"{m.group(1)}FrameLayout.LayoutParams rvl = new FrameLayout.LayoutParams(-1, dp(164), Gravity.BOTTOM);\n"
+                    f"{m.group(1)}rvl.bottomMargin = dp(6);\n"
+                    f"{m.group(1)}stage.addView(roadView, rvl);\n"
+                    f"{m.group(1)}roadView.setElevation(dp(2));\n"
+                    f"{m.group(1)}carImg.setElevation(dp(4));"
+                ),
                 src,
                 count=1,
             )
 
-        if "View buildQuickAppTile()" not in src:
+        if "resolveWeatherCity" not in src:
             idx = src.rfind("}")
             if idx != -1:
                 src = src[:idx] + HELPERS + "\n}\n"
 
         for fn in (
+            "updateCarMotion",
             "isWinterTireSeason",
             "buildWeatherAlertText",
+            "resolveWeatherCity",
             "openQuickAppPicker",
             "refreshQuickAppTile",
             "buildQuickAppTile",
