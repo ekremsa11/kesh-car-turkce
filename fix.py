@@ -126,6 +126,7 @@ TR_STRINGS = {
     "remove_shortcut": "Kısayolu Kaldır",
 }
 
+
 def clean_transparent_bg(img_path: Path):
     if Image is None or not img_path.is_file():
         return
@@ -169,6 +170,7 @@ def clean_transparent_bg(img_path: Path):
         im = im.crop(bbox)
     im.save(img_path, "PNG")
 
+
 def sync_car_assets():
     targets = []
     for name in ("car_off.png", "car_on.png", "car_generic.png"):
@@ -206,6 +208,7 @@ def sync_car_assets():
                 if old_f.is_file():
                     old_f.unlink()
 
+
 def patch_strings_xml():
     res_dirs = [p for p in ROOT.rglob("res") if p.is_dir() and "build" not in p.parts]
     present_keys = set()
@@ -236,6 +239,7 @@ def patch_strings_xml():
             if new_txt != txt:
                 strings_file.write_text(new_txt, encoding="utf-8")
     return present_keys
+
 
 def strip_old_road_and_car_blocks(src: str) -> str:
     src = re.sub(
@@ -270,6 +274,7 @@ def strip_old_road_and_car_blocks(src: str) -> str:
     )
     return src
 
+
 def patch_home_java():
     home_files = [p for p in ROOT.rglob("Home.java") if "build" not in p.parts]
     for hf in home_files:
@@ -286,224 +291,223 @@ def patch_home_java():
 
         if "boolean isWinterTireSeason()" not in src:
             helper_methods = """  TextView wLoc, wRange, wAlert, qAppVal, qAppSub;
+  ImageView qAppIv;
+  GradientDrawable qAppBg;
+  static final int QUICK_SLOT = 99;
 
-    ImageView qAppIv;
-    GradientDrawable qAppBg;
-    static final int QUICK_SLOT = 99;
+  boolean isWinterTireSeason() {
+    java.util.Calendar cal = java.util.Calendar.getInstance();
+    int m = cal.get(java.util.Calendar.MONTH);
+    int d = cal.get(java.util.Calendar.DAY_OF_MONTH);
+    if (m == java.util.Calendar.NOVEMBER && d >= 15) return true;
+    if (m == java.util.Calendar.DECEMBER || m == java.util.Calendar.JANUARY || m == java.util.Calendar.FEBRUARY || m == java.util.Calendar.MARCH) return true;
+    if (m == java.util.Calendar.APRIL && d <= 15) return true;
+    return false;
+  }
 
-    boolean isWinterTireSeason() {
-        java.util.Calendar cal = java.util.Calendar.getInstance();
-        int m = cal.get(java.util.Calendar.MONTH);
-        int d = cal.get(java.util.Calendar.DAY_OF_MONTH);
-        if (m == java.util.Calendar.NOVEMBER && d >= 15) return true;
-        if (m == java.util.Calendar.DECEMBER || m == java.util.Calendar.JANUARY || m == java.util.Calendar.FEBRUARY || m == java.util.Calendar.MARCH) return true;
-        if (m == java.util.Calendar.APRIL && d <= 15) return true;
-        return false;
+  String buildWeatherAlertText(int tempC, int code) {
+    boolean frost = tempC <= 0;
+    boolean cold7 = tempC <= 7;
+    boolean winterPeriod = isWinterTireSeason();
+    boolean severe = code == 95 || code == 96 || code == 99 || code == 71 || code == 73 || code == 75 || code == 65 || code == 82 || code == 45 || code == 48;
+    if (frost) {
+      return winterPeriod ? "DON / BUZLANMA • Kış lastiği (15 Kas-15 Nis)" : "DON / BUZLANMA RİSKİ • 7°C altı kış lastiği";
+    }
+    if (severe && cold7) {
+      return "Kritik hava • Kış lastiği kontrolü önerilir";
+    }
+    if (severe) {
+      return "Dikkat: Önemli hava olayı uyarısı";
+    }
+    if (cold7 && winterPeriod) {
+      return "7°C altı • Kış lastiği dönemi (15 Kas-15 Nis)";
+    }
+    if (cold7) {
+      return "7°C altı • Kış lastiği kullanın";
+    }
+    if (winterPeriod) {
+      return "Kış lastiği dönemi (15 Kas–15 Nis)";
+    }
+    return "";
+  }
+
+  View buildWeatherWidget() {
+    LinearLayout card = glassBg(dp(24));
+    card.setOrientation(LinearLayout.HORIZONTAL);
+    card.setGravity(Gravity.CENTER_VERTICAL);
+    card.setPadding(dp(16), dp(8), dp(18), dp(8));
+    wIc = new Glyph(Glyph.CLOUD);
+    ImageView iv = new ImageView(this);
+    iv.setBackground(circleBg(0xFFF59E0B));
+    iv.setImageDrawable(wIc);
+    iv.setPadding(dp(11), dp(11), dp(11), dp(11));
+    iv.setElevation(dp(4));
+    card.addView(iv, new LinearLayout.LayoutParams(dp(50), dp(50)));
+
+    LinearLayout mid = new LinearLayout(this);
+    mid.setOrientation(LinearLayout.VERTICAL);
+    mid.setPadding(dp(14), 0, dp(8), 0);
+    wLoc = text(15, TXT, "sans-serif-medium");
+    wLoc.setText("Konum bekleniyor");
+    wLoc.setSingleLine(true);
+    wLoc.setEllipsize(TextUtils.TruncateAt.END);
+    mid.addView(wLoc);
+    wSub = text(12, MUTED, "sans-serif");
+    wSub.setText(R.string.weather_searching);
+    wSub.setSingleLine(true);
+    wSub.setEllipsize(TextUtils.TruncateAt.END);
+    mid.addView(wSub);
+    wAlert = text(11, 0xFFFBBF24, "sans-serif-medium");
+    String initAlert = buildWeatherAlertText(99, 0);
+    wAlert.setText(initAlert);
+    wAlert.setVisibility(initAlert.isEmpty() ? View.GONE : View.VISIBLE);
+    wAlert.setSingleLine(true);
+    wAlert.setEllipsize(TextUtils.TruncateAt.END);
+    mid.addView(wAlert);
+    card.addView(mid, new LinearLayout.LayoutParams(0, -2, 1));
+
+    LinearLayout rightTemp = new LinearLayout(this);
+    rightTemp.setOrientation(LinearLayout.VERTICAL);
+    rightTemp.setGravity(Gravity.END);
+    wVal = text(23, TXT, "sans-serif-black");
+    wVal.setText("--°");
+    wVal.setIncludeFontPadding(false);
+    rightTemp.addView(wVal);
+    wRange = text(11, MUTED, "sans-serif-medium");
+    wRange.setText("");
+    rightTemp.addView(wRange);
+    card.addView(rightTemp, new LinearLayout.LayoutParams(-2, -2));
+
+    card.setOnClickListener(v -> { lastWeatherAt = 0; maybeWeather(); });
+    press(card);
+    return card;
+  }
+
+  RoadMotionView roadView;
+  boolean carMoving;
+
+  void updateCarMotion(float mps) {
+    boolean moving = mps > 0.6f;
+    if (roadView != null) {
+      roadView.setSpeedMps(moving ? mps : 0f);
+      roadView.setHeadlightGlow(moving);
+    }
+    if (moving != carMoving) {
+      carMoving = moving;
+      if (carImg != null && !new File(getFilesDir(), CAR_PHOTO).isFile()) {
+        int resId = getResources().getIdentifier(moving ? "car_on" : "car_off", "drawable", getPackageName());
+        carImg.setImageResource(resId != 0 ? resId : R.drawable.car_generic);
+      }
+    }
+  }
+
+  class RoadMotionView extends View {
+    final Paint roadFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint groundShadow = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint beamPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint edgeLine = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint centerDash = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Path roadPath = new Path();
+    final android.graphics.RectF shadowRect = new android.graphics.RectF();
+    float phase = 0f, speedMps = 0f;
+    boolean headlightGlow = false;
+    long lastFrame = 0L;
+
+    RoadMotionView(Context c) {
+      super(c);
+      roadFill.setColor(0x58050914);
+      groundShadow.setColor(0xBC02040A);
+      edgeLine.setColor(0xF5FFFFFF);
+      edgeLine.setStyle(Paint.Style.STROKE);
+      edgeLine.setStrokeCap(Paint.Cap.ROUND);
+      centerDash.setColor(0xFCFFFFFF);
+      centerDash.setStyle(Paint.Style.STROKE);
+      centerDash.setStrokeCap(Paint.Cap.ROUND);
     }
 
-    String buildWeatherAlertText(int tempC, int code) {
-        boolean frost = tempC <= 0;
-        boolean cold7 = tempC <= 7;
-        boolean winterPeriod = isWinterTireSeason();
-        boolean severe = code == 95 || code == 96 || code == 99 || code == 71 || code == 73 || code == 75 || code == 65 || code == 82 || code == 45 || code == 48;
-        if (frost) {
-            return winterPeriod ? "DON / BUZLANMA • Kış lastiği (15 Kas-15 Nis)" : "DON / BUZLANMA RİSKİ • 7°C altı kış lastiği";
-        }
-        if (severe && cold7) {
-            return "Kritik hava • Kış lastiği kontrolü önerilir";
-        }
-        if (severe) {
-            return "Dikkat: Önemli hava olayı uyarısı";
-        }
-        if (cold7 && winterPeriod) {
-            return "7°C altı • Kış lastiği dönemi (15 Kas-15 Nis)";
-        }
-        if (cold7) {
-            return "7°C altı • Kış lastiği kullanın";
-        }
-        if (winterPeriod) {
-            return "Kış lastiği dönemi (15 Kas–15 Nis)";
-        }
-        return "";
+    void setSpeedMps(float mps) {
+      speedMps = mps;
+      if (mps > 0.6f) {
+        lastFrame = SystemClock.uptimeMillis();
+        invalidate();
+      }
     }
 
-    View buildWeatherWidget() {
-        LinearLayout card = glassBg(dp(24));
-        card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(16), dp(8), dp(18), dp(8));
-        wIc = new Glyph(Glyph.CLOUD);
-        ImageView iv = new ImageView(this);
-        iv.setBackground(circleBg(0xFFF59E0B));
-        iv.setImageDrawable(wIc);
-        iv.setPadding(dp(11), dp(11), dp(11), dp(11));
-        iv.setElevation(dp(4));
-        card.addView(iv, new LinearLayout.LayoutParams(dp(50), dp(50)));
-
-        LinearLayout mid = new LinearLayout(this);
-        mid.setOrientation(LinearLayout.VERTICAL);
-        mid.setPadding(dp(14), 0, dp(8), 0);
-        wLoc = text(15, TXT, "sans-serif-medium");
-        wLoc.setText("Konum bekleniyor");
-        wLoc.setSingleLine(true);
-        wLoc.setEllipsize(TextUtils.TruncateAt.END);
-        mid.addView(wLoc);
-        wSub = text(12, MUTED, "sans-serif");
-        wSub.setText(R.string.weather_searching);
-        wSub.setSingleLine(true);
-        wSub.setEllipsize(TextUtils.TruncateAt.END);
-        mid.addView(wSub);
-        wAlert = text(11, 0xFFFBBF24, "sans-serif-medium");
-        String initAlert = buildWeatherAlertText(99, 0);
-        wAlert.setText(initAlert);
-        wAlert.setVisibility(initAlert.isEmpty() ? View.GONE : View.VISIBLE);
-        wAlert.setSingleLine(true);
-        wAlert.setEllipsize(TextUtils.TruncateAt.END);
-        mid.addView(wAlert);
-        card.addView(mid, new LinearLayout.LayoutParams(0, -2, 1));
-
-        LinearLayout rightTemp = new LinearLayout(this);
-        rightTemp.setOrientation(LinearLayout.VERTICAL);
-        rightTemp.setGravity(Gravity.END);
-        wVal = text(23, TXT, "sans-serif-black");
-        wVal.setText("--°");
-        wVal.setIncludeFontPadding(false);
-        rightTemp.addView(wVal);
-        wRange = text(11, MUTED, "sans-serif-medium");
-        wRange.setText("");
-        rightTemp.addView(wRange);
-        card.addView(rightTemp, new LinearLayout.LayoutParams(-2, -2));
-
-        card.setOnClickListener(v -> { lastWeatherAt = 0; maybeWeather(); });
-        press(card);
-        return card;
+    void setHeadlightGlow(boolean active) {
+      if (headlightGlow != active) {
+        headlightGlow = active;
+        invalidate();
+      }
     }
 
-    RoadMotionView roadView;
-    boolean carMoving;
+    @Override protected void onDraw(Canvas cv) {
+      float w = getWidth(), h = getHeight();
+      if (w <= 0 || h <= 0) return;
+      float cx = w * 0.5f;
+      float topY = 0f;
+      float botY = h * 0.99f;
+      float topHalf = w * 0.12f;
+      float botHalf = w * 0.49f;
 
-    void updateCarMotion(float mps) {
-        boolean moving = mps > 0.6f;
-        if (roadView != null) {
-            roadView.setSpeedMps(moving ? mps : 0f);
-            roadView.setHeadlightGlow(moving);
+      shadowRect.set(cx - w * 0.16f, 0f, cx + w * 0.16f, dp(12f));
+      cv.drawOval(shadowRect, groundShadow);
+
+      roadPath.reset();
+      roadPath.moveTo(cx - topHalf, topY);
+      roadPath.lineTo(cx + topHalf, topY);
+      roadPath.lineTo(cx + botHalf, botY);
+      roadPath.lineTo(cx - botHalf, botY);
+      roadPath.close();
+      cv.drawPath(roadPath, roadFill);
+
+      if (headlightGlow || speedMps > 0.6f) {
+        float beamTop = dp(2f);
+        float beamBot = h * 0.74f;
+        float beamRadius = w * 0.36f;
+        android.graphics.RadialGradient rg = new android.graphics.RadialGradient(
+            cx, beamTop + (beamBot - beamTop) * 0.22f, beamRadius,
+            new int[]{0x70FFF3C4, 0x34E0F2FE, 0x00000000},
+            new float[]{0f, 0.55f, 1f},
+            android.graphics.Shader.TileMode.CLAMP
+        );
+        beamPaint.setShader(rg);
+        cv.save();
+        cv.clipPath(roadPath);
+        cv.drawRect(cx - beamRadius, beamTop, cx + beamRadius, beamBot, beamPaint);
+        cv.restore();
+      }
+
+      edgeLine.setStrokeWidth(dp(3.5f));
+      cv.drawLine(cx - topHalf, topY, cx - botHalf, botY, edgeLine);
+      cv.drawLine(cx + topHalf, topY, cx + botHalf, botY, edgeLine);
+
+      float span = botY - topY;
+      int segs = 5;
+      for (int i = -1; i <= segs; i++) {
+        float t0 = (i + phase) / (float) segs;
+        float t1 = t0 + 0.13f;
+        float ct0 = Math.max(0f, Math.min(1f, t0));
+        float ct1 = Math.max(0f, Math.min(1f, t1));
+        if (ct1 > ct0) {
+          float p0 = ct0 * ct0 * 0.5f + ct0 * 0.5f;
+          float p1 = ct1 * ct1 * 0.5f + ct1 * 0.5f;
+          float y0 = topY + span * p0;
+          float y1 = topY + span * p1;
+          centerDash.setStrokeWidth(dp(2.5f) + dp(3.5f) * p1);
+          cv.drawLine(cx, y0, cx, y1, centerDash);
         }
-        if (moving != carMoving) {
-            carMoving = moving;
-            if (carImg != null && !new File(getFilesDir(), CAR_PHOTO).isFile()) {
-                int resId = getResources().getIdentifier(moving ? "car_on" : "car_off", "drawable", getPackageName());
-                carImg.setImageResource(resId != 0 ? resId : R.drawable.car_generic);
-            }
-        }
+      }
+
+      if (speedMps > 0.6f) {
+        long now = SystemClock.uptimeMillis();
+        float dt = Math.min(0.05f, (now - lastFrame) / 1000f);
+        lastFrame = now;
+        phase = (phase + speedMps * 0.24f * dt) % 1.0f;
+        postInvalidateOnAnimation();
+      }
     }
-
-    class RoadMotionView extends View {
-        final Paint roadFill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Paint groundShadow = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Paint beamPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Paint edgeLine = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Paint centerDash = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Path roadPath = new Path();
-        final android.graphics.RectF shadowRect = new android.graphics.RectF();
-        float phase = 0f, speedMps = 0f;
-        boolean headlightGlow = false;
-        long lastFrame = 0L;
-
-        RoadMotionView(Context c) {
-            super(c);
-            roadFill.setColor(0x58050914);
-            groundShadow.setColor(0xBC02040A);
-            edgeLine.setColor(0xF5FFFFFF);
-            edgeLine.setStyle(Paint.Style.STROKE);
-            edgeLine.setStrokeCap(Paint.Cap.ROUND);
-            centerDash.setColor(0xFCFFFFFF);
-            centerDash.setStyle(Paint.Style.STROKE);
-            centerDash.setStrokeCap(Paint.Cap.ROUND);
-        }
-
-        void setSpeedMps(float mps) {
-            speedMps = mps;
-            if (mps > 0.6f) {
-                lastFrame = SystemClock.uptimeMillis();
-                invalidate();
-            }
-        }
-
-        void setHeadlightGlow(boolean active) {
-            if (headlightGlow != active) {
-                headlightGlow = active;
-                invalidate();
-            }
-        }
-
-        @Override protected void onDraw(Canvas cv) {
-            float w = getWidth(), h = getHeight();
-            if (w <= 0 || h <= 0) return;
-            float cx = w * 0.5f;
-            float topY = 0f;
-            float botY = h * 0.99f;
-            float topHalf = w * 0.12f;
-            float botHalf = w * 0.49f;
-
-            shadowRect.set(cx - w * 0.16f, 0f, cx + w * 0.16f, dp(12f));
-            cv.drawOval(shadowRect, groundShadow);
-
-            roadPath.reset();
-            roadPath.moveTo(cx - topHalf, topY);
-            roadPath.lineTo(cx + topHalf, topY);
-            roadPath.lineTo(cx + botHalf, botY);
-            roadPath.lineTo(cx - botHalf, botY);
-            roadPath.close();
-            cv.drawPath(roadPath, roadFill);
-
-            if (headlightGlow || speedMps > 0.6f) {
-                float beamTop = dp(2f);
-                float beamBot = h * 0.74f;
-                float beamRadius = w * 0.36f;
-                android.graphics.RadialGradient rg = new android.graphics.RadialGradient(
-                        cx, beamTop + (beamBot - beamTop) * 0.22f, beamRadius,
-                        new int[]{0x70FFF3C4, 0x34E0F2FE, 0x00000000},
-                        new float[]{0f, 0.55f, 1f},
-                        android.graphics.Shader.TileMode.CLAMP
-                );
-                beamPaint.setShader(rg);
-                cv.save();
-                cv.clipPath(roadPath);
-                cv.drawRect(cx - beamRadius, beamTop, cx + beamRadius, beamBot, beamPaint);
-                cv.restore();
-            }
-
-            edgeLine.setStrokeWidth(dp(3.5f));
-            cv.drawLine(cx - topHalf, topY, cx - botHalf, botY, edgeLine);
-            cv.drawLine(cx + topHalf, topY, cx + botHalf, botY, edgeLine);
-
-            float span = botY - topY;
-            int segs = 5;
-            for (int i = -1; i <= segs; i++) {
-                float t0 = (i + phase) / (float) segs;
-                float t1 = t0 + 0.13f;
-                float ct0 = Math.max(0f, Math.min(1f, t0));
-                float ct1 = Math.max(0f, Math.min(1f, t1));
-                if (ct1 > ct0) {
-                    float p0 = ct0 * ct0 * 0.5f + ct0 * 0.5f;
-                    float p1 = ct1 * ct1 * 0.5f + ct1 * 0.5f;
-                    float y0 = topY + span * p0;
-                    float y1 = topY + span * p1;
-                    centerDash.setStrokeWidth(dp(2.5f) + dp(3.5f) * p1);
-                    cv.drawLine(cx, y0, cx, y1, centerDash);
-                }
-            }
-
-            if (speedMps > 0.6f) {
-                long now = SystemClock.uptimeMillis();
-                float dt = Math.min(0.05f, (now - lastFrame) / 1000f);
-                lastFrame = now;
-                phase = (phase + speedMps * 0.24f * dt) % 1.0f;
-                postInvalidateOnAnimation();
-            }
-        }
-    }
-    """
+  }
+"""
             src = re.sub(
                 r"(void\s+showSpeed\s*\(\s*\)\s*\{)",
                 helper_methods + r"\n  \1",
@@ -511,43 +515,44 @@ def patch_home_java():
                 count=1,
             )
 
-            # stage.addView(carImg...) satırını yakalayıp doğrudan aşağı translationY uygula  
-            src = re.sub(  
-                r"([ \t]*)(stage\.addView\(\s*carImg\b[^\n]*;)",  
-                r"\1\2\n\1carImg.setTranslationY(dp(44));",  
-                src,  
-                count=1,  
-            )  
+        # stage.addView(carImg...) satırını yakalayıp doğrudan aşağı translationY uygula
+        src = re.sub(
+            r"([ \t]*)(stage\.addView\(\s*carImg\b[^\n]*;)",
+            r"\1\2\n\1carImg.setTranslationY(dp(44));",
+            src,
+            count=1,
+        )
 
-            src = re.sub(  
-                r"(void\s+showSpeed\s*\(\s*\)\s*\{[\s\S]*?)(setIfChanged\(\s*speedNum\s*,[^;]+;\s*\n)(\s*\})",  
-                r"\1\2        updateCarMotion(lastMps);\n\3",  
-                src,  
-                count=1,  
-            )  
+        src = re.sub(
+            r"(void\s+showSpeed\s*\(\s*\)\s*\{[\s\S]*?)(setIfChanged\(\s*speedNum\s*,[^;]+;\s*\n)(\s*\})",
+            r"\1\2        updateCarMotion(lastMps);\n\3",
+            src,
+            count=1,
+        )
 
-            src = re.sub(  
-                r"carName\.setText\([^;]+\);",  
-                'carName.setText(n.isEmpty() ? "Fiat Linea 2012" : n);',  
-                src,  
-                count=1,  
-            )  
-            src = re.sub(  
-                r"carDetails\.setText\([^;]+\);",  
-                'carDetails.setText(d.isEmpty() ? "16 ALJ 169 • Beyaz" : d);',  
-                src,  
-                count=1,  
-            )  
+        src = re.sub(
+            r"carName\.setText\([^;]+\);",
+            'carName.setText(n.isEmpty() ? "Fiat Linea 2012" : n);',
+            src,
+            count=1,
+        )
+        src = re.sub(
+            r"carDetails\.setText\([^;]+\);",
+            'carDetails.setText(d.isEmpty() ? "16 ALJ 169 • Beyaz" : d);',
+            src,
+            count=1,
+        )
 
-            if "buildWeatherAlertText(t, code)" not in src:  
-                src = re.sub(  
-                    r"(wSub\.setText\(weatherText\(code\)\);\s*\n)",  
-                    r"\1          if (wAlert != null) {\n            String alertTxt = buildWeatherAlertText(t, code);\n            wAlert.setText(alertTxt);\n            wAlert.setVisibility(alertTxt.isEmpty() ? View.GONE : View.VISIBLE);\n            wAlert.setTextColor(t <= 0 ? 0xFF38BDF8 : (t <= 7 ? 0xFFFBBF24 : 0xFF93C5FD));\n          }\n",  
-                    src,  
-                    count=1,  
-                )  
+        if "buildWeatherAlertText(t, code)" not in src:
+            src = re.sub(
+                r"(wSub\.setText\(weatherText\(code\)\);\s*\n)",
+                r"\1          if (wAlert != null) {\n            String alertTxt = buildWeatherAlertText(t, code);\n            wAlert.setText(alertTxt);\n            wAlert.setVisibility(alertTxt.isEmpty() ? View.GONE : View.VISIBLE);\n            wAlert.setTextColor(t <= 0 ? 0xFF38BDF8 : (t <= 7 ? 0xFFFBBF24 : 0xFF93C5FD));\n          }\n",
+                src,
+                count=1,
+            )
 
         hf.write_text(src, encoding="utf-8")
+
 
 def patch_map_limits():
     for path in ROOT.rglob("*"):
@@ -563,6 +568,7 @@ def patch_map_limits():
         new_txt = re.sub(r"\btiles\s*>\s*25000\b", "tiles > 250000", new_txt)
         if new_txt != txt:
             path.write_text(new_txt, encoding="utf-8")
+
 
 def patch_remaining_strings(present_keys: set):
     for path in ROOT.rglob("*"):
@@ -581,12 +587,13 @@ def patch_remaining_strings(present_keys: set):
                     new_txt,
                 )
                 new_txt = re.sub(
-                    rf"\bR.string.{re.escape(k)}\b",
+                    rf"\bR\.string\.{re.escape(k)}\b",
                     f'"{escaped}"',
                     new_txt,
                 )
         if new_txt != txt:
             path.write_text(new_txt, encoding="utf-8")
+
 
 def main():
     sync_car_assets()
@@ -594,6 +601,7 @@ def main():
     patch_home_java()
     patch_map_limits()
     patch_remaining_strings(present_keys)
+
 
 if __name__ == "__main__":
     main()
