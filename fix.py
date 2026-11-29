@@ -257,9 +257,43 @@ def inject_weather_fx_hooks(src: str) -> str:
         return src
 
     hook_helper = """
+  void syncWeatherIconKind(String s) {
+    if (wIc == null) return;
+    try {
+      java.lang.reflect.Field fKind = wIc.getClass().getDeclaredField("kind");
+      fKind.setAccessible(true);
+      int targetKind = Glyph.SUN;
+      if (s.contains("kar") || s.contains("snow")) {
+        targetKind = getGlyphConst("SNOW", getGlyphConst("CLOUD", Glyph.SUN));
+      } else if (s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("fırtına") || s.contains("rain") || s.contains("drizzle") || s.contains("shower") || s.contains("thunder")) {
+        targetKind = getGlyphConst("RAIN", getGlyphConst("CLOUD", Glyph.SUN));
+      } else if (s.contains("sis") || s.contains("fog") || s.contains("mist")) {
+        targetKind = getGlyphConst("FOG", getGlyphConst("CLOUD", Glyph.SUN));
+      } else if (s.contains("bulut") || s.contains("kapalı") || s.contains("cloud") || s.contains("overcast")) {
+        targetKind = getGlyphConst("CLOUD", Glyph.SUN);
+      }
+      fKind.setInt(wIc, targetKind);
+      wIc.invalidateSelf();
+    } catch (Exception ignored) {}
+    if (winterIconView != null) {
+      winterIconView.invalidate();
+    }
+  }
+
+  int getGlyphConst(String name, int fallback) {
+    try {
+      java.lang.reflect.Field f = Glyph.class.getDeclaredField(name);
+      f.setAccessible(true);
+      return f.getInt(null);
+    } catch (Exception ignored) {
+      return fallback;
+    }
+  }
+
   void syncWeatherFxFromLabel(CharSequence label) {
-    if (roadView == null) return;
     String s = label == null ? "" : label.toString().toLowerCase(java.util.Locale.ROOT);
+    syncWeatherIconKind(s);
+    if (roadView == null) return;
     int mode = RoadMotionView.FX_NONE;
     if (s.contains("kar") || s.contains("snow")) {
       mode = RoadMotionView.FX_SNOW;
@@ -351,18 +385,40 @@ def inject_trip_reset_hooks(src: str) -> str:
 
   View buildResetTripBtn() {
     TextView btn = new TextView(this);
-    btn.setText("↺");
-    btn.setTextColor(0xFFE2E8F0);
-    btn.setTextSize(16);
+    btn.setText("↺ Sıfırla");
+    btn.setTextColor(0xFFFFFFFF);
+    btn.setTextSize(12);
+    btn.setTypeface(btn.getTypeface(), android.graphics.Typeface.BOLD);
     btn.setGravity(Gravity.CENTER);
-    btn.setPadding(dp(10), dp(4), dp(10), dp(4));
+    btn.setPadding(dp(12), dp(6), dp(12), dp(6));
     GradientDrawable bg = new GradientDrawable();
-    bg.setColor(0x33FFFFFF);
-    bg.setCornerRadius(dp(12));
+    bg.setColor(0x66FFFFFF);
+    bg.setCornerRadius(dp(14));
     btn.setBackground(bg);
     press(btn);
     btn.setOnClickListener(v -> confirmResetTripStats());
     return btn;
+  }
+
+  void attachResetToView(View target) {
+    if (target == null) return;
+    target.setOnLongClickListener(v -> { confirmResetTripStats(); return true; });
+    if (target.getParent() instanceof android.view.ViewGroup) {
+      android.view.ViewGroup parent = (android.view.ViewGroup) target.getParent();
+      parent.setOnLongClickListener(v -> { confirmResetTripStats(); return true; });
+      boolean alreadyAdded = false;
+      for (int i = 0; i < parent.getChildCount(); i++) {
+        if ("reset_trip_btn".equals(parent.getChildAt(i).getTag())) {
+          alreadyAdded = true;
+          break;
+        }
+      }
+      if (!alreadyAdded) {
+        View b = buildResetTripBtn();
+        b.setTag("reset_trip_btn");
+        parent.addView(b);
+      }
+    }
   }
 """
     src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", reset_helper + r"\n  \1", src, count=1)
@@ -372,26 +428,12 @@ def inject_trip_reset_hooks(src: str) -> str:
     attached = False
     for line in lines:
         out.append(line)
-        if not attached and re.search(r"\baddView\s*\(", line) and ("top_speed" in line or "R.string.top_speed" in line or "speedNum" in line):
-            m = re.match(r"^([ \t]*)([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*addView\s*\(", line)
+        if not attached and ("R.string.top_speed" in line or "R.string.trip" in line or "speedNum" in line):
+            m = re.match(r"^([ \t]*)([A-Za-z_][A-Za-z0-9_]*)\s*\.", line)
             if m:
-                indent, parent_var = m.group(1), m.group(2)
-                out.append(f"{indent}{parent_var}.addView(buildResetTripBtn());\n")
-                out.append(f"{indent}{parent_var}.setOnLongClickListener(v -> {{ confirmResetTripStats(); return true; }});\n")
+                indent, v_var = m.group(1), m.group(2)
+                out.append(f"{indent}attachResetToView({v_var});\n")
                 attached = True
-    if not attached:
-        for line in lines:
-            pass
-        out2 = []
-        for line in out:
-            out2.append(line)
-            if not attached and ("R.string.top_speed" in line or "speedNum" in line):
-                m = re.match(r"^([ \t]*)([A-Za-z_][A-Za-z0-9_]*)\s*\.", line)
-                if m:
-                    indent, v_var = m.group(1), m.group(2)
-                    out2.append(f"{indent}{v_var}.setOnLongClickListener(v -> {{ confirmResetTripStats(); return true; }});\n")
-                    attached = True
-        return "".join(out2)
     return "".join(out)
 
 
@@ -654,6 +696,8 @@ def patch_home_java():
 
         # 3. KIŞ LASTİĞİ UYARI KARTI + KONUMA GÖRE HAVA DURUMU
         winter_widget_method = """
+  ImageView winterIconView;
+
   View buildWinterWidget() {
     LinearLayout card = new LinearLayout(this);
     card.setOrientation(LinearLayout.HORIZONTAL);
@@ -665,11 +709,11 @@ def patch_home_java():
     card.setBackground(bg);
 
     if (wIc == null) wIc = new Glyph(Glyph.SUN);
-    ImageView iv = new ImageView(this);
-    iv.setBackground(circleBg(0xFFF59E0B));
-    iv.setImageDrawable(wIc);
-    iv.setPadding(dp(10), dp(10), dp(10), dp(10));
-    card.addView(iv, new LinearLayout.LayoutParams(dp(44), dp(44)));
+    winterIconView = new ImageView(this);
+    winterIconView.setBackground(circleBg(0xFFF59E0B));
+    winterIconView.setImageDrawable(wIc);
+    winterIconView.setPadding(dp(10), dp(10), dp(10), dp(10));
+    card.addView(winterIconView, new LinearLayout.LayoutParams(dp(44), dp(44)));
 
     LinearLayout texts = new LinearLayout(this);
     texts.setOrientation(LinearLayout.VERTICAL);
