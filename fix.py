@@ -306,57 +306,39 @@ def patch_home_java():
                 count=1,
             )
 
-        # 2. WI-FI / BLUETOOTH YANINDAKİ MİNİ KUTUYU KALDIR VE KENDİ UYGULAMA SEÇİCİNİ KOY
+        # 2. "NEREYE?" BUTONUNA BASINCA UYGULAMA SEÇİCİ AÇ
+        src = re.sub(
+            r"go\.setOnClickListener\(v\s*->\s*\{\s*if\s*\(!open\(\"com\.waze\",\s*null\)\)\s*open\(\"com\.google\.android\.apps\.maps\",\s*null\);\s*\}\);",
+            "go.setOnClickListener(v -> {\n"
+            "                Intent intent = new Intent(Intent.ACTION_MAIN);\n"
+            "                intent.addCategory(Intent.CATEGORY_LAUNCHER);\n"
+            "                startActivity(Intent.createChooser(intent, \"Navigasyon Uygulaması Seç\"));\n"
+            "            });",
+            src,
+            count=1,
+        )
+
+        # 3. WI-FI / BLUETOOTH YANINDAKİ MİNİ KUTUYU KALDIR VE HAVA DURUMUNU ALT KARTA TAŞI
         src = src.replace(
             'View t = statusTile(circleBg(0xFF10B981), new Glyph(Glyph.SUN), "Navigasyon", 2); // İkonu ve rengi değiştirdik',
-            'View t = statusTile(circleBg(0xFF3B82F6), new Glyph(Glyph.NAV), "Uygulama", 2);\n'
+            'View t = statusTile(circleBg(0xFFF59E0B), wIc, "--°", 2);\n'
             '        if (wVal != null) wVal.setVisibility(View.GONE);\n'
             '        if (wSub != null) wSub.setVisibility(View.GONE);'
         )
         src = src.replace(
             'View t = statusTile(circleBg(0xFFF59E0B), wIc, "--°", 2);',
-            'View t = statusTile(circleBg(0xFF3B82F6), new Glyph(Glyph.NAV), "Uygulama", 2);\n'
+            'View t = statusTile(circleBg(0xFFF59E0B), wIc, "--°", 2);\n'
             '        if (wVal != null) wVal.setVisibility(View.GONE);\n'
             '        if (wSub != null) wSub.setVisibility(View.GONE);'
         )
         src = re.sub(
             r"([ \t]*)quick\.addView\(\s*t\s*,[^\n]*\);",
-            r"\1// Wi-Fi ve Bluetooth yanındaki mavi simge kaldırıldı",
+            r"\1// Wi-Fi ve Bluetooth yanındaki simge kaldırıldı",
             src,
             count=1,
         )
-        if "Intent.createChooser(pickAppIntent" not in src:
-            src = re.sub(
-                r"([ \t]*)(quick\.addView\(\s*btTile\b[^\n]*;)",
-                r"\1\2\n"
-                r"\1View appPickBtn = new View(this);\n"
-                r"\1GradientDrawable appPickBg = new GradientDrawable();\n"
-                r"\1appPickBg.setColor(0x33FFFFFF);\n"
-                r"\1appPickBg.setCornerRadius(dp(14));\n"
-                r"\1appPickBtn.setBackground(appPickBg);\n"
-                r"\1appPickBtn.setOnClickListener(v -> {\n"
-                r"\1    Intent pickAppIntent = new Intent(Intent.ACTION_MAIN);\n"
-                r"\1    pickAppIntent.addCategory(Intent.CATEGORY_LAUNCHER);\n"
-                r"\1    startActivity(Intent.createChooser(pickAppIntent, \"Uygulama Seç\"));\n"
-                r"\1});\n"
-                r"\1LinearLayout.LayoutParams apLp = new LinearLayout.LayoutParams(dp(44), dp(44));\n"
-                r"\1apLp.leftMargin = dp(8);\n"
-                r"\1quick.addView(appPickBtn, apLp);",
-                src,
-                count=1,
-            )
 
-        src = re.sub(
-            r"t\.setOnClickListener\(v\s*->\s*\{\s*lastWeatherAt\s*=\s*0;\s*maybeWeather\(\);\s*\}\);",
-            "t.setOnClickListener(v -> {\n"
-            "                Intent pickAppIntent = new Intent(Intent.ACTION_MAIN);\n"
-            "                pickAppIntent.addCategory(Intent.CATEGORY_LAUNCHER);\n"
-            "                startActivity(Intent.createChooser(pickAppIntent, \"Uygulama Seç\"));\n"
-            "            });",
-            src
-        )
-
-        # 3. KIŞ LASTİĞİ UYARI KARTINDA KONUMA GÖRE HAVA DURUMUNU DA GÖSTER
+        # 4. KIŞ LASTİĞİ UYARI KARTINDA KONUMA GÖRE HAVA DURUMUNU DA GÖSTER
         winter_widget_method = """
     View buildWinterWidget() {
         LinearLayout card = new LinearLayout(this);
@@ -380,6 +362,7 @@ def patch_home_java():
         texts.setPadding(dp(12), 0, 0, 0);
         if (wSub == null) wSub = text(13, TXT, "sans-serif-medium");
         else {
+            wSub.setVisibility(View.VISIBLE);
             wSub.setTextColor(TXT);
             wSub.setTextSize(13f);
         }
@@ -392,6 +375,7 @@ def patch_home_java():
 
         if (wVal == null) wVal = text(20, TXT, "sans-serif-black");
         else {
+            wVal.setVisibility(View.VISIBLE);
             wVal.setTextColor(TXT);
             wVal.setTextSize(20f);
         }
@@ -411,23 +395,6 @@ def patch_home_java():
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(84));\n    wlp.topMargin = dp(12);\n    right.addView(buildWinterWidget(), wlp);"
             )
-
-        # 4. GLYPH SINIFINA NAVIGASYON OKU EKLE
-        if "static final int NAV = 5;" not in src:
-            src = src.replace("static final int WIFI = 0, BT = 1, SUN = 2, CLOUD = 3, RAIN = 4;", "static final int WIFI = 0, BT = 1, SUN = 2, CLOUD = 3, RAIN = 4, NAV = 5;")
-            nav_draw = """
-      } else if (kind == NAV) {
-        p.setStyle(Paint.Style.FILL);
-        Path t = new Path();
-        float cx = x + w / 2, cy = y + h / 2;
-        t.moveTo(cx, y + h * 0.15f);
-        t.lineTo(cx + w * 0.35f, y + h * 0.85f);
-        t.lineTo(cx, y + h * 0.65f);
-        t.lineTo(cx - w * 0.35f, y + h * 0.85f);
-        t.close();
-        c.drawPath(t, p);
-      """
-            src = src.replace("      } else {\n        p.setStyle(Paint.Style.FILL);\n        float by = kind == RAIN", nav_draw + "\n      } else {\n        p.setStyle(Paint.Style.FILL);\n        float by = kind == RAIN")
 
         hf.write_text(src, encoding="utf-8")
 
