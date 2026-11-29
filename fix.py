@@ -272,6 +272,16 @@ def strip_old_road_and_car_blocks(src: str) -> str:
         "\n",
         src,
     )
+    src = re.sub(
+        r"\n\s*roadView\.setElevation\([^;]*\);\s*\n\s*carImg\.setElevation\([^;]*\);\s*",
+        "\n",
+        src,
+    )
+    src = re.sub(
+        r"\n\s*syncWeatherLocationLabel\([^;]*\);\s*\n\s*maybeWeather\(\);\s*",
+        "\n",
+        src,
+    )
     return src
 
 
@@ -329,6 +339,10 @@ def patch_home_java():
       return "Kış lastiği dönemi (15 Kas–15 Nis)";
     }
     return "";
+  }
+
+  void syncWeatherLocationLabel(int resId) {
+    if (resId != 0) syncWeatherLocationLabel(getString(resId));
   }
 
   void syncWeatherLocationLabel(String locText) {
@@ -523,7 +537,6 @@ def patch_home_java():
                 count=1,
             )
 
-        # carImg aşağıda dursun, roadView da görünür katmanda altta şeritleri çizsin
         src = re.sub(
             r"([ \t]*)(stage\.addView\(\s*carImg\b[^\n]*;)",
             (
@@ -547,9 +560,8 @@ def patch_home_java():
             count=1,
         )
 
-        # Konum / yol adı güncellendiğinde hava durumu şehrini ve tetiklemesini senkronize et
         src = re.sub(
-            r"(street\.setText\(([^;]+)\);\s*)",
+            r"(street\.setText\(\s*(?!R\.string\.)([^;]+)\s*\);\s*)",
             r"\1        syncWeatherLocationLabel(\2);\n        maybeWeather();\n",
             src,
             count=1,
