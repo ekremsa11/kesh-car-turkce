@@ -521,7 +521,6 @@ def patch_home_java():
         if old_car_info in src:
             src = src.replace(old_car_info, new_car_info, 1)
 
-        # Uzun perspektifli yol görünümü + zemin gölgesi + araç yerleşimi
         old_stage = """    FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
     cl.bottomMargin = dp(16);
     stage.addView(carImg, cl);"""
@@ -568,7 +567,7 @@ def patch_home_java():
     final Paint edgeLine = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint centerDash = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Path roadPath = new Path();
-    final RectF shadowRect = new RectF();
+    final android.graphics.RectF shadowRect = new android.graphics.RectF();
     float phase = 0f, speedMps = 0f;
     boolean headlightGlow = false;
     long lastFrame = 0L;
@@ -609,11 +608,9 @@ def patch_home_java():
       float topHalf = w * 0.13f;
       float botHalf = w * 0.47f;
 
-      // Aracın altına zemine basma hissi veren koyu gölge
       shadowRect.set(cx - w * 0.17f, 0f, cx + w * 0.17f, dp(14f));
       cv.drawOval(shadowRect, groundShadow);
 
-      // Uzatılmış perspektif yol yüzeyi
       roadPath.reset();
       roadPath.moveTo(cx - topHalf, topY);
       roadPath.lineTo(cx + topHalf, topY);
@@ -622,7 +619,6 @@ def patch_home_java():
       roadPath.close();
       cv.drawPath(roadPath, roadFill);
 
-      // Hareket / far ışığı aktifken yol önünde yayılan ışık parlaması
       if (headlightGlow || speedMps > 0.6f) {
         float beamTop = topY + dp(4f);
         float beamBot = h * 0.72f;
@@ -640,12 +636,10 @@ def patch_home_java():
         cv.restore();
       }
 
-      // Sol ve sağ perspektif yol kenar çizgileri
       edgeLine.setStrokeWidth(dp(3.5f));
       cv.drawLine(cx - topHalf, topY, cx - botHalf, botY, edgeLine);
       cv.drawLine(cx + topHalf, topY, cx + botHalf, botY, edgeLine);
 
-      // Orta kesikli çizgi
       float span = botY - topY;
       int segs = 5;
       for (int i = -1; i <= segs; i++) {
