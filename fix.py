@@ -362,7 +362,15 @@ if os.path.exists(home_path):
     )
     content = re.sub(r"R\.drawable\.[a-zA-Z0-9_]*car[a-zA-Z0-9_]*", night_expr, content, flags=re.IGNORECASE)
 
+    if "main.addView(right, rp);" in content and "rightPanel = right;" not in content:
+        content = content.replace(
+            "main.addView(right, rp);",
+            "rightPanel = right;\n    main.addView(right, rp);",
+            1,
+        )
+
     road_helper = """
+private android.widget.LinearLayout rightPanel;
 private RoadMotionView roadMotionView;
 private android.widget.LinearLayout midWeatherStrip;
 private android.widget.TextView midWeatherTempView;
