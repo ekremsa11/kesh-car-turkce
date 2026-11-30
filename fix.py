@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
+import math
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from xml.sax.saxutils import escape
 
 try:
-    from PIL import Image
+    from PIL import Image, ImageDraw, ImageFilter
 except ImportError:
     Image = None
+    ImageDraw = None
+    ImageFilter = None
 
 ROOT = Path(".")
 
@@ -151,6 +154,13 @@ PHRASE_REPLACEMENTS = {
 }
 
 
+def insert_into_home_class(src: str, block: str) -> str:
+    idx = src.rfind("}")
+    if idx != -1:
+        return src[:idx] + "\n" + block + "\n" + src[idx:]
+    return src + "\n" + block
+
+
 def to_android_xml_text(val: str) -> str:
     cleaned = val.replace("\\", "")
     escaped = escape(cleaned, entities={"'": "\\'", '"': '\\"'})
@@ -196,6 +206,149 @@ def clean_transparent_bg(img_path: Path):
     if bbox:
         im = im.crop(bbox)
     im.save(img_path, "PNG")
+
+
+def _make_3d_sphere(size: int, cx: float, cy: float, radius: float, c_hi, c_mid, c_lo) -> "Image.Image":
+    layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    px = layer.load()
+    r2 = radius * radius
+    light_x = cx - radius * 0.34
+    light_y = cy - radius * 0.38
+    for y in range(max(0, int(cy - radius - 2)), min(size, int(cy + radius + 3))):
+        dy = y - cy
+        for x in range(max(0, int(cx - radius - 2)), min(size, int(cx + radius + 3))):
+            dx = x - cx
+            d2 = dx * dx + dy * dy
+            if d2 <= r2:
+                dist = math.sqrt(d2) / max(1.0, radius)
+                ldx = (x - light_x) / max(1.0, radius * 1.45)
+                ldy = (y - light_y) / max(1.0, radius * 1.45)
+                t = max(0.0, min(1.0, (math.sqrt(ldx * ldx + ldy * ldy) * 0.72 + dist * 0.28)))
+                if t < 0.5:
+                    k = t / 0.5
+                    r = int(c_hi[0] + (c_mid[0] - c_hi[0]) * k)
+                    g = int(c_hi[1] + (c_mid[1] - c_hi[1]) * k)
+                    b = int(c_hi[2] + (c_mid[2] - c_hi[2]) * k)
+                else:
+                    k = (t - 0.5) / 0.5
+                    r = int(c_mid[0] + (c_lo[0] - c_mid[0]) * k)
+                    g = int(c_mid[1] + (c_lo[1] - c_mid[1]) * k)
+                    b = int(c_mid[2] + (c_lo[2] - c_mid[2]) * k)
+                edge_aa = 1.0
+                if radius - math.sqrt(d2) < 1.5:
+                    edge_aa = max(0.0, (radius - math.sqrt(d2)) / 1.5)
+                px[x, y] = (r, g, b, int(255 * edge_aa))
+    return layer
+
+
+def _render_3d_weather_icon(kind: str, out_path: Path):
+    if Image is None or ImageDraw is None:
+        return
+    S = 256
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+
+    shadow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    sdraw = ImageDraw.Draw(shadow)
+    sdraw.ellipse((44, 184, 212, 226), fill=(10, 15, 30, 110))
+    if ImageFilter:
+        shadow = shadow.filter(ImageFilter.GaussianBlur(10))
+    img = Image.alpha_composite(img, shadow)
+
+    if kind == "sun":
+        rays = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+        rdraw = ImageDraw.Draw(rays)
+        cx, cy = 128.0, 122.0
+        for i in range(12):
+            ang = i * (2.0 * math.pi / 12.0)
+            x1 = cx + math.cos(ang) * 74.0
+            y1 = cy + math.sin(ang) * 74.0
+            x2 = cx + math.cos(ang) * 98.0
+            y2 = cy + math.sin(ang) * 98.0
+            rdraw.line((x1, y1, x2, y2), fill=(255, 214, 70, 235), width=11)
+        if ImageFilter:
+            rays = rays.filter(ImageFilter.GaussianBlur(1.5))
+        img = Image.alpha_composite(img, rays)
+        sun_ball = _make_3d_sphere(S, cx, cy, 62.0, (255, 250, 195), (251, 191, 36), (234, 88, 12))
+        img = Image.alpha_composite(img, sun_ball)
+    else:
+        dark_cloud = kind in ("rain", "storm")
+        if dark_cloud:
+            c_hi, c_mid, c_lo = (186, 204, 226), (100, 116, 139), (51, 65, 85)
+        elif kind == "fog":
+            c_hi, c_mid, c_lo = (241, 245, 249), (186, 198, 212), (130, 145, 165)
+        else:
+            c_hi, c_mid, c_lo = (255, 255, 255), (226, 236, 248), (168, 184, 206)
+
+        if kind in ("rain", "storm", "snow"):
+            sun_peek = _make_3d_sphere(S, 168.0, 84.0, 34.0, (255, 245, 175), (250, 204, 21), (234, 88, 12))
+            img = Image.alpha_composite(img, sun_peek)
+
+        parts = [
+            _make_3d_sphere(S, 92.0, 118.0, 42.0, c_hi, c_mid, c_lo),
+            _make_3d_sphere(S, 164.0, 120.0, 40.0, c_hi, c_mid, c_lo),
+            _make_3d_sphere(S, 130.0, 94.0, 52.0, c_hi, c_mid, c_lo),
+        ]
+        for p in parts:
+            img = Image.alpha_composite(img, p)
+
+        base_bar = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+        bdraw = ImageDraw.Draw(base_bar)
+        bdraw.rounded_rectangle((78, 108, 178, 156), radius=24, fill=c_mid)
+        hi_bar = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+        hdraw = ImageDraw.Draw(hi_bar)
+        hdraw.rounded_rectangle((84, 112, 172, 128), radius=8, fill=(c_hi[0], c_hi[1], c_hi[2], 140))
+        if ImageFilter:
+            hi_bar = hi_bar.filter(ImageFilter.GaussianBlur(2))
+        img = Image.alpha_composite(img, base_bar)
+        img = Image.alpha_composite(img, hi_bar)
+
+        if kind in ("rain", "storm"):
+            for rx, ry in ((96.0, 178.0), (128.0, 186.0), (160.0, 176.0)):
+                drop = _make_3d_sphere(S, rx, ry, 13.0, (186, 230, 253), (56, 189, 248), (2, 132, 199))
+                img = Image.alpha_composite(img, drop)
+        if kind == "storm":
+            bolt = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+            ldraw = ImageDraw.Draw(bolt)
+            ldraw.polygon([(134, 142), (112, 182), (130, 182), (118, 216), (152, 172), (133, 172)],
+                          fill=(250, 204, 21, 255))
+            img = Image.alpha_composite(img, bolt)
+        elif kind == "snow":
+            for sx, sy in ((98.0, 182.0), (130.0, 190.0), (162.0, 180.0)):
+                flake = _make_3d_sphere(S, sx, sy, 10.0, (255, 255, 255), (224, 242, 254), (147, 197, 253))
+                img = Image.alpha_composite(img, flake)
+        elif kind == "fog":
+            fog_layer = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+            fdraw = ImageDraw.Draw(fog_layer)
+            fdraw.rounded_rectangle((66, 164, 190, 178), radius=7, fill=(241, 245, 249, 210))
+            fdraw.rounded_rectangle((78, 186, 178, 198), radius=6, fill=(203, 213, 225, 190))
+            if ImageFilter:
+                fog_layer = fog_layer.filter(ImageFilter.GaussianBlur(1.5))
+            img = Image.alpha_composite(img, fog_layer)
+
+    out_path.write_bytes(b"")
+    img.save(out_path, "PNG")
+
+
+def sync_3d_weather_assets():
+    if Image is None:
+        return
+    res_dirs = [p for p in ROOT.rglob("res") if p.is_dir() and "build" not in p.parts]
+    drawable_dirs = [p for p in ROOT.rglob("drawable*") if p.is_dir() and "build" not in p.parts]
+    if not drawable_dirs and res_dirs:
+        dd = res_dirs[0] / "drawable"
+        dd.mkdir(parents=True, exist_ok=True)
+        drawable_dirs = [dd]
+    icon_map = {
+        "weather_3d_sun.png": "sun",
+        "weather_3d_cloud.png": "cloud",
+        "weather_3d_rain.png": "rain",
+        "weather_3d_storm.png": "storm",
+        "weather_3d_snow.png": "snow",
+        "weather_3d_fog.png": "fog",
+    }
+    for dd in drawable_dirs:
+        for fname, kind in icon_map.items():
+            _render_3d_weather_icon(kind, dd / fname)
 
 
 def sync_car_assets():
@@ -306,54 +459,98 @@ def replace_status_tile_block(src: str) -> str:
     return "".join(out)
 
 
-def inject_weather_fx_hooks(src: str) -> str:
-    if "syncWeatherFxFromLabel(" in src:
-        return src
+def fix_status_sublabels_layout(src: str) -> str:
+    lines = src.splitlines(keepends=True)
+    out = []
+    for line in lines:
+        out.append(line)
+        if re.search(r"\b(wifiSub|btSub)\b", line) and "setText" in line:
+            m = re.match(r"^([ \t]*)([A-Za-z_][A-Za-z0-9_]*(?:Sub)?)\s*\.", line)
+            var_name = None
+            for cand in ("wifiSub", "btSub"):
+                if cand in line:
+                    var_name = cand
+                    break
+            if var_name:
+                indent = re.match(r"^[ \t]*", line).group(0)
+                out.append(
+                    f"{indent}if ({var_name} != null) {{ "
+                    f"{var_name}.setSingleLine(false); "
+                    f"{var_name}.setMaxLines(2); "
+                    f"{var_name}.setEllipsize(android.text.TextUtils.TruncateAt.END); "
+                    f"{var_name}.setVisibility(View.VISIBLE); }}\n"
+                )
+    return "".join(out)
 
+
+def inject_weather_fx_hooks(src: str) -> str:
     hook_helper = """
+  android.graphics.drawable.Drawable resolve3dWeatherDrawable(String s) {
+    String low = s == null ? "" : s.toLowerCase(java.util.Locale.ROOT);
+    String name = "weather_3d_sun";
+    if (low.contains("kar") || low.contains("snow")) name = "weather_3d_snow";
+    else if (low.contains("fırtına") || low.contains("thunder")) name = "weather_3d_storm";
+    else if (low.contains("yağmur") || low.contains("sağanak") || low.contains("çise") || low.contains("rain") || low.contains("drizzle") || low.contains("shower")) name = "weather_3d_rain";
+    else if (low.contains("sis") || low.contains("fog") || low.contains("mist")) name = "weather_3d_fog";
+    else if (low.contains("bulut") || low.contains("kapalı") || low.contains("cloud") || low.contains("overcast")) name = "weather_3d_cloud";
+    int resId = getResources().getIdentifier(name, "drawable", getPackageName());
+    if (resId != 0) {
+      android.graphics.drawable.Drawable d = getResources().getDrawable(resId, getTheme());
+      if (d != null) return d;
+    }
+    return createWeatherBadgeDrawable(low);
+  }
+
   android.graphics.drawable.Drawable createWeatherBadgeDrawable(final String s) {
     return new android.graphics.drawable.Drawable() {
       final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
       @Override public void draw(Canvas c) {
         android.graphics.Rect b = getBounds();
-        float cx = b.exactCenterX(), cy = b.exactCenterY();
-        float r = Math.min(b.width(), b.height()) * 0.38f;
-        p.setColor(0xFFFFFFFF);
-        p.setStrokeWidth(dp(2.4f));
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeCap(Paint.Cap.ROUND);
-        if (s.contains("kar") || s.contains("snow")) {
-          p.setStyle(Paint.Style.FILL);
-          c.drawCircle(cx, cy, r * 0.85f, p);
-          c.drawCircle(cx - r * 0.6f, cy + r * 0.35f, r * 0.45f, p);
-          c.drawCircle(cx + r * 0.6f, cy + r * 0.35f, r * 0.45f, p);
-        } else if (s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("fırtına") || s.contains("rain") || s.contains("drizzle") || s.contains("shower") || s.contains("thunder")) {
-          p.setStyle(Paint.Style.FILL);
-          c.drawCircle(cx, cy - r * 0.2f, r * 0.72f, p);
-          p.setStyle(Paint.Style.STROKE);
-          c.drawLine(cx - r * 0.4f, cy + r * 0.45f, cx - r * 0.6f, cy + r * 0.95f, p);
-          c.drawLine(cx + r * 0.1f, cy + r * 0.45f, cx - r * 0.1f, cy + r * 0.95f, p);
-          c.drawLine(cx + r * 0.6f, cy + r * 0.45f, cx + r * 0.4f, cy + r * 0.95f, p);
-        } else if (s.contains("sis") || s.contains("fog") || s.contains("mist")) {
-          c.drawLine(cx - r, cy - r * 0.4f, cx + r, cy - r * 0.4f, p);
-          c.drawLine(cx - r * 0.8f, cy + r * 0.1f, cx + r * 0.8f, cy + r * 0.1f, p);
-          c.drawLine(cx - r, cy + r * 0.6f, cx + r, cy + r * 0.6f, p);
-        } else if (s.contains("bulut") || s.contains("kapalı") || s.contains("cloud") || s.contains("overcast")) {
-          p.setStyle(Paint.Style.FILL);
-          c.drawCircle(cx - r * 0.35f, cy + r * 0.1f, r * 0.55f, p);
-          c.drawCircle(cx + r * 0.35f, cy + r * 0.1f, r * 0.5f, p);
-          c.drawCircle(cx, cy - r * 0.15f, r * 0.65f, p);
-        } else {
-          p.setStyle(Paint.Style.FILL);
-          c.drawCircle(cx, cy, r * 0.65f, p);
-          p.setStyle(Paint.Style.STROKE);
-          for (int k = 0; k < 8; k++) {
-            double ang = k * Math.PI / 4.0;
-            float x1 = cx + (float) Math.cos(ang) * r * 0.85f;
-            float y1 = cy + (float) Math.sin(ang) * r * 0.85f;
-            float x2 = cx + (float) Math.cos(ang) * r * 1.15f;
-            float y2 = cy + (float) Math.sin(ang) * r * 1.15f;
-            c.drawLine(x1, y1, x2, y2, p);
+        float w = b.width(), h = b.height();
+        if (w <= 0 || h <= 0) return;
+        float cx = b.left + w * 0.56f, cy = b.top + h * 0.44f;
+        float r = Math.min(w, h) * 0.28f;
+        int hr = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        boolean isNight = (hr >= 18 || hr < 6);
+        boolean isRain = s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("fırtına") || s.contains("rain") || s.contains("drizzle") || s.contains("shower") || s.contains("thunder");
+        boolean isSnow = s.contains("kar") || s.contains("snow");
+        boolean isFog = s.contains("sis") || s.contains("fog") || s.contains("mist");
+        boolean isCloud = s.contains("bulut") || s.contains("kapalı") || s.contains("cloud") || s.contains("overcast");
+
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(isNight ? 0xFF0F172A : (isRain ? 0xFF334155 : 0xFF1D3F72));
+        android.graphics.RectF box = new android.graphics.RectF(b.left + dp(2), b.top + dp(2), b.right - dp(2), b.bottom - dp(2));
+        c.drawRoundRect(box, dp(14), dp(14), p);
+
+        if (!isRain && !isSnow) {
+          p.setColor(isNight ? 0xFFFEF08A : 0xFFFFDB58);
+          c.drawCircle(cx + r * 0.25f, cy - r * 0.15f, r * 0.68f, p);
+        }
+
+        if (!isFog || isCloud || isRain || isSnow) {
+          float ccx = b.left + w * 0.44f, ccy = b.top + h * 0.58f;
+          p.setColor(isRain ? 0xFFCBD5E1 : 0xFFFFFFFF);
+          c.drawCircle(ccx - r * 0.45f, ccy + r * 0.05f, r * 0.46f, p);
+          c.drawCircle(ccx + r * 0.45f, ccy + r * 0.08f, r * 0.42f, p);
+          c.drawCircle(ccx, ccy - r * 0.14f, r * 0.58f, p);
+          c.drawRoundRect(new android.graphics.RectF(ccx - r * 0.72f, ccy - r * 0.05f, ccx + r * 0.72f, ccy + r * 0.45f), r * 0.25f, r * 0.25f, p);
+        }
+
+        if (isRain) {
+          p.setColor(0xFF9EE7FF);
+          p.setStrokeWidth(dp(2.4f));
+          p.setStrokeCap(Paint.Cap.ROUND);
+          float ry0 = b.top + h * 0.66f, ry1 = b.top + h * 0.84f;
+          for (int k = -1; k <= 1; k++) {
+            float rx = b.left + w * 0.45f + k * dp(8);
+            c.drawLine(rx, ry0, rx - dp(2), ry1, p);
+          }
+        } else if (isSnow) {
+          p.setColor(0xFFFFFFFF);
+          float sy = b.top + h * 0.75f;
+          for (int k = -1; k <= 1; k++) {
+            float sx = b.left + w * 0.45f + k * dp(9);
+            c.drawCircle(sx, sy, dp(2.8f), p);
           }
         }
       }
@@ -365,13 +562,9 @@ def inject_weather_fx_hooks(src: str) -> str:
 
   void syncWeatherIconKind(String s) {
     if (winterIconView != null) {
-      int badgeBg = 0xFFF59E0B;
-      if (s.contains("kar") || s.contains("snow")) badgeBg = 0xFF38BDF8;
-      else if (s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("fırtına") || s.contains("rain") || s.contains("drizzle") || s.contains("shower") || s.contains("thunder")) badgeBg = 0xFF0284C7;
-      else if (s.contains("sis") || s.contains("fog") || s.contains("mist")) badgeBg = 0xFF64748B;
-      else if (s.contains("bulut") || s.contains("kapalı") || s.contains("cloud") || s.contains("overcast")) badgeBg = 0xFF475569;
-      winterIconView.setBackground(circleBg(badgeBg));
-      winterIconView.setImageDrawable(createWeatherBadgeDrawable(s));
+      winterIconView.setBackground(null);
+      winterIconView.setPadding(0, 0, 0, 0);
+      winterIconView.setImageDrawable(resolve3dWeatherDrawable(s));
       winterIconView.invalidate();
     }
   }
@@ -391,16 +584,19 @@ def inject_weather_fx_hooks(src: str) -> str:
     roadView.setWeatherMode(mode);
   }
 """
-    src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", hook_helper + r"\n  \1", src, count=1)
+    if "resolve3dWeatherDrawable(" not in src:
+        src = insert_into_home_class(src, hook_helper)
 
-    lines = src.splitlines(keepends=True)
-    out = []
-    for line in lines:
-        out.append(line)
-        if "wSub.setText(" in line or "wSub.append(" in line:
-            indent = re.match(r"^[ \t]*", line).group(0)
-            out.append(f"{indent}syncWeatherFxFromLabel(wSub != null ? wSub.getText() : null);\n")
-    return "".join(out)
+    if "syncWeatherFxFromLabel(" not in src:
+        lines = src.splitlines(keepends=True)
+        out = []
+        for line in lines:
+            out.append(line)
+            if "wSub.setText(" in line or "wSub.append(" in line:
+                indent = re.match(r"^[ \t]*", line).group(0)
+                out.append(f"{indent}syncWeatherFxFromLabel(wSub != null ? wSub.getText() : null);\n")
+        src = "".join(out)
+    return src
 
 
 def inject_trip_reset_hooks(src: str) -> str:
@@ -508,7 +704,7 @@ def inject_trip_reset_hooks(src: str) -> str:
     }
   }
 """
-    src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", reset_helper + r"\n  \1", src, count=1)
+    src = insert_into_home_class(src, reset_helper)
 
     lines = src.splitlines(keepends=True)
     out = []
@@ -672,9 +868,9 @@ def inject_hybrid_nav(src: str) -> str:
     FrameLayout parent = (FrameLayout) map.getParent();
     navBannerTv = new TextView(this);
     navBannerTv.setTextColor(0xFFFFFFFF);
-    navBannerTv.setTextSize(15);
+    navBannerTv.setTextSize(16);
     navBannerTv.setTypeface(navBannerTv.getTypeface(), android.graphics.Typeface.BOLD);
-    navBannerTv.setPadding(dp(18), dp(12), dp(18), dp(12));
+    navBannerTv.setPadding(dp(20), dp(12), dp(20), dp(12));
     navBannerTv.setVisibility(View.GONE);
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(0xE60F172A);
@@ -930,9 +1126,13 @@ def inject_hybrid_nav(src: str) -> str:
         .create();
     pickDlg.setOnDismissListener(x -> immersive());
     pickDlg.show();
+    if (pickDlg.getWindow() != null) {
+      int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.72f);
+      pickDlg.getWindow().setLayout(w, android.view.WindowManager.LayoutParams.WRAP_CONTENT);
+    }
     if (pickDlg.getListView() != null) {
-      pickDlg.getListView().setDividerHeight(dp(8));
-      pickDlg.getListView().setPadding(dp(12), dp(8), dp(12), dp(8));
+      pickDlg.getListView().setDividerHeight(dp(10));
+      pickDlg.getListView().setPadding(dp(14), dp(10), dp(14), dp(10));
     }
   }
 
@@ -940,14 +1140,14 @@ def inject_hybrid_nav(src: str) -> str:
     TextView tv = new TextView(this);
     tv.setText(label);
     tv.setTextColor(0xFFFFFFFF);
-    tv.setTextSize(15);
+    tv.setTextSize(17);
     tv.setTypeface(tv.getTypeface(), android.graphics.Typeface.BOLD);
     tv.setGravity(Gravity.CENTER);
-    tv.setMinHeight(dp(54));
-    tv.setPadding(dp(14), dp(12), dp(14), dp(12));
+    tv.setMinHeight(dp(64));
+    tv.setPadding(dp(16), dp(14), dp(16), dp(14));
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(bgColor);
-    bg.setCornerRadius(dp(16));
+    bg.setCornerRadius(dp(18));
     tv.setBackground(bg);
     press(tv);
     tv.setOnClickListener(onClick);
@@ -961,7 +1161,7 @@ def inject_hybrid_nav(src: str) -> str:
 
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
-    box.setPadding(dp(22), dp(16), dp(22), dp(14));
+    box.setPadding(dp(26), dp(20), dp(26), dp(18));
     scroller.addView(box, new android.widget.FrameLayout.LayoutParams(-1, -2));
 
     LinearLayout row = new LinearLayout(this);
@@ -969,16 +1169,16 @@ def inject_hybrid_nav(src: str) -> str:
     row.setGravity(Gravity.CENTER_VERTICAL);
     final EditText input = new EditText(this);
     input.setSingleLine(true);
-    input.setTextSize(17);
-    input.setMinHeight(dp(56));
-    input.setPadding(dp(14), dp(10), dp(14), dp(10));
+    input.setTextSize(20);
+    input.setMinHeight(dp(66));
+    input.setPadding(dp(16), dp(12), dp(16), dp(12));
     input.setHint("Yer ara veya adres gir...");
     input.setText(sp.getString("last_nav_query", ""));
     row.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
 
     TextView micBtn = makeNavChipBtn("🎤 Sesle", 0xFF1E293B, v -> startVoicePlaceInput(input));
-    LinearLayout.LayoutParams micLp = new LinearLayout.LayoutParams(-2, dp(56));
-    micLp.leftMargin = dp(10);
+    LinearLayout.LayoutParams micLp = new LinearLayout.LayoutParams(-2, dp(66));
+    micLp.leftMargin = dp(12);
     row.addView(micBtn, micLp);
     box.addView(row, new LinearLayout.LayoutParams(-1, -2));
 
@@ -999,21 +1199,21 @@ def inject_hybrid_nav(src: str) -> str:
       navTargetLabel = getSavedHomeLabel();
       fetchAndDrawOsrmRoute(startPt, hp, navTargetLabel);
     });
-    LinearLayout.LayoutParams ghLp = new LinearLayout.LayoutParams(-1, dp(56));
-    ghLp.topMargin = dp(12);
+    LinearLayout.LayoutParams ghLp = new LinearLayout.LayoutParams(-1, dp(66));
+    ghLp.topMargin = dp(14);
     box.addView(goHomeBtn, ghLp);
 
     LinearLayout homeSetRow = new LinearLayout(this);
     homeSetRow.setOrientation(LinearLayout.HORIZONTAL);
     homeSetRow.setGravity(Gravity.CENTER_VERTICAL);
     LinearLayout.LayoutParams hsLp = new LinearLayout.LayoutParams(-1, -2);
-    hsLp.topMargin = dp(10);
+    hsLp.topMargin = dp(12);
 
     TextView setHereHomeBtn = makeNavChipBtn("📍 Burayı Evim Yap", 0xFF065F46, v -> {
       saveCurrentLocationAsHome();
       goHomeBtn.setText("🏠 Evim (" + getSavedHomeLabel() + ")");
     });
-    homeSetRow.addView(setHereHomeBtn, new LinearLayout.LayoutParams(0, dp(54), 1));
+    homeSetRow.addView(setHereHomeBtn, new LinearLayout.LayoutParams(0, dp(64), 1));
 
     TextView setQueryHomeBtn = makeNavChipBtn("⭐ Yazılanı Evim Yap", 0xFF7C2D12, v -> {
       final String q = input.getText().toString().trim();
@@ -1037,8 +1237,8 @@ def inject_hybrid_nav(src: str) -> str:
         });
       }).start();
     });
-    LinearLayout.LayoutParams sqLp = new LinearLayout.LayoutParams(0, dp(54), 1);
-    sqLp.leftMargin = dp(10);
+    LinearLayout.LayoutParams sqLp = new LinearLayout.LayoutParams(0, dp(64), 1);
+    sqLp.leftMargin = dp(12);
     homeSetRow.addView(setQueryHomeBtn, sqLp);
     box.addView(homeSetRow, hsLp);
 
@@ -1046,7 +1246,7 @@ def inject_hybrid_nav(src: str) -> str:
     actionRow.setOrientation(LinearLayout.HORIZONTAL);
     actionRow.setGravity(Gravity.CENTER_VERTICAL);
     LinearLayout.LayoutParams arLp = new LinearLayout.LayoutParams(-1, -2);
-    arLp.topMargin = dp(12);
+    arLp.topMargin = dp(14);
 
     TextView searchBtn = makeNavChipBtn("🔍 Ara / Öneriler", 0xFF2563EB, v -> {
       final String q = input.getText().toString().trim();
@@ -1074,7 +1274,7 @@ def inject_hybrid_nav(src: str) -> str:
         });
       }).start();
     });
-    actionRow.addView(searchBtn, new LinearLayout.LayoutParams(0, dp(56), 1.25f));
+    actionRow.addView(searchBtn, new LinearLayout.LayoutParams(0, dp(66), 1.25f));
 
     TextView extBtn = makeNavChipBtn("🧭 Dış Nav", 0xFF334155, v -> {
       String q = input.getText().toString().trim();
@@ -1082,8 +1282,8 @@ def inject_hybrid_nav(src: str) -> str:
       sp.edit().putString("last_nav_query", q).apply();
       openExternalNav(q, navTargetPt);
     });
-    LinearLayout.LayoutParams extLp = new LinearLayout.LayoutParams(0, dp(56), 0.95f);
-    extLp.leftMargin = dp(8);
+    LinearLayout.LayoutParams extLp = new LinearLayout.LayoutParams(0, dp(66), 0.95f);
+    extLp.leftMargin = dp(10);
     actionRow.addView(extBtn, extLp);
 
     TextView closeOrClearBtn = makeNavChipBtn(
@@ -1093,8 +1293,8 @@ def inject_hybrid_nav(src: str) -> str:
           if (navRouteLine != null) clearNavRoute();
           if (dlgRef[0] != null) dlgRef[0].dismiss();
         });
-    LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(0, dp(56), 0.9f);
-    clLp.leftMargin = dp(8);
+    LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(0, dp(66), 0.9f);
+    clLp.leftMargin = dp(10);
     actionRow.addView(closeOrClearBtn, clLp);
 
     box.addView(actionRow, arLp);
@@ -1107,13 +1307,13 @@ def inject_hybrid_nav(src: str) -> str:
     dlg.setOnDismissListener(x -> immersive());
     dlg.show();
     if (dlg.getWindow() != null) {
+      int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.76f);
+      dlg.getWindow().setLayout(w, android.view.WindowManager.LayoutParams.WRAP_CONTENT);
       dlg.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
     }
   }
 """
-        last_brace = src.rfind("}")
-        if last_brace != -1:
-            src = src[:last_brace] + nav_block + "\n" + src[last_brace:]
+        src = insert_into_home_class(src, nav_block)
 
     if "9401" not in src and "protected void onDestroy()" in src:
         act_hooks = """
@@ -1394,7 +1594,7 @@ def patch_home_java():
   }
 """
         if "RoadMotionView roadView;" not in src:
-            src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", road_motion + r"\n  \1", src, count=1)
+            src = insert_into_home_class(src, road_motion)
 
         if "stage.addView(roadView" not in src:
             src = re.sub(
@@ -1419,30 +1619,29 @@ def patch_home_java():
     LinearLayout card = new LinearLayout(this);
     card.setOrientation(LinearLayout.HORIZONTAL);
     card.setGravity(Gravity.CENTER_VERTICAL);
-    card.setPadding(dp(18), dp(12), dp(20), dp(12));
+    card.setPadding(dp(14), dp(10), dp(18), dp(10));
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(0xFF831843);
     bg.setCornerRadius(dp(22));
     card.setBackground(bg);
 
     winterIconView = new ImageView(this);
-    winterIconView.setBackground(circleBg(0xFFF59E0B));
-    winterIconView.setImageDrawable(createWeatherBadgeDrawable(""));
-    winterIconView.setPadding(dp(6), dp(6), dp(6), dp(6));
-    card.addView(winterIconView, new LinearLayout.LayoutParams(dp(50), dp(50)));
+    winterIconView.setScaleType(ImageView.ScaleType.FIT_XY);
+    winterIconView.setImageDrawable(resolve3dWeatherDrawable(""));
+    card.addView(winterIconView, new LinearLayout.LayoutParams(dp(84), dp(74)));
 
     LinearLayout texts = new LinearLayout(this);
     texts.setOrientation(LinearLayout.VERTICAL);
-    texts.setPadding(dp(14), 0, dp(8), 0);
-    wSub = text(17, TXT, "sans-serif-bold");
+    texts.setPadding(dp(12), 0, dp(8), 0);
+    wSub = text(20, TXT, "sans-serif-black");
     wSub.setText(R.string.weather_searching);
     texts.addView(wSub);
-    TextView winterSub = text(13, 0xFFFBBF24, "sans-serif-medium");
+    TextView winterSub = text(14, 0xFFFBBF24, "sans-serif-medium");
     winterSub.setText("Kış Lastiği Uyarısı • 15 Kasım - 15 Nisan arası kış lastiği zorunludur");
     texts.addView(winterSub);
     card.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
 
-    wVal = text(26, TXT, "sans-serif-black");
+    wVal = text(30, TXT, "sans-serif-black");
     wVal.setText("--°");
     card.addView(wVal, new LinearLayout.LayoutParams(-2, -2));
 
@@ -1454,32 +1653,22 @@ def patch_home_java():
   }
 """
         if "buildWinterWidget()" not in src:
-            src = re.sub(r"(void\s+buildStatus\s*\(\s*\)\s*\{)", winter_widget_method + r"\n  \1", src, count=1)
+            src = insert_into_home_class(src, winter_widget_method)
             src = src.replace(
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(104)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(130));\n    wlp.topMargin = dp(10);\n    right.addView(buildWinterWidget(), wlp);",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(136)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(138));\n    wlp.topMargin = dp(10);\n    right.addView(buildWinterWidget(), wlp);",
                 1,
             )
         else:
-            src = src.replace(
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(104)));",
-                1,
+            src = re.sub(
+                r"right\.addView\(quick,\s*new LinearLayout\.LayoutParams\(-1,\s*dp\(\d+\)\)\);",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(136)));",
+                src,
             )
-            src = src.replace(
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(116)));",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(104)));",
-                1,
-            )
-            src = src.replace(
-                "new LinearLayout.LayoutParams(-1, dp(84))",
-                "new LinearLayout.LayoutParams(-1, dp(130))",
-                1,
-            )
-            src = src.replace(
-                "new LinearLayout.LayoutParams(-1, dp(118))",
-                "new LinearLayout.LayoutParams(-1, dp(130))",
-                1,
+            src = re.sub(
+                r"new LinearLayout\.LayoutParams\(-1,\s*dp\((84|118|130|136)\)\)",
+                "new LinearLayout.LayoutParams(-1, dp(138))",
+                src,
             )
 
         plus_tile_helper = """
@@ -1535,12 +1724,12 @@ def patch_home_java():
     LinearLayout q = new LinearLayout(this);
     q.setOrientation(LinearLayout.VERTICAL);
     q.setGravity(Gravity.CENTER);
-    q.setPadding(dp(6), 0, dp(6), 0);
+    q.setPadding(dp(6), dp(4), dp(6), dp(6));
     quickPlusIv = new ImageView(this);
     quickPlusIv.setBackground(circleBg(0x33FFFFFF));
     quickPlusIv.setElevation(dp(6));
     refreshQuickPlus();
-    q.addView(quickPlusIv, new LinearLayout.LayoutParams(dp(56), dp(56)));
+    q.addView(quickPlusIv, new LinearLayout.LayoutParams(dp(54), dp(54)));
     press(q);
     q.setOnClickListener(v -> {
       android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
@@ -1554,9 +1743,10 @@ def patch_home_java():
   }
 """
         if "buildQuickPlusTile()" not in src:
-            src = re.sub(r"(void\s+buildStatus\s*\(\s*\)\s*\{)", plus_tile_helper + r"\n  \1", src, count=1)
+            src = insert_into_home_class(src, plus_tile_helper)
             src = replace_status_tile_block(src)
 
+        src = fix_status_sublabels_layout(src)
         src = inject_weather_fx_hooks(src)
         src = inject_trip_reset_hooks(src)
         src = inject_hybrid_nav(src)
@@ -1602,6 +1792,7 @@ def patch_remaining_strings(present_keys: set):
 
 
 def main():
+    sync_3d_weather_assets()
     sync_car_assets()
     present_keys = patch_strings_xml()
     patch_home_java()
