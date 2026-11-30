@@ -526,17 +526,169 @@ def inject_trip_reset_hooks(src: str) -> str:
 def inject_hybrid_nav(src: str) -> str:
     if "void openWhereToDialog()" not in src:
         nav_block = """
+  static class NavStep {
+    final GeoPoint loc;
+    final String instruction;
+    final double distM;
+    boolean announcedNear = false;
+    NavStep(GeoPoint loc, String instruction, double distM) {
+      this.loc = loc;
+      this.instruction = instruction;
+      this.distM = distM;
+    }
+  }
+
+  static class PlaceCandidate {
+    final String title;
+    final String subtitle;
+    final GeoPoint pt;
+    final double score;
+    PlaceCandidate(String title, String subtitle, GeoPoint pt, double score) {
+      this.title = title;
+      this.subtitle = subtitle;
+      this.pt = pt;
+      this.score = score;
+    }
+  }
+
   org.osmdroid.views.overlay.Polyline navRouteLine;
   GeoPoint navTargetPt;
   String navTargetLabel = "";
+  final java.util.List<NavStep> navSteps = new java.util.ArrayList<>();
+  int navStepIdx = 0;
+  long lastNavVoiceMs = 0L;
+  String lastNavSpoken = "";
+  android.speech.tts.TextToSpeech navTts;
+  boolean navTtsReady = false;
+  TextView navBannerTv;
+  EditText activeNavInput;
+
+  void ensureNavTts() {
+    if (navTts != null) return;
+    try {
+      navTts = new android.speech.tts.TextToSpeech(this, status -> {
+        if (status == android.speech.tts.TextToSpeech.SUCCESS && navTts != null) {
+          int r = navTts.setLanguage(new java.util.Locale("tr", "TR"));
+          if (r == android.speech.tts.TextToSpeech.LANG_MISSING_DATA || r == android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED) {
+            navTts.setLanguage(java.util.Locale.getDefault());
+          }
+          navTts.setSpeechRate(1.02f);
+          navTtsReady = true;
+        }
+      });
+    } catch (Exception ignored) {}
+  }
+
+  void speakNav(String msg, boolean force) {
+    if (msg == null || msg.trim().isEmpty()) return;
+    long now = SystemClock.uptimeMillis();
+    if (!force && msg.equals(lastNavSpoken) && (now - lastNavVoiceMs) < 12000L) return;
+    if (!force && (now - lastNavVoiceMs) < 3200L) return;
+    lastNavSpoken = msg;
+    lastNavVoiceMs = now;
+    ensureNavTts();
+    if (navTts != null && navTtsReady) {
+      try {
+        navTts.speak(msg, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "nav_step");
+      } catch (Exception ignored) {}
+    }
+  }
+
+  String translateManeuverTr(String type, String modifier, String road) {
+    String r = (road != null && !road.trim().isEmpty() && !road.equals("-")) ? (" " + road.trim() + " yönünde") : "";
+    String m = modifier != null ? modifier.toLowerCase(java.util.Locale.ROOT) : "";
+    String t = type != null ? type.toLowerCase(java.util.Locale.ROOT) : "";
+    if ("arrive".equals(t)) return "Hedefe ulaştınız";
+    if ("depart".equals(t)) return "Yola çıkın" + r;
+    if ("roundabout".equals(t) || "rotary".equals(t)) return "Kavşağa girin" + r;
+    if (m.contains("sharp left")) return "Keskin sola dönün" + r;
+    if (m.contains("slight left")) return "Hafif sola dönün" + r;
+    if (m.contains("left")) return "Sola dönün" + r;
+    if (m.contains("sharp right")) return "Keskin sağa dönün" + r;
+    if (m.contains("slight right")) return "Hafif sağa dönün" + r;
+    if (m.contains("right")) return "Sağa dönün" + r;
+    if (m.contains("uturn")) return "U dönüşü yapın" + r;
+    return "Düz devam edin" + r;
+  }
+
+  void ensureNavBanner() {
+    if (navBannerTv != null || map == null || !(map.getParent() instanceof FrameLayout)) return;
+    FrameLayout parent = (FrameLayout) map.getParent();
+    navBannerTv = new TextView(this);
+    navBannerTv.setTextColor(0xFFFFFFFF);
+    navBannerTv.setTextSize(14);
+    navBannerTv.setTypeface(navBannerTv.getTypeface(), android.graphics.Typeface.BOLD);
+    navBannerTv.setPadding(dp(16), dp(10), dp(16), dp(10));
+    navBannerTv.setVisibility(View.GONE);
+    GradientDrawable bg = new GradientDrawable();
+    bg.setColor(0xE60F172A);
+    bg.setCornerRadius(dp(16));
+    bg.setStroke(dp(1), 0xFF38BDF8);
+    navBannerTv.setBackground(bg);
+    navBannerTv.setElevation(dp(8));
+    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2);
+    lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+    lp.topMargin = dp(12);
+    parent.addView(navBannerTv, lp);
+    navBannerTv.setOnClickListener(v -> {
+      if (!navSteps.isEmpty() && navStepIdx < navSteps.size()) {
+        speakNav(navSteps.get(navStepIdx).instruction, true);
+      }
+    });
+    navBannerTv.setOnLongClickListener(v -> {
+      clearNavRoute();
+      Toast.makeText(this, "Rota kapatıldı", Toast.LENGTH_SHORT).show();
+      return true;
+    });
+  }
+
+  void updateLiveNavGuidance() {
+    if (navSteps.isEmpty() || navTargetPt == null) return;
+    ensureNavBanner();
+    GeoPoint cur = lastLoc != null ? new GeoPoint(lastLoc)
+        : (map != null ? new GeoPoint(map.getMapCenter().getLatitude(), map.getMapCenter().getLongitude()) : null);
+    if (cur == null) return;
+    while (navStepIdx < navSteps.size() - 1) {
+      double d = cur.distanceToAsDouble(navSteps.get(navStepIdx).loc);
+      if (d < 28.0) {
+        navStepIdx++;
+      } else {
+        break;
+      }
+    }
+    NavStep step = navSteps.get(Math.min(navStepIdx, navSteps.size() - 1));
+    double distM = cur.distanceToAsDouble(step.loc);
+    double remKm = cur.distanceToAsDouble(navTargetPt) / 1000.0;
+    String distStr = distM >= 1000 ? String.format(java.util.Locale.getDefault(), "%.1f km", distM / 1000.0)
+        : String.format(java.util.Locale.getDefault(), "%.0f m", Math.max(10.0, distM));
+    if (navBannerTv != null) {
+      navBannerTv.setVisibility(View.VISIBLE);
+      navBannerTv.setText(String.format(java.util.Locale.getDefault(),
+          "%s • %s sonra  |  Hedef: %.1f km", step.instruction, distStr, remKm));
+    }
+    if (distM < 130.0 && !step.announcedNear) {
+      step.announcedNear = true;
+      String spoken = (distM > 25.0 ? (Math.round(distM / 10.0) * 10) + " metre sonra " : "") + step.instruction;
+      speakNav(spoken, false);
+    }
+    if (cur.distanceToAsDouble(navTargetPt) < 35.0) {
+      speakNav("Hedefe ulaştınız", true);
+      clearNavRoute();
+    }
+  }
 
   void clearNavRoute() {
     navTargetPt = null;
     navTargetLabel = "";
+    navSteps.clear();
+    navStepIdx = 0;
     if (map != null && navRouteLine != null) {
       map.getOverlays().remove(navRouteLine);
       navRouteLine = null;
       map.invalidate();
+    }
+    if (navBannerTv != null) {
+      navBannerTv.setVisibility(View.GONE);
     }
   }
 
@@ -551,19 +703,80 @@ def inject_hybrid_nav(src: str) -> str:
     start(Intent.createChooser(base, "Navigasyon Seç"));
   }
 
+  void startVoicePlaceInput(final EditText targetEdit) {
+    activeNavInput = targetEdit;
+    try {
+      Intent intent = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+      intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+          android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+      intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "tr-TR");
+      intent.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Nereye gitmek istiyorsun?");
+      startActivityForResult(intent, 9401);
+    } catch (Exception e) {
+      Toast.makeText(this, "Sesli arama bu cihazda bulunamadı", Toast.LENGTH_SHORT).show();
+    }
+  }
+
+  java.util.List<PlaceCandidate> searchPlacesNominatim(String query, GeoPoint refPt) {
+    java.util.List<PlaceCandidate> out = new java.util.ArrayList<>();
+    try {
+      String bias = "";
+      if (refPt != null) {
+        double dLat = 0.75, dLon = 0.95;
+        bias = String.format(java.util.Locale.US, "&viewbox=%.4f,%.4f,%.4f,%.4f",
+            refPt.getLongitude() - dLon, refPt.getLatitude() + dLat,
+            refPt.getLongitude() + dLon, refPt.getLatitude() - dLat);
+      }
+      String u = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&addressdetails=1&accept-language=tr"
+          + bias + "&q=" + java.net.URLEncoder.encode(query, "UTF-8");
+      java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(u).openConnection();
+      c.setRequestProperty("User-Agent", USER_AGENT);
+      c.setConnectTimeout(7000);
+      c.setReadTimeout(7000);
+      String body;
+      try (InputStream in = c.getInputStream(); Scanner sc = new Scanner(in, "UTF-8").useDelimiter("\\\\A")) {
+        body = sc.hasNext() ? sc.next() : "[]";
+      }
+      org.json.JSONArray arr = new org.json.JSONArray(body);
+      for (int i = 0; i < arr.length(); i++) {
+        JSONObject o = arr.getJSONObject(i);
+        double lat = o.getDouble("lat");
+        double lon = o.getDouble("lon");
+        GeoPoint gp = new GeoPoint(lat, lon);
+        String disp = o.optString("display_name", query);
+        String[] parts = disp.split(",");
+        String title = parts.length > 0 ? parts[0].trim() : query;
+        StringBuilder sub = new StringBuilder();
+        for (int p = 1; p < Math.min(parts.length, 4); p++) {
+          if (sub.length() > 0) sub.append(", ");
+          sub.append(parts[p].trim());
+        }
+        String lowerAll = disp.toLowerCase(java.util.Locale.ROOT);
+        double distKm = refPt != null ? (refPt.distanceToAsDouble(gp) / 1000.0) : 999.0;
+        double score = -distKm;
+        if (lowerAll.contains("bozüyük") || lowerAll.contains("bilecik")) score += 260.0;
+        else if (lowerAll.contains("eskişehir") || lowerAll.contains("kütahya") || lowerAll.contains("bursa")) score += 110.0;
+        out.add(new PlaceCandidate(title, sub.toString(), gp, score));
+      }
+      Collections.sort(out, (a, b) -> Double.compare(b.score, a.score));
+    } catch (Exception ignored) {}
+    return out;
+  }
+
   void fetchAndDrawOsrmRoute(final GeoPoint fromPt, final GeoPoint toPt, final String label) {
     new Thread(() -> {
       final java.util.List<GeoPoint> pts = new java.util.ArrayList<>();
+      final java.util.List<NavStep> steps = new java.util.ArrayList<>();
       double distKm = 0;
       double durMin = 0;
       try {
         String urlStr = String.format(java.util.Locale.US,
-            "https://router.project-osrm.org/route/v1/driving/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson",
+            "https://router.project-osrm.org/route/v1/driving/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson&steps=true",
             fromPt.getLongitude(), fromPt.getLatitude(), toPt.getLongitude(), toPt.getLatitude());
         java.net.HttpURLConnection conn = (java.net.HttpURLConnection) new java.net.URL(urlStr).openConnection();
         conn.setRequestProperty("User-Agent", USER_AGENT);
-        conn.setConnectTimeout(7000);
-        conn.setReadTimeout(7000);
+        conn.setConnectTimeout(7500);
+        conn.setReadTimeout(7500);
         String body;
         try (InputStream in = conn.getInputStream(); Scanner sc = new Scanner(in, "UTF-8").useDelimiter("\\\\A")) {
           body = sc.hasNext() ? sc.next() : "";
@@ -582,6 +795,26 @@ def inject_hybrid_nav(src: str) -> str:
               pts.add(new GeoPoint(c.getDouble(1), c.getDouble(0)));
             }
           }
+          org.json.JSONArray legs = r0.optJSONArray("legs");
+          if (legs != null && legs.length() > 0) {
+            org.json.JSONArray stArr = legs.getJSONObject(0).optJSONArray("steps");
+            if (stArr != null) {
+              for (int s = 0; s < stArr.length(); s++) {
+                JSONObject st = stArr.getJSONObject(s);
+                JSONObject man = st.optJSONObject("maneuver");
+                String mType = man != null ? man.optString("type", "") : "";
+                String mMod = man != null ? man.optString("modifier", "") : "";
+                String road = st.optString("name", "");
+                double sDist = st.optDouble("distance", 0.0);
+                GeoPoint sPt = toPt;
+                org.json.JSONArray locArr = man != null ? man.optJSONArray("location") : null;
+                if (locArr != null && locArr.length() >= 2) {
+                  sPt = new GeoPoint(locArr.getDouble(1), locArr.getDouble(0));
+                }
+                steps.add(new NavStep(sPt, translateManeuverTr(mType, mMod, road), sDist));
+              }
+            }
+          }
         }
       } catch (Exception ignored) {}
       final double fDist = distKm;
@@ -593,6 +826,10 @@ def inject_hybrid_nav(src: str) -> str:
           openExternalNav(label, toPt);
           return;
         }
+        navSteps.clear();
+        navSteps.addAll(steps);
+        navStepIdx = 0;
+        lastNavSpoken = "";
         if (navRouteLine != null) map.getOverlays().remove(navRouteLine);
         navRouteLine = new org.osmdroid.views.overlay.Polyline();
         navRouteLine.setPoints(pts);
@@ -602,6 +839,9 @@ def inject_hybrid_nav(src: str) -> str:
         following = false;
         map.zoomToBoundingBox(org.osmdroid.util.BoundingBox.fromGeoPoints(pts), true, dp(60));
         map.invalidate();
+        updateLiveNavGuidance();
+        String firstInst = !navSteps.isEmpty() ? navSteps.get(0).instruction : "";
+        speakNav(label + " rotası hazır. " + firstInst, true);
         Toast.makeText(this,
             String.format(java.util.Locale.getDefault(), "%s • %.1f km • %.0f dk", label, fDist, fDur),
             Toast.LENGTH_LONG).show();
@@ -609,57 +849,79 @@ def inject_hybrid_nav(src: str) -> str:
     }).start();
   }
 
+  void showCandidatePicker(final String rawQuery, final GeoPoint startPt, final java.util.List<PlaceCandidate> items) {
+    String[] labels = new String[items.size()];
+    for (int i = 0; i < items.size(); i++) {
+      PlaceCandidate c = items.get(i);
+      double km = c.pt.distanceToAsDouble(startPt) / 1000.0;
+      String extra = c.subtitle.isEmpty() ? "" : (" (" + c.subtitle + ")");
+      labels[i] = String.format(java.util.Locale.getDefault(), "%s%s • %.0f km", c.title, extra, km);
+    }
+    AlertDialog pickDlg = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        .setTitle("Önerilen Yerler: " + rawQuery)
+        .setItems(labels, (dlg, which) -> {
+          PlaceCandidate chosen = items.get(which);
+          navTargetPt = chosen.pt;
+          navTargetLabel = chosen.title;
+          fetchAndDrawOsrmRoute(startPt, chosen.pt, chosen.title);
+        })
+        .setNeutralButton("Dış Navigasyon", (dlg, which) -> openExternalNav(rawQuery, null))
+        .setNegativeButton(R.string.cancel, null)
+        .create();
+    pickDlg.setOnDismissListener(x -> immersive());
+    pickDlg.show();
+  }
+
   void openWhereToDialog() {
     android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
     box.setPadding(dp(24), dp(12), dp(24), dp(4));
+
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
     final EditText input = new EditText(this);
     input.setSingleLine(true);
-    input.setHint("Örn. Eskişehir Odunpazarı veya Bozüyük");
+    input.setHint("Örn. Tekke Mah. Bozüyük veya Odunpazarı");
     input.setText(sp.getString("last_nav_query", ""));
-    box.addView(input, new LinearLayout.LayoutParams(-1, -2));
+    row.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
+
+    TextView micBtn = new TextView(this);
+    micBtn.setText("🎤");
+    micBtn.setTextSize(18);
+    micBtn.setGravity(Gravity.CENTER);
+    micBtn.setPadding(dp(12), dp(6), dp(8), dp(6));
+    micBtn.setOnClickListener(v -> startVoicePlaceInput(input));
+    row.addView(micBtn, new LinearLayout.LayoutParams(-2, -2));
+
+    box.addView(row, new LinearLayout.LayoutParams(-1, -2));
+
     AlertDialog dlg = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
         .setTitle("Nereye Gitmek İstiyorsun?")
         .setView(box)
-        .setPositiveButton("Rota Çiz", (d, w) -> {
+        .setPositiveButton("Ara / Öneriler", (d, w) -> {
           final String q = input.getText().toString().trim();
           if (q.isEmpty()) return;
           sp.edit().putString("last_nav_query", q).apply();
+          final GeoPoint startPt = lastLoc != null ? new GeoPoint(lastLoc)
+              : new GeoPoint(map.getMapCenter().getLatitude(), map.getMapCenter().getLongitude());
           new Thread(() -> {
-            GeoPoint dest = null;
-            String foundName = q;
-            try {
-              String u = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language="
-                  + java.util.Locale.getDefault().toLanguageTag()
-                  + "&q=" + java.net.URLEncoder.encode(q, "UTF-8");
-              java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(u).openConnection();
-              c.setRequestProperty("User-Agent", USER_AGENT);
-              c.setConnectTimeout(7000);
-              c.setReadTimeout(7000);
-              String body;
-              try (InputStream in = c.getInputStream(); Scanner sc = new Scanner(in, "UTF-8").useDelimiter("\\\\A")) {
-                body = sc.hasNext() ? sc.next() : "[]";
-              }
-              org.json.JSONArray arr = new org.json.JSONArray(body);
-              if (arr.length() > 0) {
-                JSONObject o = arr.getJSONObject(0);
-                dest = new GeoPoint(o.getDouble("lat"), o.getDouble("lon"));
-                foundName = o.optString("display_name", q).split(",")[0];
-              }
-            } catch (Exception ignored) {}
-            final GeoPoint fDest = dest;
-            final String fName = foundName;
+            final java.util.List<PlaceCandidate> cands = searchPlacesNominatim(q, startPt);
             ui.post(() -> {
-              if (fDest == null) {
+              if (cands.isEmpty()) {
                 Toast.makeText(this, "İnternet yok veya yer bulunamadı; dış navigasyon açılıyor.", Toast.LENGTH_SHORT).show();
                 openExternalNav(q, null);
                 return;
               }
-              navTargetPt = fDest;
-              navTargetLabel = fName;
-              GeoPoint startPt = lastLoc != null ? new GeoPoint(lastLoc) : new GeoPoint(map.getMapCenter().getLatitude(), map.getMapCenter().getLongitude());
-              fetchAndDrawOsrmRoute(startPt, fDest, fName);
+              if (cands.size() == 1) {
+                PlaceCandidate only = cands.get(0);
+                navTargetPt = only.pt;
+                navTargetLabel = only.title;
+                fetchAndDrawOsrmRoute(startPt, only.pt, only.title);
+              } else {
+                showCandidatePicker(q, startPt, cands);
+              }
             });
           }).start();
         })
@@ -679,6 +941,53 @@ def inject_hybrid_nav(src: str) -> str:
         last_brace = src.rfind("}")
         if last_brace != -1:
             src = src[:last_brace] + nav_block + "\n" + src[last_brace:]
+
+    if "9401" not in src and "protected void onDestroy()" in src:
+        act_hooks = """
+  @Override
+  protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+    super.onActivityResult(requestCode, resultCode, data);
+    if (requestCode == 9401 && resultCode == RESULT_OK && data != null) {
+      java.util.ArrayList<String> res = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+      if (res != null && !res.isEmpty()) {
+        String spoken = res.get(0);
+        if (activeNavInput != null) {
+          activeNavInput.setText(spoken);
+          activeNavInput.setSelection(spoken.length());
+        }
+        getSharedPreferences("home", MODE_PRIVATE).edit().putString("last_nav_query", spoken).apply();
+        GeoPoint startPt = lastLoc != null ? new GeoPoint(lastLoc)
+            : (map != null ? new GeoPoint(map.getMapCenter().getLatitude(), map.getMapCenter().getLongitude()) : new GeoPoint(39.908, 30.004));
+        new Thread(() -> {
+          final java.util.List<PlaceCandidate> cands = searchPlacesNominatim(spoken, startPt);
+          ui.post(() -> {
+            if (cands.isEmpty()) {
+              openExternalNav(spoken, null);
+            } else if (cands.size() == 1) {
+              PlaceCandidate only = cands.get(0);
+              navTargetPt = only.pt;
+              navTargetLabel = only.title;
+              fetchAndDrawOsrmRoute(startPt, only.pt, only.title);
+            } else {
+              showCandidatePicker(spoken, startPt, cands);
+            }
+          });
+        }).start();
+      }
+    }
+  }
+"""
+        src = src.replace("protected void onDestroy()", act_hooks + "\n  @Override\n  protected void onDestroy()", 1)
+
+    if "updateLiveNavGuidance();" not in src:
+        lines = src.splitlines(keepends=True)
+        out = []
+        for line in lines:
+            out.append(line)
+            if "updateCarMotion(lastMps);" in line:
+                indent = re.match(r"^[ \t]*", line).group(0)
+                out.append(f"{indent}updateLiveNavGuidance();\n")
+        src = "".join(out)
 
     new_lines = []
     for line in src.splitlines(keepends=True):
@@ -937,30 +1246,30 @@ def patch_home_java():
     LinearLayout card = new LinearLayout(this);
     card.setOrientation(LinearLayout.HORIZONTAL);
     card.setGravity(Gravity.CENTER_VERTICAL);
-    card.setPadding(dp(16), dp(8), dp(18), dp(8));
+    card.setPadding(dp(18), dp(12), dp(20), dp(12));
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(0xFF831843);
-    bg.setCornerRadius(dp(20));
+    bg.setCornerRadius(dp(22));
     card.setBackground(bg);
 
     winterIconView = new ImageView(this);
     winterIconView.setBackground(circleBg(0xFFF59E0B));
     winterIconView.setImageDrawable(createWeatherBadgeDrawable(""));
-    winterIconView.setPadding(dp(5), dp(5), dp(5), dp(5));
-    card.addView(winterIconView, new LinearLayout.LayoutParams(dp(44), dp(44)));
+    winterIconView.setPadding(dp(6), dp(6), dp(6), dp(6));
+    card.addView(winterIconView, new LinearLayout.LayoutParams(dp(50), dp(50)));
 
     LinearLayout texts = new LinearLayout(this);
     texts.setOrientation(LinearLayout.VERTICAL);
-    texts.setPadding(dp(12), 0, 0, 0);
-    wSub = text(13, TXT, "sans-serif-medium");
+    texts.setPadding(dp(14), 0, dp(8), 0);
+    wSub = text(16, TXT, "sans-serif-bold");
     wSub.setText(R.string.weather_searching);
     texts.addView(wSub);
-    TextView winterSub = text(11, 0xFFFBBF24, "sans-serif-medium");
+    TextView winterSub = text(12, 0xFFFBBF24, "sans-serif-medium");
     winterSub.setText("Kış Lastiği Uyarısı • 15 Kasım - 15 Nisan arası kış lastiği zorunludur");
     texts.addView(winterSub);
     card.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
 
-    wVal = text(20, TXT, "sans-serif-black");
+    wVal = text(24, TXT, "sans-serif-black");
     wVal.setText("--°");
     card.addView(wVal, new LinearLayout.LayoutParams(-2, -2));
 
@@ -975,7 +1284,18 @@ def patch_home_java():
             src = re.sub(r"(void\s+buildStatus\s*\(\s*\)\s*\{)", winter_widget_method + r"\n  \1", src, count=1)
             src = src.replace(
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(84));\n    wlp.topMargin = dp(12);\n    right.addView(buildWinterWidget(), wlp);",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(116)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(118));\n    wlp.topMargin = dp(10);\n    right.addView(buildWinterWidget(), wlp);",
+                1,
+            )
+        else:
+            src = src.replace(
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(116)));",
+                1,
+            )
+            src = src.replace(
+                "new LinearLayout.LayoutParams(-1, dp(84))",
+                "new LinearLayout.LayoutParams(-1, dp(118))",
                 1,
             )
 
@@ -990,13 +1310,13 @@ def patch_home_java():
     Intent i = pkg != null ? launchIntent(pkg, act) : null;
     if (i != null) {
       try {
-        quickPlusIv.setPadding(dp(12), dp(12), dp(12), dp(12));
+        quickPlusIv.setPadding(dp(10), dp(10), dp(10), dp(10));
         Drawable appIc = getPackageManager().getApplicationIcon(pkg);
         quickPlusIv.setImageDrawable(appIc);
         return;
       } catch (Exception ignored) {}
     }
-    quickPlusIv.setPadding(dp(16), dp(16), dp(16), dp(16));
+    quickPlusIv.setPadding(dp(14), dp(14), dp(14), dp(14));
     quickPlusIv.setImageDrawable(new Plus());
   }
 
@@ -1037,7 +1357,7 @@ def patch_home_java():
     quickPlusIv.setBackground(circleBg(0x33FFFFFF));
     quickPlusIv.setElevation(dp(6));
     refreshQuickPlus();
-    q.addView(quickPlusIv, new LinearLayout.LayoutParams(dp(68), dp(68)));
+    q.addView(quickPlusIv, new LinearLayout.LayoutParams(dp(56), dp(56)));
     press(q);
     q.setOnClickListener(v -> {
       android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
