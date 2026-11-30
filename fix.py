@@ -328,7 +328,7 @@ def _render_3d_weather_icon(kind: str, out_path: Path):
     else:
         dark_cloud = kind in ("rain", "storm")
         if dark_cloud:
-            c_hi, c_mid, c_lo = (186, 204, 226), (100, 116, 139), (51, 65, 85)
+            c_hi, c_mid, c_lo = (148, 163, 184), (71, 85, 105), (30, 41, 59)
         elif kind == "fog":
             c_hi, c_mid, c_lo = (241, 245, 249), (186, 198, 212), (130, 145, 165)
         else:
@@ -358,8 +358,8 @@ def _render_3d_weather_icon(kind: str, out_path: Path):
         img = Image.alpha_composite(img, hi_bar)
 
         if kind in ("rain", "storm"):
-            for rx, ry in ((96.0, 178.0), (128.0, 186.0), (160.0, 176.0)):
-                drop = _make_3d_sphere(S, rx, ry, 13.0, (186, 230, 253), (56, 189, 248), (2, 132, 199))
+            for rx, ry in ((92.0, 178.0), (128.0, 186.0), (164.0, 178.0)):
+                drop = _make_3d_sphere(S, rx, ry, 14.0, (186, 230, 253), (56, 189, 248), (2, 132, 199))
                 img = Image.alpha_composite(img, drop)
         if kind == "storm":
             bolt = Image.new("RGBA", (S, S), (0, 0, 0, 0))
@@ -541,18 +541,18 @@ def inject_weather_fx_hooks(src: str) -> str:
     hook_helper = """
   android.graphics.drawable.Drawable resolve3dWeatherDrawable(String s) {
     String low = s == null ? "" : s.toLowerCase(java.util.Locale.ROOT);
-    String name = "weather_3d_sun";
-    if (low.contains("kar") || low.contains("snow")) name = "weather_3d_snow";
-    else if (low.contains("fırtına") || low.contains("thunder")) name = "weather_3d_storm";
-    else if (low.contains("yağmur") || low.contains("sağanak") || low.contains("çise") || low.contains("rain") || low.contains("drizzle") || low.contains("shower")) name = "weather_3d_rain";
-    else if (low.contains("sis") || low.contains("fog") || low.contains("mist")) name = "weather_3d_fog";
-    else if (low.contains("bulut") || low.contains("kapalı") || low.contains("cloud") || low.contains("overcast")) name = "weather_3d_cloud";
-    int resId = getResources().getIdentifier(name, "drawable", getPackageName());
-    if (resId != 0) {
-      android.graphics.drawable.Drawable d = getResources().getDrawable(resId, getTheme());
-      if (d != null) return d;
+    if (low.contains("kar") || low.contains("snow")) {
+      return createWeatherBadgeDrawable("snow");
+    } else if (low.contains("fırtına") || low.contains("thunder")) {
+      return createWeatherBadgeDrawable("storm");
+    } else if (low.contains("yağmur") || low.contains("sağanak") || low.contains("çise") || low.contains("rain") || low.contains("drizzle") || low.contains("shower")) {
+      return createWeatherBadgeDrawable("rain");
+    } else if (low.contains("sis") || low.contains("fog") || low.contains("mist")) {
+      return createWeatherBadgeDrawable("fog");
+    } else if (low.contains("bulut") || low.contains("kapalı") || low.contains("cloud") || low.contains("overcast")) {
+      return createWeatherBadgeDrawable("cloud");
     }
-    return createWeatherBadgeDrawable(low);
+    return createWeatherBadgeDrawable("sun");
   }
 
   android.graphics.drawable.Drawable createWeatherBadgeDrawable(final String s) {
@@ -572,18 +572,21 @@ def inject_weather_fx_hooks(src: str) -> str:
         boolean isCloud = s.contains("bulut") || s.contains("kapalı") || s.contains("cloud") || s.contains("overcast");
 
         p.setStyle(Paint.Style.FILL);
-        p.setColor(isNight ? 0xFF0F172A : (isRain ? 0xFF334155 : 0xFF1D3F72));
+        p.setColor(isNight ? 0xFF0F172A : (isRain ? 0xFF1E293B : 0xFF1D3F72));
         android.graphics.RectF box = new android.graphics.RectF(b.left + dp(2), b.top + dp(2), b.right - dp(2), b.bottom - dp(2));
         c.drawRoundRect(box, dp(14), dp(14), p);
 
-        if (!isRain && !isSnow) {
+        if (!isRain && !isSnow && !isFog && !isCloud) {
           p.setColor(isNight ? 0xFFFEF08A : 0xFFFFDB58);
-          c.drawCircle(cx + r * 0.25f, cy - r * 0.15f, r * 0.68f, p);
+          c.drawCircle(cx + r * 0.22f, cy - r * 0.12f, r * 0.68f, p);
+        } else if (isCloud && !isRain && !isSnow && !isFog) {
+          p.setColor(isNight ? 0xFFFEF08A : 0xFFFFDB58);
+          c.drawCircle(b.left + w * 0.68f, b.top + h * 0.34f, r * 0.48f, p);
         }
 
         if (!isFog || isCloud || isRain || isSnow) {
-          float ccx = b.left + w * 0.44f, ccy = b.top + h * 0.58f;
-          p.setColor(isRain ? 0xFFCBD5E1 : 0xFFFFFFFF);
+          float ccx = b.left + w * 0.46f, ccy = b.top + h * 0.50f;
+          p.setColor(isRain ? 0xFF94A3B8 : 0xFFFFFFFF);
           c.drawCircle(ccx - r * 0.45f, ccy + r * 0.05f, r * 0.46f, p);
           c.drawCircle(ccx + r * 0.45f, ccy + r * 0.08f, r * 0.42f, p);
           c.drawCircle(ccx, ccy - r * 0.14f, r * 0.58f, p);
@@ -591,20 +594,20 @@ def inject_weather_fx_hooks(src: str) -> str:
         }
 
         if (isRain) {
-          p.setColor(0xFF9EE7FF);
-          p.setStrokeWidth(dp(2.4f));
+          p.setColor(0xFF38BDF8);
+          p.setStrokeWidth(dp(2.8f));
           p.setStrokeCap(Paint.Cap.ROUND);
-          float ry0 = b.top + h * 0.66f, ry1 = b.top + h * 0.84f;
+          float ry0 = b.top + h * 0.62f, ry1 = b.top + h * 0.84f;
           for (int k = -1; k <= 1; k++) {
-            float rx = b.left + w * 0.45f + k * dp(8);
-            c.drawLine(rx, ry0, rx - dp(2), ry1, p);
+            float rx = b.left + w * 0.46f + k * dp(9);
+            c.drawLine(rx, ry0, rx - dp(3), ry1, p);
           }
         } else if (isSnow) {
           p.setColor(0xFFFFFFFF);
           float sy = b.top + h * 0.75f;
           for (int k = -1; k <= 1; k++) {
-            float sx = b.left + w * 0.45f + k * dp(9);
-            c.drawCircle(sx, sy, dp(2.8f), p);
+            float sx = b.left + w * 0.46f + k * dp(9);
+            c.drawCircle(sx, sy, dp(3.0f), p);
           }
         }
       }
@@ -636,11 +639,35 @@ def inject_weather_fx_hooks(src: str) -> str:
       mode = RoadMotionView.FX_FOG;
     }
     roadView.setWeatherMode(mode);
+    roadView.bringToFront();
+    if (carImg != null) carImg.bringToFront();
   }
 """
-    has_def = re.search(r"\bDrawable\s+resolve3dWeatherDrawable\s*\(", src) is not None
-    if not has_def:
-        src = insert_into_home_class(src, hook_helper)
+    src = re.sub(
+        r"\n  android\.graphics\.drawable\.Drawable resolve3dWeatherDrawable\(String s\) \{[\s\S]*?\n  \}\n",
+        "\n",
+        src,
+        count=1,
+    )
+    src = re.sub(
+        r"\n  android\.graphics\.drawable\.Drawable createWeatherBadgeDrawable\(final String s\) \{[\s\S]*?\n    \};\n  \}\n",
+        "\n",
+        src,
+        count=1,
+    )
+    src = re.sub(
+        r"\n  void syncWeatherIconKind\(String s\) \{[\s\S]*?\n  \}\n",
+        "\n",
+        src,
+        count=1,
+    )
+    src = re.sub(
+        r"\n  void syncWeatherFxFromLabel\(CharSequence label\) \{[\s\S]*?\n  \}\n",
+        "\n",
+        src,
+        count=1,
+    )
+    src = insert_into_home_class(src, hook_helper)
 
     if "syncWeatherFxFromLabel(" not in src:
         lines = src.splitlines(keepends=True)
@@ -1468,11 +1495,11 @@ def patch_home_java():
     final Path roadPath = new Path();
     final android.graphics.RectF shadowRect = new android.graphics.RectF();
     final java.util.Random rng = new java.util.Random(42L);
-    final float[] px = new float[52];
-    final float[] py = new float[52];
-    final float[] pSpeed = new float[52];
-    final float[] pSize = new float[52];
-    final float[] pPhase = new float[52];
+    final float[] px = new float[60];
+    final float[] py = new float[60];
+    final float[] pSpeed = new float[60];
+    final float[] pSize = new float[60];
+    final float[] pPhase = new float[60];
     float phase = 0f, speedMps = 0f;
     int weatherMode = FX_NONE;
     boolean headlightGlow = false;
@@ -1489,11 +1516,11 @@ def patch_home_java():
       centerDash.setStyle(Paint.Style.STROKE);
       centerDash.setStrokeCap(Paint.Cap.ROUND);
 
-      rainPaint.setColor(0xCCBAE6FD);
+      rainPaint.setColor(0xE07DD3FC);
       rainPaint.setStyle(Paint.Style.STROKE);
       rainPaint.setStrokeCap(Paint.Cap.ROUND);
 
-      snowPaint.setColor(0xE6FFFFFF);
+      snowPaint.setColor(0xF0FFFFFF);
       snowPaint.setStyle(Paint.Style.FILL);
 
       fogPaint.setStyle(Paint.Style.FILL);
@@ -1501,8 +1528,8 @@ def patch_home_java():
       for (int i = 0; i < px.length; i++) {
         px[i] = rng.nextFloat();
         py[i] = rng.nextFloat();
-        pSpeed[i] = 0.7f + rng.nextFloat() * 0.8f;
-        pSize[i] = 0.7f + rng.nextFloat() * 0.75f;
+        pSpeed[i] = 0.75f + rng.nextFloat() * 0.85f;
+        pSize[i] = 0.75f + rng.nextFloat() * 0.75f;
         pPhase[i] = rng.nextFloat() * 6.2831853f;
       }
     }
@@ -1600,16 +1627,16 @@ def patch_home_java():
         fogPaint.setShader(lg);
         cv.drawRect(0f, 0f, w, h, fogPaint);
       } else if (weatherMode == FX_RAIN) {
-        rainPaint.setStrokeWidth(dp(2.0f));
-        float tilt = dp(4.5f) + Math.min(dp(6f), speedMps * 0.35f);
-        int count = 38;
+        rainPaint.setStrokeWidth(dp(2.4f));
+        float tilt = dp(5.5f) + Math.min(dp(6f), speedMps * 0.35f);
+        int count = 46;
         for (int i = 0; i < count; i++) {
           float x = px[i] * w;
           float y = py[i] * h;
-          float len = dp(15f) * pSize[i];
+          float len = dp(18f) * pSize[i];
           cv.drawLine(x, y, x - tilt, y + len, rainPaint);
-          py[i] += dt * (1.05f + pSpeed[i] * 0.9f);
-          px[i] -= dt * (0.05f + speedMps * 0.004f);
+          py[i] += dt * (1.15f + pSpeed[i] * 0.95f);
+          px[i] -= dt * (0.06f + speedMps * 0.004f);
           if (py[i] > 1.05f) {
             py[i] = -0.05f;
             px[i] = rng.nextFloat();
@@ -1617,14 +1644,14 @@ def patch_home_java():
           if (px[i] < -0.05f) px[i] = 1.05f;
         }
       } else if (weatherMode == FX_SNOW) {
-        int count = 28;
+        int count = 34;
         for (int i = 0; i < count; i++) {
           pPhase[i] += dt * (1.8f + pSpeed[i]);
           float sway = (float) Math.sin(pPhase[i]) * dp(9f);
           float x = px[i] * w + sway;
           float y = py[i] * h;
-          cv.drawCircle(x, y, dp(2.6f) * pSize[i], snowPaint);
-          py[i] += dt * (0.26f + pSpeed[i] * 0.24f);
+          cv.drawCircle(x, y, dp(2.8f) * pSize[i], snowPaint);
+          py[i] += dt * (0.28f + pSpeed[i] * 0.24f);
           if (py[i] > 1.05f) {
             py[i] = -0.05f;
             px[i] = rng.nextFloat();
@@ -1650,8 +1677,8 @@ def patch_home_java():
             src = insert_into_home_class(src, road_motion)
         else:
             src = re.sub(
-                r"class RoadMotionView extends View \{[\s\S]*?\n  \}",
-                road_motion.split("  class RoadMotionView extends View {")[1][:-2],
+                r"\n  class RoadMotionView extends View \{[\s\S]*?\n  \}\n",
+                "\n" + road_motion.split("  class RoadMotionView extends View {")[1][:-2] + "\n",
                 src,
                 count=1,
             )
@@ -1659,7 +1686,7 @@ def patch_home_java():
         if "stage.addView(roadView" not in src:
             src = re.sub(
                 r"([ \t]*)stage\.addView\(\s*carImg\b([^\n]*\);)",
-                r"\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));\n\1stage.addView(carImg\2\n\1carImg.setTranslationY(dp(44));",
+                r"\1stage.addView(carImg\2\n\1carImg.setTranslationY(dp(44));\n\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));",
                 src,
                 count=1,
             )
