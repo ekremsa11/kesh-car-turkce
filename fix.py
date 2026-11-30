@@ -154,63 +154,16 @@ PHRASE_REPLACEMENTS = {
 }
 
 
-def find_home_class_closing_brace(src: str) -> int:
-    m = re.search(r"\bclass\s+Home\b[^{]*\{", src)
-    if not m:
-        return src.rfind("}")
-    depth = 0
-    in_str = False
-    str_ch = ""
-    in_line_comment = False
-    in_block_comment = False
-    escaped = False
-
-    for i in range(m.start(), len(src)):
-        ch = src[i]
-        nxt = src[i + 1] if i + 1 < len(src) else ""
-
-        if in_line_comment:
-            if ch == "\n":
-                in_line_comment = False
-            continue
-        if in_block_comment:
-            if ch == "*" and nxt == "/":
-                in_block_comment = False
-            continue
-
-        if in_str:
-            if escaped:
-                escaped = False
-            elif ch == "\\":
-                escaped = True
-            elif ch == str_ch:
-                in_str = False
-            continue
-
-        if ch == "/" and nxt == "/":
-            in_line_comment = True
-            continue
-        if ch == "/" and nxt == "*":
-            in_block_comment = True
-            continue
-        if ch in ('"', "'"):
-            in_str = True
-            str_ch = ch
-            escaped = False
-            continue
-
-        if ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-            if depth == 0:
-                return i
-
-    return src.rfind("}")
-
-
 def insert_into_home_class(src: str, block: str) -> str:
-    idx = find_home_class_closing_brace(src)
+    m_on_create = re.search(r"\n([ \t]*(?:@Override\s*\n[ \t]*)?(?:protected|public|void)\s+void\s+onCreate\s*\(", src)
+    if m_on_create:
+        pos = m_on_create.start() + 1
+        return src[:pos] + block + "\n\n" + src[pos:]
+    m_cls = re.search(r"\bclass\s+Home\b[^{]*\{", src)
+    if m_cls:
+        pos = m_cls.end()
+        return src[:pos] + "\n" + block + "\n" + src[pos:]
+    idx = src.rfind("}")
     if idx != -1:
         return src[:idx] + "\n" + block + "\n" + src[idx:]
     return src + "\n" + block
