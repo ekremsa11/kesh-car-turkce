@@ -554,7 +554,8 @@ def inject_hybrid_nav(src: str) -> str:
   void fetchAndDrawOsrmRoute(final GeoPoint fromPt, final GeoPoint toPt, final String label) {
     new Thread(() -> {
       final java.util.List<GeoPoint> pts = new java.util.ArrayList<>();
-      double distKm = 0, durMin = 0;
+      double distKm = 0;
+      double durMin = 0;
       try {
         String urlStr = String.format(java.util.Locale.US,
             "https://router.project-osrm.org/route/v1/driving/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson",
@@ -583,7 +584,8 @@ def inject_hybrid_nav(src: str) -> str:
           }
         }
       } catch (Exception ignored) {}
-      final double fDist = distKm, fDur = durMin;
+      final double fDist = distKm;
+      final double fDur = durMin;
       ui.post(() -> {
         if (map == null) return;
         if (pts.isEmpty()) {
@@ -674,17 +676,18 @@ def inject_hybrid_nav(src: str) -> str:
     dlg.show();
   }
 """
-        src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", nav_block + r"\n  \1", src, count=1)
+        last_brace = src.rfind("}")
+        if last_brace != -1:
+            src = src[:last_brace] + nav_block + "\n" + src[last_brace:]
 
-    lines = src.splitlines(keepends=True)
-    out = []
-    for line in lines:
+    new_lines = []
+    for line in src.splitlines(keepends=True):
         if "go.setOnClickListener(" in line:
             indent = re.match(r"^[ \t]*", line).group(0)
-            out.append(f"{indent}go.setOnClickListener(v -> openWhereToDialog());\n")
+            new_lines.append(f"{indent}go.setOnClickListener(v -> openWhereToDialog());\n")
         else:
-            out.append(line)
-    return "".join(out)
+            new_lines.append(line)
+    return "".join(new_lines)
 
 
 def patch_home_java():
