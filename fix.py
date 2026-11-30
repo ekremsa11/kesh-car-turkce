@@ -56,8 +56,18 @@ TR_STRINGS = {
     "detail_max": "En Yüksek",
     "settings_server": "HARİTA SUNUCUSU",
     "server_osm": "OSM (Varsayılan)",
+    "server_desc": "Kendi sunucunuz veya çevrimdışı indirmeye izin veren sağlayıcı daha büyük alanları indirmenizi sağlar.",
     "server_change": "Sunucuyu Değiştir",
     "server_title": "Sunucu URL",
+    "offline_streets": "ÇEVRİMDİŞİ SOKAK İSİMLERİ",
+    "offline_streets_desc": "İnternet olmadan sokak isimlerini göstermek için bölgeniz için oluşturulmuş streets.bin dosyasını yükleyin (README'ye bakın).",
+    "import_streets_bin": "streets.bin İçe Aktar...",
+    "search_city_or_place": "Şehir veya yer ara",
+    "search": "Ara",
+    "offline_map_hint": "ÇEVRİMDIŞI HARİTA • ALANI ÇERÇEVEYE SIĞDIRMAK İÇİN HARİTAYI KAYDIRIN VE YAKINLAŞTIRIN",
+    "too_big_for_osm": "OpenStreetMap sunucuları için çok büyük (indirme başına en fazla 250 detaylı karoya izin verilir). Yakınlaştırın, detayı düşürün veya Ayarlar'dan kendi harita sunucunuzu ayarlayın.",
+    "download": "İndir",
+    "detail_prefix": "Detay:",
     "trip": "YOLCULUK",
     "driving": "SÜRÜŞ",
     "top_speed": "EN YÜKSEK HIZ",
@@ -103,6 +113,18 @@ TR_STRINGS = {
     "all_apps": "Tüm Uygulamalar",
     "choose_shortcut_app": "Kısayol Uygulaması Seç",
     "remove_shortcut": "Kısayolu Kaldır",
+}
+
+PHRASE_REPLACEMENTS = {
+    "Your own server or a provider that allows offline use lets you download bigger areas.": "Kendi sunucunuz veya çevrimdışı indirmeye izin veren sağlayıcı daha büyük alanları indirmenizi sağlar.",
+    "OFFLINE STREET NAMES": "ÇEVRİMDİŞİ SOKAK İSİMLERİ",
+    "Load a streets.bin built for your region (see the README) to show street names without internet.": "İnternet olmadan sokak isimlerini göstermek için bölgeniz için oluşturulmuş streets.bin dosyasını yükleyin (README'ye bakın).",
+    "Import streets.bin...": "streets.bin İçe Aktar...",
+    "Search a city or place": "Şehir veya yer ara",
+    "OFFLINE MAP · MOVE AND ZOOM THE MAP TO FIT THE AREA IN THE FRAME": "ÇEVRİMDIŞI HARİTA • ALANI ÇERÇEVEYE SIĞDIRMAK İÇİN HARİTAYI KAYDIRIN VE YAKINLAŞTIRIN",
+    "Too big for the OpenStreetMap servers (they allow 250 detailed tiles per download). Zoom in, lower the detail or set your own map server in Settings.": "OpenStreetMap sunucuları için çok büyük (indirme başına en fazla 250 detaylı karoya izin verilir). Yakınlaştırın, detayı düşürün veya Ayarlar'dan kendi harita sunucunuzu ayarlayın.",
+    "Search": "Ara",
+    "Download": "İndir",
 }
 
 
@@ -460,22 +482,13 @@ def inject_trip_reset_hooks(src: str) -> str:
     attached = False
     for line in lines:
         out.append(line)
-        if not attached and ("R.string.top_speed" in line or "R.string.trip" in line or "R.string.driving" in line or "R.string.total" in line):
-            m = re.search(r"\b([A-Za-z_][A-Za-z0-9_]*)\b", line)
-            if m:
-                indent = re.match(r"^[ \t]*", line).group(0)
-                out.append(f"{indent}if (getCurrentFocus() != null || true) {{ /* hook */ }}\n")
-    # Daha net yakalama: addView satırında top_speed/trip/driving/total veya alt panel değişkeni geçiyorsa ekle
-    out2 = []
-    for line in lines:
-        out2.append(line)
         if not attached and "addView(" in line and any(k in line for k in ("top_speed", "trip", "driving", "total", "stat", "km", "min")):
             m = re.match(r"^([ \t]*)([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*addView\s*\(\s*([^,;\)]+)", line)
             if m:
                 indent, _parent, child_expr = m.group(1), m.group(2), m.group(3).strip()
-                out2.append(f"{indent}bindTripRowReset({child_expr});\n")
+                out.append(f"{indent}bindTripRowReset({child_expr});\n")
                 attached = True
-    return "".join(out2)
+    return "".join(out)
 
 
 def patch_home_java():
@@ -891,7 +904,11 @@ def patch_remaining_strings(present_keys: set):
             if k not in present_keys:
                 escaped = tr.replace("\\", "\\\\").replace('"', '\\"')
                 new_txt = re.sub(rf"\bgetString\(\s*R\.string\.{re.escape(k)}\s*\)", f'"{escaped}"', new_txt)
-                new_txt = re.sub(rf"\bR.string.{re.escape(k)}\b", f'"{escaped}"', new_txt)
+                new_txt = re.sub(rf"\bR\.string\.{re.escape(k)}\b", f'"{escaped}"', new_txt)
+        for eng, tr in PHRASE_REPLACEMENTS.items():
+            eng_esc = re.escape(eng).replace(r"\ ", r"\s+")
+            tr_esc = tr.replace("\\", "\\\\").replace('"', '\\"')
+            new_txt = re.sub(rf'"{eng_esc}"', f'"{tr_esc}"', new_txt)
         if new_txt != txt:
             path.write_text(new_txt, encoding="utf-8")
 
