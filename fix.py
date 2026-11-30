@@ -153,6 +153,9 @@ PHRASE_REPLACEMENTS = {
     "Download": "İndir",
 }
 
+MARKER_START = "/* __FIX_PY_BLOCK_START__ */"
+MARKER_END = "/* __FIX_PY_BLOCK_END__ */"
+
 
 def find_home_class_closing_brace(src: str) -> int:
     m = re.search(r"\bclass\s+Home\b[^{]*\{", src)
@@ -209,17 +212,23 @@ def find_home_class_closing_brace(src: str) -> int:
     return src.rfind("}")
 
 
-def insert_into_home_class(src: str, block: str) -> str:
+def replace_or_insert_block(src: str, tag: str, block: str) -> str:
+    start_tok = f"{MARKER_START} {tag} */"
+    end_tok = f"{MARKER_END} {tag} */"
+    wrapped = f"\n{start_tok}\n{block.strip()}\n{end_tok}\n"
+    s_idx = src.find(start_tok)
+    e_idx = src.find(end_tok)
+    if s_idx != -1 and e_idx != -1 and e_idx >= s_idx:
+        return src[:s_idx] + wrapped.strip() + src[e_idx + len(end_tok):]
     idx = find_home_class_closing_brace(src)
     if idx != -1:
-        return src[:idx] + "\n" + block + "\n" + src[idx:]
-    return src + "\n" + block
+        return src[:idx] + wrapped + src[idx:]
+    return src + wrapped
 
 
 def to_android_xml_text(val: str) -> str:
     cleaned = val.replace("\\", "")
-    escaped = escape(cleaned, entities={"'": "\\'", '"': '\\"'})
-    return escaped
+    return escape(cleaned, entities={"'": "\\'", '"': '\\"'})
 
 
 def clean_transparent_bg(img_path: Path):
@@ -562,14 +571,14 @@ def inject_weather_fx_hooks(src: str) -> str:
         android.graphics.Rect b = getBounds();
         float w = b.width(), h = b.height();
         if (w <= 0 || h <= 0) return;
-        float cx = b.left + w * 0.56f, cy = b.top + h * 0.44f;
-        float r = Math.min(w, h) * 0.28f;
+        float cx = b.left + w * 0.50f, cy = b.top + h * 0.44f;
+        float r = Math.min(w, h) * 0.27f;
         int hr = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
         boolean isNight = (hr >= 18 || hr < 6);
-        boolean isRain = s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("fırtına") || s.contains("rain") || s.contains("drizzle") || s.contains("shower") || s.contains("thunder");
-        boolean isSnow = s.contains("kar") || s.contains("snow");
-        boolean isFog = s.contains("sis") || s.contains("fog") || s.contains("mist");
-        boolean isCloud = s.contains("bulut") || s.contains("kapalı") || s.contains("cloud") || s.contains("overcast");
+        boolean isRain = s.contains("rain") || s.contains("storm") || s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("fırtına");
+        boolean isSnow = s.contains("snow") || s.contains("kar");
+        boolean isFog = s.contains("fog") || s.contains("sis");
+        boolean isCloud = s.contains("cloud") || s.contains("bulut") || s.contains("kapalı");
 
         p.setStyle(Paint.Style.FILL);
         p.setColor(isNight ? 0xFF0F172A : (isRain ? 0xFF1E293B : 0xFF1D3F72));
@@ -578,36 +587,36 @@ def inject_weather_fx_hooks(src: str) -> str:
 
         if (!isRain && !isSnow && !isFog && !isCloud) {
           p.setColor(isNight ? 0xFFFEF08A : 0xFFFFDB58);
-          c.drawCircle(cx + r * 0.22f, cy - r * 0.12f, r * 0.68f, p);
+          c.drawCircle(cx, cy, r * 0.72f, p);
         } else if (isCloud && !isRain && !isSnow && !isFog) {
           p.setColor(isNight ? 0xFFFEF08A : 0xFFFFDB58);
-          c.drawCircle(b.left + w * 0.68f, b.top + h * 0.34f, r * 0.48f, p);
+          c.drawCircle(b.left + w * 0.68f, b.top + h * 0.34f, r * 0.46f, p);
         }
 
         if (!isFog || isCloud || isRain || isSnow) {
-          float ccx = b.left + w * 0.46f, ccy = b.top + h * 0.50f;
+          float ccx = b.left + w * 0.50f, ccy = b.top + h * 0.46f;
           p.setColor(isRain ? 0xFF94A3B8 : 0xFFFFFFFF);
-          c.drawCircle(ccx - r * 0.45f, ccy + r * 0.05f, r * 0.46f, p);
-          c.drawCircle(ccx + r * 0.45f, ccy + r * 0.08f, r * 0.42f, p);
-          c.drawCircle(ccx, ccy - r * 0.14f, r * 0.58f, p);
-          c.drawRoundRect(new android.graphics.RectF(ccx - r * 0.72f, ccy - r * 0.05f, ccx + r * 0.72f, ccy + r * 0.45f), r * 0.25f, r * 0.25f, p);
+          c.drawCircle(ccx - r * 0.48f, ccy + r * 0.06f, r * 0.46f, p);
+          c.drawCircle(ccx + r * 0.48f, ccy + r * 0.08f, r * 0.42f, p);
+          c.drawCircle(ccx, ccy - r * 0.16f, r * 0.58f, p);
+          c.drawRoundRect(new android.graphics.RectF(ccx - r * 0.74f, ccy - r * 0.04f, ccx + r * 0.74f, ccy + r * 0.44f), r * 0.25f, r * 0.25f, p);
         }
 
         if (isRain) {
           p.setColor(0xFF38BDF8);
-          p.setStrokeWidth(dp(2.8f));
+          p.setStrokeWidth(dp(3.0f));
           p.setStrokeCap(Paint.Cap.ROUND);
-          float ry0 = b.top + h * 0.62f, ry1 = b.top + h * 0.84f;
+          float ry0 = b.top + h * 0.62f, ry1 = b.top + h * 0.85f;
           for (int k = -1; k <= 1; k++) {
-            float rx = b.left + w * 0.46f + k * dp(9);
-            c.drawLine(rx, ry0, rx - dp(3), ry1, p);
+            float rx = b.left + w * 0.50f + k * dp(10);
+            c.drawLine(rx, ry0, rx - dp(3.5f), ry1, p);
           }
         } else if (isSnow) {
           p.setColor(0xFFFFFFFF);
           float sy = b.top + h * 0.75f;
           for (int k = -1; k <= 1; k++) {
-            float sx = b.left + w * 0.46f + k * dp(9);
-            c.drawCircle(sx, sy, dp(3.0f), p);
+            float sx = b.left + w * 0.50f + k * dp(10);
+            c.drawCircle(sx, sy, dp(3.2f), p);
           }
         }
       }
@@ -639,42 +648,21 @@ def inject_weather_fx_hooks(src: str) -> str:
       mode = RoadMotionView.FX_FOG;
     }
     roadView.setWeatherMode(mode);
-    roadView.bringToFront();
-    if (carImg != null) carImg.bringToFront();
+    roadView.invalidate();
+    if (carImg != null) {
+      carImg.bringToFront();
+      carImg.invalidate();
+    }
   }
 """
-    src = re.sub(
-        r"\n  android\.graphics\.drawable\.Drawable resolve3dWeatherDrawable\(String s\) \{[\s\S]*?\n  \}\n",
-        "\n",
-        src,
-        count=1,
-    )
-    src = re.sub(
-        r"\n  android\.graphics\.drawable\.Drawable createWeatherBadgeDrawable\(final String s\) \{[\s\S]*?\n    \};\n  \}\n",
-        "\n",
-        src,
-        count=1,
-    )
-    src = re.sub(
-        r"\n  void syncWeatherIconKind\(String s\) \{[\s\S]*?\n  \}\n",
-        "\n",
-        src,
-        count=1,
-    )
-    src = re.sub(
-        r"\n  void syncWeatherFxFromLabel\(CharSequence label\) \{[\s\S]*?\n  \}\n",
-        "\n",
-        src,
-        count=1,
-    )
-    src = insert_into_home_class(src, hook_helper)
+    src = replace_or_insert_block(src, "WEATHER_FX_HOOKS", hook_helper)
 
     if "syncWeatherFxFromLabel(" not in src:
         lines = src.splitlines(keepends=True)
         out = []
         for line in lines:
             out.append(line)
-            if "wSub.setText(" in line or "wSub.append(" in line:
+            if "wSub" in line and ("setText(" in line or "append(" in line or "setIfChanged(" in line):
                 indent = re.match(r"^[ \t]*", line).group(0)
                 out.append(f"{indent}syncWeatherFxFromLabel(wSub != null ? wSub.getText() : null);\n")
         src = "".join(out)
@@ -682,9 +670,6 @@ def inject_weather_fx_hooks(src: str) -> str:
 
 
 def inject_trip_reset_hooks(src: str) -> str:
-    if "confirmResetTripStats(" in src:
-        return src
-
     reset_helper = """
   void confirmResetTripStats() {
     AlertDialog d = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -786,25 +771,26 @@ def inject_trip_reset_hooks(src: str) -> str:
     }
   }
 """
-    src = insert_into_home_class(src, reset_helper)
+    src = replace_or_insert_block(src, "TRIP_RESET_HOOKS", reset_helper)
 
-    lines = src.splitlines(keepends=True)
-    out = []
-    attached = False
-    for line in lines:
-        out.append(line)
-        if not attached and "addView(" in line and any(k in line for k in ("top_speed", "trip", "driving", "total", "stat", "km", "min")):
-            m = re.match(r"^([ \t]*)([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*addView\s*\(\s*([^,;\)]+)", line)
-            if m:
-                indent, _parent, child_expr = m.group(1), m.group(2), m.group(3).strip()
-                out.append(f"{indent}bindTripRowReset({child_expr});\n")
-                attached = True
-    return "".join(out)
+    if "bindTripRowReset(" not in src:
+        lines = src.splitlines(keepends=True)
+        out = []
+        attached = False
+        for line in lines:
+            out.append(line)
+            if not attached and "addView(" in line and any(k in line for k in ("top_speed", "trip", "driving", "total", "stat", "km", "min")):
+                m = re.match(r"^([ \t]*)([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*addView\s*\(\s*([^,;\)]+)", line)
+                if m:
+                    indent, _parent, child_expr = m.group(1), m.group(2), m.group(3).strip()
+                    out.append(f"{indent}bindTripRowReset({child_expr});\n")
+                    attached = True
+        src = "".join(out)
+    return src
 
 
 def inject_hybrid_nav(src: str) -> str:
-    if "void openWhereToDialog()" not in src:
-        nav_block = """
+    nav_block = """
   static class NavStep {
     final GeoPoint loc;
     final String instruction;
@@ -1395,7 +1381,7 @@ def inject_hybrid_nav(src: str) -> str:
     }
   }
 """
-        src = insert_into_home_class(src, nav_block)
+    src = replace_or_insert_block(src, "HYBRID_NAV", nav_block)
 
     if "9401" not in src and "protected void onDestroy()" in src:
         act_hooks = """
@@ -1469,11 +1455,15 @@ def patch_home_java():
       roadView.setSpeedMps(moving ? mps : 0f);
       roadView.setHeadlightGlow(moving);
     }
+    if (carImg != null) {
+      carImg.bringToFront();
+    }
     if (moving != carMoving) {
       carMoving = moving;
       if (carImg != null && !new File(getFilesDir(), CAR_PHOTO).isFile()) {
         int resId = getResources().getIdentifier(moving ? "car_on" : "car_off", "drawable", getPackageName());
         carImg.setImageResource(resId != 0 ? resId : R.drawable.car_generic);
+        carImg.bringToFront();
       }
     }
   }
@@ -1495,11 +1485,11 @@ def patch_home_java():
     final Path roadPath = new Path();
     final android.graphics.RectF shadowRect = new android.graphics.RectF();
     final java.util.Random rng = new java.util.Random(42L);
-    final float[] px = new float[60];
-    final float[] py = new float[60];
-    final float[] pSpeed = new float[60];
-    final float[] pSize = new float[60];
-    final float[] pPhase = new float[60];
+    final float[] px = new float[64];
+    final float[] py = new float[64];
+    final float[] pSpeed = new float[64];
+    final float[] pSize = new float[64];
+    final float[] pPhase = new float[64];
     float phase = 0f, speedMps = 0f;
     int weatherMode = FX_NONE;
     boolean headlightGlow = false;
@@ -1516,11 +1506,11 @@ def patch_home_java():
       centerDash.setStyle(Paint.Style.STROKE);
       centerDash.setStrokeCap(Paint.Cap.ROUND);
 
-      rainPaint.setColor(0xE07DD3FC);
+      rainPaint.setColor(0xF07DD3FC);
       rainPaint.setStyle(Paint.Style.STROKE);
       rainPaint.setStrokeCap(Paint.Cap.ROUND);
 
-      snowPaint.setColor(0xF0FFFFFF);
+      snowPaint.setColor(0xF5FFFFFF);
       snowPaint.setStyle(Paint.Style.FILL);
 
       fogPaint.setStyle(Paint.Style.FILL);
@@ -1528,8 +1518,8 @@ def patch_home_java():
       for (int i = 0; i < px.length; i++) {
         px[i] = rng.nextFloat();
         py[i] = rng.nextFloat();
-        pSpeed[i] = 0.75f + rng.nextFloat() * 0.85f;
-        pSize[i] = 0.75f + rng.nextFloat() * 0.75f;
+        pSpeed[i] = 0.8f + rng.nextFloat() * 0.85f;
+        pSize[i] = 0.8f + rng.nextFloat() * 0.7f;
         pPhase[i] = rng.nextFloat() * 6.2831853f;
       }
     }
@@ -1552,7 +1542,10 @@ def patch_home_java():
     void setWeatherMode(int mode) {
       weatherMode = mode;
       lastFrame = SystemClock.uptimeMillis();
-      postInvalidateOnAnimation();
+      invalidate();
+      if (mode != FX_NONE) {
+        postInvalidateOnAnimation();
+      }
     }
 
     @Override protected void onDraw(Canvas cv) {
@@ -1627,15 +1620,15 @@ def patch_home_java():
         fogPaint.setShader(lg);
         cv.drawRect(0f, 0f, w, h, fogPaint);
       } else if (weatherMode == FX_RAIN) {
-        rainPaint.setStrokeWidth(dp(2.4f));
-        float tilt = dp(5.5f) + Math.min(dp(6f), speedMps * 0.35f);
-        int count = 46;
+        rainPaint.setStrokeWidth(dp(2.6f));
+        float tilt = dp(6.0f) + Math.min(dp(6f), speedMps * 0.35f);
+        int count = 52;
         for (int i = 0; i < count; i++) {
           float x = px[i] * w;
           float y = py[i] * h;
-          float len = dp(18f) * pSize[i];
+          float len = dp(20f) * pSize[i];
           cv.drawLine(x, y, x - tilt, y + len, rainPaint);
-          py[i] += dt * (1.15f + pSpeed[i] * 0.95f);
+          py[i] += dt * (1.25f + pSpeed[i] * 0.95f);
           px[i] -= dt * (0.06f + speedMps * 0.004f);
           if (py[i] > 1.05f) {
             py[i] = -0.05f;
@@ -1644,13 +1637,13 @@ def patch_home_java():
           if (px[i] < -0.05f) px[i] = 1.05f;
         }
       } else if (weatherMode == FX_SNOW) {
-        int count = 34;
+        int count = 38;
         for (int i = 0; i < count; i++) {
           pPhase[i] += dt * (1.8f + pSpeed[i]);
           float sway = (float) Math.sin(pPhase[i]) * dp(9f);
           float x = px[i] * w + sway;
           float y = py[i] * h;
-          cv.drawCircle(x, y, dp(2.8f) * pSize[i], snowPaint);
+          cv.drawCircle(x, y, dp(3.0f) * pSize[i], snowPaint);
           py[i] += dt * (0.28f + pSpeed[i] * 0.24f);
           if (py[i] > 1.05f) {
             py[i] = -0.05f;
@@ -1673,20 +1666,12 @@ def patch_home_java():
     }
   }
 """
-        if "class RoadMotionView" not in src:
-            src = insert_into_home_class(src, road_motion)
-        else:
-            src = re.sub(
-                r"\n  class RoadMotionView extends View \{[\s\S]*?\n  \}\n",
-                "\n" + road_motion.split("  class RoadMotionView extends View {")[1][:-2] + "\n",
-                src,
-                count=1,
-            )
+        src = replace_or_insert_block(src, "ROAD_MOTION_VIEW", road_motion)
 
         if "stage.addView(roadView" not in src:
             src = re.sub(
                 r"([ \t]*)stage\.addView\(\s*carImg\b([^\n]*\);)",
-                r"\1stage.addView(carImg\2\n\1carImg.setTranslationY(dp(44));\n\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));",
+                r"\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));\n\1stage.addView(carImg\2\n\1carImg.setTranslationY(dp(44));\n\1carImg.bringToFront();",
                 src,
                 count=1,
             )
@@ -1739,8 +1724,8 @@ def patch_home_java():
     return card;
   }
 """
-        if "View buildWinterWidget()" not in src:
-            src = insert_into_home_class(src, winter_widget_method)
+        src = replace_or_insert_block(src, "WINTER_WIDGET", winter_widget_method)
+        if "buildWinterWidget()" not in src:
             src = src.replace(
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(136)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(138));\n    wlp.topMargin = dp(10);\n    right.addView(buildWinterWidget(), wlp);",
@@ -1829,8 +1814,8 @@ def patch_home_java():
     return q;
   }
 """
-        if "View buildQuickPlusTile()" not in src:
-            src = insert_into_home_class(src, plus_tile_helper)
+        src = replace_or_insert_block(src, "QUICK_PLUS_TILE", plus_tile_helper)
+        if "buildQuickPlusTile();" not in src:
             src = replace_status_tile_block(src)
 
         src = fix_status_sublabels_layout(src)
