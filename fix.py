@@ -155,7 +155,7 @@ PHRASE_REPLACEMENTS = {
 
 
 def find_home_class_close_index(src: str) -> int:
-    m = re.search(r"\bclass\s+Home\b[^{]*\{", src)
+    m = re.search(r"(?:^|\n)[ \t]*(?:public\s+|final\s+|abstract\s+)*class\s+Home\b[^{]*\{", src)
     if not m:
         return src.rfind("}")
     depth = 0
