@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
+import math
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from xml.sax.saxutils import escape
 
 try:
-    from PIL import Image
+    from PIL import Image, ImageDraw, ImageFilter
 except ImportError:
     Image = None
+    ImageDraw = None
+    ImageFilter = None
 
 ROOT = Path(".")
 
@@ -198,6 +201,153 @@ def clean_transparent_bg(img_path: Path):
     im.save(img_path, "PNG")
 
 
+def _make_3d_sphere(size: int, cx: float, cy: float, radius: float, c_hi, c_mid, c_lo) -> "Image.Image":
+    layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    px = layer.load()
+    r2 = radius * radius
+    light_x = cx - radius * 0.34
+    light_y = cy - radius * 0.38
+    for y in range(max(0, int(cy - radius - 2)), min(size, int(cy + radius + 3))):
+        dy = y - cy
+        for x in range(max(0, int(cx - radius - 2)), min(size, int(cx + radius + 3))):
+            dx = x - cx
+            d2 = dx * dx + dy * dy
+            if d2 <= r2:
+                dist = math.sqrt(d2) / max(1.0, radius)
+                ldx = (x - light_x) / max(1.0, radius * 1.45)
+                ldy = (y - light_y) / max(1.0, radius * 1.45)
+                t = max(0.0, min(1.0, (math.sqrt(ldx * ldx + ldy * ldy) * 0.72 + dist * 0.28)))
+                if t < 0.5:
+                    k = t / 0.5
+                    r = int(c_hi[0] + (c_mid[0] - c_hi[0]) * k)
+                    g = int(c_hi[1] + (c_mid[1] - c_hi[1]) * k)
+                    b = int(c_hi[2] + (c_mid[2] - c_hi[2]) * k)
+                else:
+                    k = (t - 0.5) / 0.5
+                    r = int(c_mid[0] + (c_lo[0] - c_mid[0]) * k)
+                    g = int(c_mid[1] + (c_lo[1] - c_mid[1]) * k)
+                    b = int(c_mid[2] + (c_lo[2] - c_mid[2]) * k)
+                edge_aa = 1.0
+                if radius - math.sqrt(d2) < 1.5:
+                    edge_aa = max(0.0, (radius - math.sqrt(d2)) / 1.5)
+                px[x, y] = (r, g, b, int(255 * edge_aa))
+    return layer
+
+
+def _render_3d_weather_icon(kind: str, out_path: Path):
+    if Image is None or ImageDraw is None:
+        return
+    S = 256
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+
+    # Yumuşak dış hale / 3D zemin gölgesi
+    shadow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    sdraw = ImageDraw.Draw(shadow)
+    sdraw.ellipse((44, 184, 212, 226), fill=(10, 15, 30, 110))
+    if ImageFilter:
+        shadow = shadow.filter(ImageFilter.GaussianBlur(10))
+    img = Image.alpha_composite(img, shadow)
+
+    if kind == "sun":
+        # Işınlar
+        rays = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+        rdraw = ImageDraw.Draw(rays)
+        cx, cy = 128.0, 122.0
+        for i in range(12):
+            ang = i * (2.0 * math.pi / 12.0)
+            x1 = cx + math.cos(ang) * 74.0
+            y1 = cy + math.sin(ang) * 74.0
+            x2 = cx + math.cos(ang) * 98.0
+            y2 = cy + math.sin(ang) * 98.0
+            rdraw.line((x1, y1, x2, y2), fill=(255, 214, 70, 235), width=11)
+        if ImageFilter:
+            rays = rays.filter(ImageFilter.GaussianBlur(1.5))
+        img = Image.alpha_composite(img, rays)
+        sun_ball = _make_3d_sphere(S, cx, cy, 62.0, (255, 250, 195), (251, 191, 36), (234, 88, 12))
+        img = Image.alpha_composite(img, sun_ball)
+    else:
+        dark_cloud = kind in ("rain", "storm")
+        if dark_cloud:
+            c_hi, c_mid, c_lo = (186, 204, 226), (100, 116, 139), (51, 65, 85)
+        elif kind == "fog":
+            c_hi, c_mid, c_lo = (241, 245, 249), (186, 198, 212), (130, 145, 165)
+        else:
+            c_hi, c_mid, c_lo = (255, 255, 255), (226, 236, 248), (168, 184, 206)
+
+        if kind in ("rain", "storm", "snow"):
+            # Arkada hafif altın güneş ucu
+            sun_peek = _make_3d_sphere(S, 168.0, 84.0, 34.0, (255, 245, 175), (250, 204, 21), (234, 88, 12))
+            img = Image.alpha_composite(img, sun_peek)
+
+        # 3D Bulut küreleri + alt gövde
+        parts = [
+            _make_3d_sphere(S, 92.0, 118.0, 42.0, c_hi, c_mid, c_lo),
+            _make_3d_sphere(S, 164.0, 120.0, 40.0, c_hi, c_mid, c_lo),
+            _make_3d_sphere(S, 130.0, 94.0, 52.0, c_hi, c_mid, c_lo),
+        ]
+        for p in parts:
+            img = Image.alpha_composite(img, p)
+
+        base_bar = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+        bdraw = ImageDraw.Draw(base_bar)
+        bdraw.rounded_rectangle((78, 108, 178, 156), radius=24, fill=c_mid)
+        hi_bar = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+        hdraw = ImageDraw.Draw(hi_bar)
+        hdraw.rounded_rectangle((84, 112, 172, 128), radius=8, fill=(c_hi[0], c_hi[1], c_hi[2], 140))
+        if ImageFilter:
+            hi_bar = hi_bar.filter(ImageFilter.GaussianBlur(2))
+        img = Image.alpha_composite(img, base_bar)
+        img = Image.alpha_composite(img, hi_bar)
+
+        if kind in ("rain", "storm"):
+            for rx, ry in ((96.0, 178.0), (128.0, 186.0), (160.0, 176.0)):
+                drop = _make_3d_sphere(S, rx, ry, 13.0, (186, 230, 253), (56, 189, 248), (2, 132, 199))
+                img = Image.alpha_composite(img, drop)
+        if kind == "storm":
+            bolt = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+            ldraw = ImageDraw.Draw(bolt)
+            ldraw.polygon([(134, 142), (112, 182), (130, 182), (118, 216), (152, 172), (133, 172)],
+                          fill=(250, 204, 21, 255))
+            img = Image.alpha_composite(img, bolt)
+        elif kind == "snow":
+            for sx, sy in ((98.0, 182.0), (130.0, 190.0), (162.0, 180.0)):
+                flake = _make_3d_sphere(S, sx, sy, 10.0, (255, 255, 255), (224, 242, 254), (147, 197, 253))
+                img = Image.alpha_composite(img, flake)
+        elif kind == "fog":
+            fog_layer = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+            fdraw = ImageDraw.Draw(fog_layer)
+            fdraw.rounded_rectangle((66, 164, 190, 178), radius=7, fill=(241, 245, 249, 210))
+            fdraw.rounded_rectangle((78, 186, 178, 198), radius=6, fill=(203, 213, 225, 190))
+            if ImageFilter:
+                fog_layer = fog_layer.filter(ImageFilter.GaussianBlur(1.5))
+            img = Image.alpha_composite(img, fog_layer)
+
+    out_path.write_bytes(b"")
+    img.save(out_path, "PNG")
+
+
+def sync_3d_weather_assets():
+    if Image is None:
+        return
+    res_dirs = [p for p in ROOT.rglob("res") if p.is_dir() and "build" not in p.parts]
+    drawable_dirs = [p for p in ROOT.rglob("drawable*") if p.is_dir() and "build" not in p.parts]
+    if not drawable_dirs and res_dirs:
+        dd = res_dirs[0] / "drawable"
+        dd.mkdir(parents=True, exist_ok=True)
+        drawable_dirs = [dd]
+    icon_map = {
+        "weather_3d_sun.png": "sun",
+        "weather_3d_cloud.png": "cloud",
+        "weather_3d_rain.png": "rain",
+        "weather_3d_storm.png": "storm",
+        "weather_3d_snow.png": "snow",
+        "weather_3d_fog.png": "fog",
+    }
+    for dd in drawable_dirs:
+        for fname, kind in icon_map.items():
+            _render_3d_weather_icon(kind, dd / fname)
+
+
 def sync_car_assets():
     targets = []
     for name in ("car_off.png", "car_on.png", "car_generic.png"):
@@ -307,52 +457,75 @@ def replace_status_tile_block(src: str) -> str:
 
 
 def inject_weather_fx_hooks(src: str) -> str:
-    if "syncWeatherFxFromLabel(" in src:
-        return src
-
     hook_helper = """
+  android.graphics.drawable.Drawable resolve3dWeatherDrawable(String s) {
+    String name = "weather_3d_sun";
+    if (s.contains("kar") || s.contains("snow")) name = "weather_3d_snow";
+    else if (s.contains("fırtına") || s.contains("thunder")) name = "weather_3d_storm";
+    else if (s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("rain") || s.contains("drizzle") || s.contains("shower")) name = "weather_3d_rain";
+    else if (s.contains("sis") || s.contains("fog") || s.contains("mist")) name = "weather_3d_fog";
+    else if (s.contains("bulut") || s.contains("kapalı") || s.contains("cloud") || s.contains("overcast")) name = "weather_3d_cloud";
+    int resId = getResources().getIdentifier(name, "drawable", getPackageName());
+    if (resId != 0) {
+      android.graphics.drawable.Drawable d = getResources().getDrawable(resId, getTheme());
+      if (d != null) return d;
+    }
+    return createWeatherBadgeDrawable(s);
+  }
+
   android.graphics.drawable.Drawable createWeatherBadgeDrawable(final String s) {
     return new android.graphics.drawable.Drawable() {
       final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
       @Override public void draw(Canvas c) {
         android.graphics.Rect b = getBounds();
         float cx = b.exactCenterX(), cy = b.exactCenterY();
-        float r = Math.min(b.width(), b.height()) * 0.38f;
-        p.setColor(0xFFFFFFFF);
-        p.setStrokeWidth(dp(2.4f));
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeCap(Paint.Cap.ROUND);
+        float r = Math.min(b.width(), b.height()) * 0.42f;
         if (s.contains("kar") || s.contains("snow")) {
+          p.setColor(0xFFFFFFFF);
           p.setStyle(Paint.Style.FILL);
-          c.drawCircle(cx, cy, r * 0.85f, p);
-          c.drawCircle(cx - r * 0.6f, cy + r * 0.35f, r * 0.45f, p);
-          c.drawCircle(cx + r * 0.6f, cy + r * 0.35f, r * 0.45f, p);
+          c.drawCircle(cx, cy - r * 0.1f, r * 0.65f, p);
+          c.drawCircle(cx - r * 0.45f, cy + r * 0.55f, r * 0.24f, p);
+          c.drawCircle(cx + r * 0.45f, cy + r * 0.55f, r * 0.24f, p);
         } else if (s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("fırtına") || s.contains("rain") || s.contains("drizzle") || s.contains("shower") || s.contains("thunder")) {
+          p.setColor(0xFFE2E8F0);
           p.setStyle(Paint.Style.FILL);
-          c.drawCircle(cx, cy - r * 0.2f, r * 0.72f, p);
+          c.drawCircle(cx - r * 0.35f, cy - r * 0.22f, r * 0.48f, p);
+          c.drawCircle(cx + r * 0.35f, cy - r * 0.22f, r * 0.44f, p);
+          c.drawCircle(cx, cy - r * 0.38f, r * 0.56f, p);
+          p.setColor(0xFF38BDF8);
+          p.setStrokeWidth(dp(3.0f));
           p.setStyle(Paint.Style.STROKE);
-          c.drawLine(cx - r * 0.4f, cy + r * 0.45f, cx - r * 0.6f, cy + r * 0.95f, p);
-          c.drawLine(cx + r * 0.1f, cy + r * 0.45f, cx - r * 0.1f, cy + r * 0.95f, p);
-          c.drawLine(cx + r * 0.6f, cy + r * 0.45f, cx + r * 0.4f, cy + r * 0.95f, p);
+          p.setStrokeCap(Paint.Cap.ROUND);
+          c.drawLine(cx - r * 0.4f, cy + r * 0.35f, cx - r * 0.55f, cy + r * 0.85f, p);
+          c.drawLine(cx + r * 0.1f, cy + r * 0.35f, cx - r * 0.05f, cy + r * 0.85f, p);
+          c.drawLine(cx + r * 0.6f, cy + r * 0.35f, cx + r * 0.45f, cy + r * 0.85f, p);
         } else if (s.contains("sis") || s.contains("fog") || s.contains("mist")) {
-          c.drawLine(cx - r, cy - r * 0.4f, cx + r, cy - r * 0.4f, p);
-          c.drawLine(cx - r * 0.8f, cy + r * 0.1f, cx + r * 0.8f, cy + r * 0.1f, p);
-          c.drawLine(cx - r, cy + r * 0.6f, cx + r, cy + r * 0.6f, p);
+          p.setColor(0xFFE2E8F0);
+          p.setStrokeWidth(dp(3.5f));
+          p.setStyle(Paint.Style.STROKE);
+          p.setStrokeCap(Paint.Cap.ROUND);
+          c.drawLine(cx - r * 0.9f, cy - r * 0.35f, cx + r * 0.9f, cy - r * 0.35f, p);
+          c.drawLine(cx - r * 0.75f, cy + r * 0.1f, cx + r * 0.75f, cy + r * 0.1f, p);
+          c.drawLine(cx - r * 0.9f, cy + r * 0.55f, cx + r * 0.9f, cy + r * 0.55f, p);
         } else if (s.contains("bulut") || s.contains("kapalı") || s.contains("cloud") || s.contains("overcast")) {
+          p.setColor(0xFFF8FAFC);
           p.setStyle(Paint.Style.FILL);
-          c.drawCircle(cx - r * 0.35f, cy + r * 0.1f, r * 0.55f, p);
-          c.drawCircle(cx + r * 0.35f, cy + r * 0.1f, r * 0.5f, p);
-          c.drawCircle(cx, cy - r * 0.15f, r * 0.65f, p);
+          c.drawCircle(cx - r * 0.35f, cy + r * 0.1f, r * 0.52f, p);
+          c.drawCircle(cx + r * 0.35f, cy + r * 0.1f, r * 0.48f, p);
+          c.drawCircle(cx, cy - r * 0.15f, r * 0.62f, p);
         } else {
+          p.setColor(0xFFFACC15);
           p.setStyle(Paint.Style.FILL);
           c.drawCircle(cx, cy, r * 0.65f, p);
+          p.setColor(0xFFFEF08A);
+          p.setStrokeWidth(dp(2.6f));
           p.setStyle(Paint.Style.STROKE);
           for (int k = 0; k < 8; k++) {
             double ang = k * Math.PI / 4.0;
-            float x1 = cx + (float) Math.cos(ang) * r * 0.85f;
-            float y1 = cy + (float) Math.sin(ang) * r * 0.85f;
-            float x2 = cx + (float) Math.cos(ang) * r * 1.15f;
-            float y2 = cy + (float) Math.sin(ang) * r * 1.15f;
+            float x1 = cx + (float) Math.cos(ang) * r * 0.82f;
+            float y1 = cy + (float) Math.sin(ang) * r * 0.82f;
+            float x2 = cx + (float) Math.cos(ang) * r * 1.12f;
+            float y2 = cy + (float) Math.sin(ang) * r * 1.12f;
             c.drawLine(x1, y1, x2, y2, p);
           }
         }
@@ -365,13 +538,9 @@ def inject_weather_fx_hooks(src: str) -> str:
 
   void syncWeatherIconKind(String s) {
     if (winterIconView != null) {
-      int badgeBg = 0xFFF59E0B;
-      if (s.contains("kar") || s.contains("snow")) badgeBg = 0xFF38BDF8;
-      else if (s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("fırtına") || s.contains("rain") || s.contains("drizzle") || s.contains("shower") || s.contains("thunder")) badgeBg = 0xFF0284C7;
-      else if (s.contains("sis") || s.contains("fog") || s.contains("mist")) badgeBg = 0xFF64748B;
-      else if (s.contains("bulut") || s.contains("kapalı") || s.contains("cloud") || s.contains("overcast")) badgeBg = 0xFF475569;
-      winterIconView.setBackground(circleBg(badgeBg));
-      winterIconView.setImageDrawable(createWeatherBadgeDrawable(s));
+      winterIconView.setBackground(null);
+      winterIconView.setPadding(0, 0, 0, 0);
+      winterIconView.setImageDrawable(resolve3dWeatherDrawable(s));
       winterIconView.invalidate();
     }
   }
@@ -391,16 +560,19 @@ def inject_weather_fx_hooks(src: str) -> str:
     roadView.setWeatherMode(mode);
   }
 """
-    src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", hook_helper + r"\n  \1", src, count=1)
+    if "resolve3dWeatherDrawable(" not in src:
+        src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", hook_helper + r"\n  \1", src, count=1)
 
-    lines = src.splitlines(keepends=True)
-    out = []
-    for line in lines:
-        out.append(line)
-        if "wSub.setText(" in line or "wSub.append(" in line:
-            indent = re.match(r"^[ \t]*", line).group(0)
-            out.append(f"{indent}syncWeatherFxFromLabel(wSub != null ? wSub.getText() : null);\n")
-    return "".join(out)
+    if "syncWeatherFxFromLabel(" not in src:
+        lines = src.splitlines(keepends=True)
+        out = []
+        for line in lines:
+            out.append(line)
+            if "wSub.setText(" in line or "wSub.append(" in line:
+                indent = re.match(r"^[ \t]*", line).group(0)
+                out.append(f"{indent}syncWeatherFxFromLabel(wSub != null ? wSub.getText() : null);\n")
+        src = "".join(out)
+    return src
 
 
 def inject_trip_reset_hooks(src: str) -> str:
@@ -1425,21 +1597,20 @@ def patch_home_java():
     LinearLayout card = new LinearLayout(this);
     card.setOrientation(LinearLayout.HORIZONTAL);
     card.setGravity(Gravity.CENTER_VERTICAL);
-    card.setPadding(dp(18), dp(12), dp(20), dp(12));
+    card.setPadding(dp(16), dp(10), dp(20), dp(10));
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(0xFF831843);
     bg.setCornerRadius(dp(22));
     card.setBackground(bg);
 
     winterIconView = new ImageView(this);
-    winterIconView.setBackground(circleBg(0xFFF59E0B));
-    winterIconView.setImageDrawable(createWeatherBadgeDrawable(""));
-    winterIconView.setPadding(dp(6), dp(6), dp(6), dp(6));
-    card.addView(winterIconView, new LinearLayout.LayoutParams(dp(56), dp(56)));
+    winterIconView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+    winterIconView.setImageDrawable(resolve3dWeatherDrawable(""));
+    card.addView(winterIconView, new LinearLayout.LayoutParams(dp(68), dp(68)));
 
     LinearLayout texts = new LinearLayout(this);
     texts.setOrientation(LinearLayout.VERTICAL);
-    texts.setPadding(dp(14), 0, dp(8), 0);
+    texts.setPadding(dp(12), 0, dp(8), 0);
     wSub = text(20, TXT, "sans-serif-black");
     wSub.setText(R.string.weather_searching);
     texts.addView(wSub);
@@ -1598,6 +1769,7 @@ def patch_remaining_strings(present_keys: set):
 
 
 def main():
+    sync_3d_weather_assets()
     sync_car_assets()
     present_keys = patch_strings_xml()
     patch_home_java()
