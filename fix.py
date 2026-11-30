@@ -638,7 +638,8 @@ def inject_weather_fx_hooks(src: str) -> str:
     roadView.setWeatherMode(mode);
   }
 """
-    if "resolve3dWeatherDrawable(" not in src:
+    has_def = re.search(r"\bDrawable\s+resolve3dWeatherDrawable\s*\(", src) is not None
+    if not has_def:
         src = insert_into_home_class(src, hook_helper)
 
     if "syncWeatherFxFromLabel(" not in src:
@@ -1647,7 +1648,7 @@ def patch_home_java():
     }
   }
 """
-        if "RoadMotionView roadView;" not in src:
+        if "class RoadMotionView" not in src:
             src = insert_into_home_class(src, road_motion)
 
         if "stage.addView(roadView" not in src:
@@ -1706,7 +1707,7 @@ def patch_home_java():
     return card;
   }
 """
-        if "buildWinterWidget()" not in src:
+        if "View buildWinterWidget()" not in src:
             src = insert_into_home_class(src, winter_widget_method)
             src = src.replace(
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
@@ -1796,7 +1797,7 @@ def patch_home_java():
     return q;
   }
 """
-        if "buildQuickPlusTile()" not in src:
+        if "View buildQuickPlusTile()" not in src:
             src = insert_into_home_class(src, plus_tile_helper)
             src = replace_status_tile_block(src)
 
