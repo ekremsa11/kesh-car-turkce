@@ -2,6 +2,7 @@
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 try:
     from PIL import Image
@@ -58,8 +59,8 @@ TR_STRINGS = {
     "server_osm": "OSM (Varsayılan)",
     "server_desc": "Kendi sunucunuz veya çevrimdışı indirmeye izin veren sağlayıcı daha büyük alanları indirmenizi sağlar.",
     "server_hint": "Kendi sunucunuz veya çevrimdışı indirmeye izin veren sağlayıcı daha büyük alanları indirmenizi sağlar.",
-    "server_help": "Döşeme URL şablonunu girin ({z}, {x}, {y} ve isteğe bağlı {s} yer tutucularıyla). Açık bırakmak varsayılan OpenStreetMap'i kullanır.",
-    "server_invalid": "Geçerli bir http(s) URL'si girin ve {z}, {x}, {y} yer tutucularını ekleyin.",
+    "server_help": "Döşeme URL şablonunu girin (z, x, y ve isteğe bağlı s değerleriyle). Açık bırakmak varsayılan OpenStreetMap'i kullanır.",
+    "server_invalid": "Geçerli bir http(s) URL'si girin ve z, x, y değerlerini ekleyin.",
     "server_osm_short": "OSM Varsayılanı",
     "server_change": "Sunucuyu Değiştir",
     "server_title": "Sunucu URL",
@@ -150,6 +151,12 @@ PHRASE_REPLACEMENTS = {
 }
 
 
+def to_android_xml_text(val: str) -> str:
+    cleaned = val.replace("\\", "")
+    escaped = escape(cleaned, entities={"'": "\\'", '"': '\\"'})
+    return escaped
+
+
 def clean_transparent_bg(img_path: Path):
     if Image is None or not img_path.is_file():
         return
@@ -232,6 +239,8 @@ def patch_strings_xml():
         strings_file = res_dir / "values" / "strings.xml"
         if not strings_file.is_file():
             continue
+        txt = strings_file.read_text(encoding="utf-8", errors="ignore")
+        new_txt = txt
         try:
             tree = ET.parse(strings_file)
             root = tree.getroot()
@@ -239,21 +248,22 @@ def patch_strings_xml():
                 k = elem.attrib.get("name", "")
                 if k:
                     present_keys.add(k)
-                if k in TR_STRINGS:
-                    elem.text = TR_STRINGS[k]
-            tree.write(strings_file, encoding="utf-8", xml_declaration=True)
         except Exception:
-            txt = strings_file.read_text(encoding="utf-8", errors="ignore")
-            new_txt = txt
-            for k, tr in TR_STRINGS.items():
-                present_keys.add(k)
-                new_txt = re.sub(
-                    rf'(<string\s+name="{re.escape(k)}"[^>]*>)([\s\S]*?)(</string>)',
-                    rf"\g<1>{tr}\g<3>",
-                    new_txt,
-                )
-            if new_txt != txt:
-                strings_file.write_text(new_txt, encoding="utf-8")
+            for m in re.finditer(r'<string\s+name="([^"]+)"', txt):
+                present_keys.add(m.group(1))
+
+        for k, tr in TR_STRINGS.items():
+            safe_val = to_android_xml_text(tr)
+            pattern = rf'(<string\s+name="{re.escape(k)}"[^>]*>)([\s\S]*?)(</string>)'
+            if re.search(pattern, new_txt):
+                new_txt = re.sub(pattern, rf"\g<1>{safe_val}\g<3>", new_txt, count=1)
+            else:
+                entry = f'    <string name="{k}">{safe_val}</string>\n'
+                if "</resources>" in new_txt:
+                    new_txt = new_txt.replace("</resources>", entry + "</resources>", 1)
+
+        if new_txt != txt:
+            strings_file.write_text(new_txt, encoding="utf-8")
     return present_keys
 
 
