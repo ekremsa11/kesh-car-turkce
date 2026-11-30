@@ -154,10 +154,64 @@ PHRASE_REPLACEMENTS = {
 }
 
 
-def append_to_class_body(src: str, block: str) -> str:
-    last_brace = src.rfind("}")
-    if last_brace != -1:
-        return src[:last_brace] + "\n" + block + "\n" + src[last_brace:]
+def find_home_class_close_index(src: str) -> int:
+    m = re.search(r"\bclass\s+Home\b[^{]*\{", src)
+    if not m:
+        return src.rfind("}")
+    depth = 0
+    in_str = False
+    str_ch = ""
+    in_char = False
+    in_line_comment = False
+    in_block_comment = False
+    i = m.end() - 1
+    n = len(src)
+    while i < n:
+        ch = src[i]
+        nxt = src[i + 1] if i + 1 < n else ""
+        if in_line_comment:
+            if ch == "\n":
+                in_line_comment = False
+        elif in_block_comment:
+            if ch == "*" and nxt == "/":
+                in_block_comment = False
+                i += 1
+        elif in_str:
+            if ch == "\\":
+                i += 1
+            elif ch == str_ch:
+                in_str = False
+        elif in_char:
+            if ch == "\\":
+                i += 1
+            elif ch == "'":
+                in_char = False
+        else:
+            if ch == "/" and nxt == "/":
+                in_line_comment = True
+                i += 1
+            elif ch == "/" and nxt == "*":
+                in_block_comment = True
+                i += 1
+            elif ch == '"':
+                in_str = True
+                str_ch = '"'
+            elif ch == "'":
+                in_char = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    return i
+        i += 1
+    return src.rfind("}")
+
+
+def insert_into_home_class(src: str, block: str) -> str:
+    idx = find_home_class_close_index(src)
+    if idx != -1:
+        return src[:idx] + "\n" + block + "\n" + src[idx:]
     return src + "\n" + block
 
 
@@ -565,7 +619,7 @@ def inject_weather_fx_hooks(src: str) -> str:
   }
 """
     if "resolve3dWeatherDrawable(" not in src:
-        src = append_to_class_body(src, hook_helper)
+        src = insert_into_home_class(src, hook_helper)
 
     if "syncWeatherFxFromLabel(" not in src:
         lines = src.splitlines(keepends=True)
@@ -684,7 +738,7 @@ def inject_trip_reset_hooks(src: str) -> str:
     }
   }
 """
-    src = append_to_class_body(src, reset_helper)
+    src = insert_into_home_class(src, reset_helper)
 
     lines = src.splitlines(keepends=True)
     out = []
@@ -1293,7 +1347,7 @@ def inject_hybrid_nav(src: str) -> str:
     }
   }
 """
-        src = append_to_class_body(src, nav_block)
+        src = insert_into_home_class(src, nav_block)
 
     if "9401" not in src and "protected void onDestroy()" in src:
         act_hooks = """
@@ -1574,7 +1628,7 @@ def patch_home_java():
   }
 """
         if "RoadMotionView roadView;" not in src:
-            src = append_to_class_body(src, road_motion)
+            src = insert_into_home_class(src, road_motion)
 
         if "stage.addView(roadView" not in src:
             src = re.sub(
@@ -1633,7 +1687,7 @@ def patch_home_java():
   }
 """
         if "buildWinterWidget()" not in src:
-            src = append_to_class_body(src, winter_widget_method)
+            src = insert_into_home_class(src, winter_widget_method)
             src = src.replace(
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(122)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(136));\n    wlp.topMargin = dp(10);\n    right.addView(buildWinterWidget(), wlp);",
@@ -1723,7 +1777,7 @@ def patch_home_java():
   }
 """
         if "buildQuickPlusTile()" not in src:
-            src = append_to_class_body(src, plus_tile_helper)
+            src = insert_into_home_class(src, plus_tile_helper)
             src = replace_status_tile_block(src)
 
         src = inject_weather_fx_hooks(src)
