@@ -582,6 +582,20 @@ def inject_hybrid_nav(src: str) -> str:
     return (lbl == null || lbl.trim().isEmpty()) ? "Evim" : lbl.trim();
   }
 
+  String resolveCurrentStreetOrDefault() {
+    for (String fname : new String[]{"curStreet", "currentStreet", "lastStreet", "streetName"}) {
+      try {
+        java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
+        f.setAccessible(true);
+        Object val = f.get(this);
+        if (val != null && !val.toString().trim().isEmpty()) {
+          return val.toString().trim();
+        }
+      } catch (Exception ignored) {}
+    }
+    return "Evim";
+  }
+
   void saveHomeLocation(GeoPoint pt, String label) {
     if (pt == null) return;
     String clean = (label == null || label.trim().isEmpty()) ? "Evim" : label.trim();
@@ -601,7 +615,7 @@ def inject_hybrid_nav(src: str) -> str:
       Toast.makeText(this, "Konum henüz alınamadı", Toast.LENGTH_SHORT).show();
       return;
     }
-    String street = (curStreet != null && !curStreet.trim().isEmpty()) ? curStreet.trim() : "Evim";
+    String street = resolveCurrentStreetOrDefault();
     saveHomeLocation(pt, street);
   }
 
