@@ -473,15 +473,15 @@ def inject_trip_reset_hooks(src: str) -> str:
     TextView btn = new TextView(this);
     btn.setText("↺ Sıfırla");
     btn.setTextColor(0xFFFFFFFF);
-    btn.setTextSize(12);
+    btn.setTextSize(11.5f);
     btn.setSingleLine(true);
     btn.setTypeface(btn.getTypeface(), android.graphics.Typeface.BOLD);
     btn.setGravity(Gravity.CENTER);
-    btn.setMinHeight(dp(34));
-    btn.setPadding(dp(10), dp(5), dp(10), dp(5));
+    btn.setMinHeight(dp(32));
+    btn.setPadding(dp(9), dp(4), dp(9), dp(4));
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(0x88334155);
-    bg.setCornerRadius(dp(12));
+    bg.setCornerRadius(dp(11));
     btn.setBackground(bg);
     press(btn);
     btn.setOnClickListener(v -> confirmResetTripStats());
@@ -1182,11 +1182,28 @@ def patch_home_java():
   RoadMotionView roadView;
   boolean carMoving;
 
+  float resolveCarScale() {
+    android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+    float smallestDp = Math.min(dm.widthPixels, dm.heightPixels) / Math.max(0.5f, dm.density);
+    if (smallestDp >= 650f) return 1.18f;
+    if (smallestDp >= 480f) return 1.12f;
+    return 1.07f;
+  }
+
+  float resolveCarTransY() {
+    android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+    float smallestDp = Math.min(dm.widthPixels, dm.heightPixels) / Math.max(0.5f, dm.density);
+    if (smallestDp >= 650f) return dp(14f);
+    if (smallestDp >= 480f) return dp(10f);
+    return dp(8f);
+  }
+
   void applyCarScaleAndPose() {
     if (carImg == null) return;
-    carImg.setScaleX(1.38f);
-    carImg.setScaleY(1.38f);
-    carImg.setTranslationY(dp(18f));
+    float s = resolveCarScale();
+    carImg.setScaleX(s);
+    carImg.setScaleY(s);
+    carImg.setTranslationY(resolveCarTransY());
   }
 
   void updateCarMotion(float mps) {
@@ -1430,7 +1447,7 @@ def patch_home_java():
     LinearLayout card = new LinearLayout(this);
     card.setOrientation(LinearLayout.HORIZONTAL);
     card.setGravity(Gravity.CENTER_VERTICAL);
-    card.setPadding(dp(14), dp(8), dp(14), dp(8));
+    card.setPadding(dp(12), dp(7), dp(12), dp(7));
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(0xFF831843);
     bg.setCornerRadius(dp(18));
@@ -1440,22 +1457,22 @@ def patch_home_java():
     winterIconView.setBackground(circleBg(0xFFF59E0B));
     winterIconView.setImageDrawable(createWeatherBadgeDrawable(""));
     winterIconView.setPadding(dp(5), dp(5), dp(5), dp(5));
-    card.addView(winterIconView, new LinearLayout.LayoutParams(dp(40), dp(40)));
+    card.addView(winterIconView, new LinearLayout.LayoutParams(dp(38), dp(38)));
 
     LinearLayout texts = new LinearLayout(this);
     texts.setOrientation(LinearLayout.VERTICAL);
-    texts.setPadding(dp(10), 0, dp(6), 0);
-    wSub = text(15, TXT, "sans-serif-bold");
+    texts.setPadding(dp(9), 0, dp(5), 0);
+    wSub = text(14, TXT, "sans-serif-bold");
     wSub.setSingleLine(true);
     wSub.setText(R.string.weather_searching);
     texts.addView(wSub);
-    TextView winterSub = text(11, 0xFFFBBF24, "sans-serif-medium");
+    TextView winterSub = text(10.5f, 0xFFFBBF24, "sans-serif-medium");
     winterSub.setMaxLines(2);
     winterSub.setText("Kış Lastiği Uyarısı • 15 Kas - 15 Nis zorunlu");
     texts.addView(winterSub);
     card.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
 
-    wVal = text(22, TXT, "sans-serif-black");
+    wVal = text(20, TXT, "sans-serif-black");
     wVal.setSingleLine(true);
     wVal.setText("--°");
     card.addView(wVal, new LinearLayout.LayoutParams(-2, -2));
@@ -1471,39 +1488,21 @@ def patch_home_java():
             src = re.sub(r"(void\s+buildStatus\s*\(\s*\)\s*\{)", winter_widget_method + r"\n  \1", src, count=1)
             src = src.replace(
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(92)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(104));\n    wlp.topMargin = dp(8);\n    right.addView(buildWinterWidget(), wlp);",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(88)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(96));\n    wlp.topMargin = dp(8);\n    right.addView(buildWinterWidget(), wlp);",
                 1,
             )
         else:
-            src = src.replace(
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(92)));",
-                1,
+            src = re.sub(
+                r"right\.addView\(quick,\s*new LinearLayout\.LayoutParams\(-1,\s*dp\(\d+\)\)\);",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(88)));",
+                src,
+                count=1,
             )
-            src = src.replace(
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(116)));",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(92)));",
-                1,
-            )
-            src = src.replace(
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(104)));",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(92)));",
-                1,
-            )
-            src = src.replace(
-                "new LinearLayout.LayoutParams(-1, dp(84))",
-                "new LinearLayout.LayoutParams(-1, dp(104))",
-                1,
-            )
-            src = src.replace(
-                "new LinearLayout.LayoutParams(-1, dp(118))",
-                "new LinearLayout.LayoutParams(-1, dp(104))",
-                1,
-            )
-            src = src.replace(
-                "new LinearLayout.LayoutParams(-1, dp(130))",
-                "new LinearLayout.LayoutParams(-1, dp(104))",
-                1,
+            src = re.sub(
+                r"new LinearLayout\.LayoutParams\(-1,\s*dp\((84|104|118|130)\)\)",
+                "new LinearLayout.LayoutParams(-1, dp(96))",
+                src,
+                count=1,
             )
 
         plus_tile_helper = """
@@ -1564,7 +1563,7 @@ def patch_home_java():
     quickPlusIv.setBackground(circleBg(0x33FFFFFF));
     quickPlusIv.setElevation(dp(4));
     refreshQuickPlus();
-    q.addView(quickPlusIv, new LinearLayout.LayoutParams(dp(48), dp(48)));
+    q.addView(quickPlusIv, new LinearLayout.LayoutParams(dp(46), dp(46)));
     press(q);
     q.setOnClickListener(v -> {
       android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
