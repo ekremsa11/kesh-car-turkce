@@ -658,7 +658,7 @@ def inject_hybrid_nav(src: str) -> str:
               }
               navTargetPt = fDest;
               navTargetLabel = fName;
-              GeoPoint startPt = lastLoc != null ? new GeoPoint(lastLoc) : map.getMapCenter().copy();
+              GeoPoint startPt = lastLoc != null ? new GeoPoint(lastLoc) : new GeoPoint(map.getMapCenter().getLatitude(), map.getMapCenter().getLongitude());
               fetchAndDrawOsrmRoute(startPt, fDest, fName);
             });
           }).start();
