@@ -1185,17 +1185,17 @@ def patch_home_java():
   float resolveCarScale() {
     android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
     float smallestDp = Math.min(dm.widthPixels, dm.heightPixels) / Math.max(0.5f, dm.density);
-    if (smallestDp >= 650f) return 1.18f;
-    if (smallestDp >= 480f) return 1.12f;
-    return 1.07f;
+    if (smallestDp >= 650f) return 1.24f;
+    if (smallestDp >= 480f) return 1.16f;
+    return 1.10f;
   }
 
   float resolveCarTransY() {
     android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
     float smallestDp = Math.min(dm.widthPixels, dm.heightPixels) / Math.max(0.5f, dm.density);
     if (smallestDp >= 650f) return dp(14f);
-    if (smallestDp >= 480f) return dp(10f);
-    return dp(8f);
+    if (smallestDp >= 480f) return dp(12f);
+    return dp(9f);
   }
 
   void applyCarScaleAndPose() {
@@ -1447,7 +1447,7 @@ def patch_home_java():
     LinearLayout card = new LinearLayout(this);
     card.setOrientation(LinearLayout.HORIZONTAL);
     card.setGravity(Gravity.CENTER_VERTICAL);
-    card.setPadding(dp(12), dp(7), dp(12), dp(7));
+    card.setPadding(dp(12), dp(6), dp(12), dp(6));
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(0xFF831843);
     bg.setCornerRadius(dp(18));
@@ -1457,7 +1457,7 @@ def patch_home_java():
     winterIconView.setBackground(circleBg(0xFFF59E0B));
     winterIconView.setImageDrawable(createWeatherBadgeDrawable(""));
     winterIconView.setPadding(dp(5), dp(5), dp(5), dp(5));
-    card.addView(winterIconView, new LinearLayout.LayoutParams(dp(38), dp(38)));
+    card.addView(winterIconView, new LinearLayout.LayoutParams(dp(36), dp(36)));
 
     LinearLayout texts = new LinearLayout(this);
     texts.setOrientation(LinearLayout.VERTICAL);
@@ -1488,19 +1488,19 @@ def patch_home_java():
             src = re.sub(r"(void\s+buildStatus\s*\(\s*\)\s*\{)", winter_widget_method + r"\n  \1", src, count=1)
             src = src.replace(
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(88)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(96));\n    wlp.topMargin = dp(8);\n    right.addView(buildWinterWidget(), wlp);",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(106)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(92));\n    wlp.topMargin = dp(8);\n    right.addView(buildWinterWidget(), wlp);",
                 1,
             )
         else:
             src = re.sub(
                 r"right\.addView\(quick,\s*new LinearLayout\.LayoutParams\(-1,\s*dp\(\d+\)\)\);",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(88)));",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(106)));",
                 src,
                 count=1,
             )
             src = re.sub(
-                r"new LinearLayout\.LayoutParams\(-1,\s*dp\((84|104|118|130)\)\)",
-                "new LinearLayout.LayoutParams(-1, dp(96))",
+                r"new LinearLayout\.LayoutParams\(-1,\s*dp\((84|96|104|118|130)\)\)",
+                "new LinearLayout.LayoutParams(-1, dp(92))",
                 src,
                 count=1,
             )
@@ -1522,7 +1522,7 @@ def patch_home_java():
         return;
       } catch (Exception ignored) {}
     }
-    quickPlusIv.setPadding(dp(12), dp(12), dp(12), dp(12));
+    quickPlusIv.setPadding(dp(11), dp(11), dp(11), dp(11));
     quickPlusIv.setImageDrawable(new Plus());
   }
 
@@ -1563,7 +1563,7 @@ def patch_home_java():
     quickPlusIv.setBackground(circleBg(0x33FFFFFF));
     quickPlusIv.setElevation(dp(4));
     refreshQuickPlus();
-    q.addView(quickPlusIv, new LinearLayout.LayoutParams(dp(46), dp(46)));
+    q.addView(quickPlusIv, new LinearLayout.LayoutParams(dp(44), dp(44)));
     press(q);
     q.setOnClickListener(v -> {
       android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
