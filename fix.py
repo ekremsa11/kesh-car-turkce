@@ -473,10 +473,11 @@ def inject_trip_reset_hooks(src: str) -> str:
     TextView btn = new TextView(this);
     btn.setText("↺ Sıfırla");
     btn.setTextColor(0xFFFFFFFF);
-    btn.setTextSize(12);
+    btn.setTextSize(14);
     btn.setTypeface(btn.getTypeface(), android.graphics.Typeface.BOLD);
     btn.setGravity(Gravity.CENTER);
-    btn.setPadding(dp(12), dp(6), dp(12), dp(6));
+    btn.setMinHeight(dp(48));
+    btn.setPadding(dp(14), dp(8), dp(14), dp(8));
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(0x88334155);
     bg.setCornerRadius(dp(14));
@@ -563,6 +564,47 @@ def inject_hybrid_nav(src: str) -> str:
   TextView navBannerTv;
   EditText activeNavInput;
 
+  GeoPoint getSavedHomePoint() {
+    android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
+    if (!sp.getBoolean("home_saved", false)) return null;
+    try {
+      double lat = Double.parseDouble(sp.getString("home_lat", "0"));
+      double lon = Double.parseDouble(sp.getString("home_lon", "0"));
+      if (Math.abs(lat) < 0.0001 && Math.abs(lon) < 0.0001) return null;
+      return new GeoPoint(lat, lon);
+    } catch (Exception ignored) {
+      return null;
+    }
+  }
+
+  String getSavedHomeLabel() {
+    String lbl = getSharedPreferences("home", MODE_PRIVATE).getString("home_label", "Evim");
+    return (lbl == null || lbl.trim().isEmpty()) ? "Evim" : lbl.trim();
+  }
+
+  void saveHomeLocation(GeoPoint pt, String label) {
+    if (pt == null) return;
+    String clean = (label == null || label.trim().isEmpty()) ? "Evim" : label.trim();
+    getSharedPreferences("home", MODE_PRIVATE).edit()
+        .putBoolean("home_saved", true)
+        .putString("home_lat", String.valueOf(pt.getLatitude()))
+        .putString("home_lon", String.valueOf(pt.getLongitude()))
+        .putString("home_label", clean)
+        .apply();
+    Toast.makeText(this, "Evim kaydedildi: " + clean, Toast.LENGTH_SHORT).show();
+  }
+
+  void saveCurrentLocationAsHome() {
+    GeoPoint pt = lastLoc != null ? new GeoPoint(lastLoc)
+        : (map != null ? new GeoPoint(map.getMapCenter().getLatitude(), map.getMapCenter().getLongitude()) : null);
+    if (pt == null) {
+      Toast.makeText(this, "Konum henüz alınamadı", Toast.LENGTH_SHORT).show();
+      return;
+    }
+    String street = (curStreet != null && !curStreet.trim().isEmpty()) ? curStreet.trim() : "Evim";
+    saveHomeLocation(pt, street);
+  }
+
   void ensureNavTts() {
     if (navTts != null) return;
     try {
@@ -616,9 +658,9 @@ def inject_hybrid_nav(src: str) -> str:
     FrameLayout parent = (FrameLayout) map.getParent();
     navBannerTv = new TextView(this);
     navBannerTv.setTextColor(0xFFFFFFFF);
-    navBannerTv.setTextSize(14);
+    navBannerTv.setTextSize(15);
     navBannerTv.setTypeface(navBannerTv.getTypeface(), android.graphics.Typeface.BOLD);
-    navBannerTv.setPadding(dp(16), dp(10), dp(16), dp(10));
+    navBannerTv.setPadding(dp(18), dp(12), dp(18), dp(12));
     navBannerTv.setVisibility(View.GONE);
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(0xE60F172A);
@@ -865,77 +907,194 @@ def inject_hybrid_nav(src: str) -> str:
           navTargetLabel = chosen.title;
           fetchAndDrawOsrmRoute(startPt, chosen.pt, chosen.title);
         })
+        .setPositiveButton("İlkini Evim Yap", (dlg, which) -> {
+          PlaceCandidate first = items.get(0);
+          saveHomeLocation(first.pt, first.title);
+        })
         .setNeutralButton("Dış Navigasyon", (dlg, which) -> openExternalNav(rawQuery, null))
         .setNegativeButton(R.string.cancel, null)
         .create();
     pickDlg.setOnDismissListener(x -> immersive());
     pickDlg.show();
+    if (pickDlg.getListView() != null) {
+      pickDlg.getListView().setDividerHeight(dp(8));
+      pickDlg.getListView().setPadding(dp(12), dp(8), dp(12), dp(8));
+    }
+  }
+
+  TextView makeNavChipBtn(String label, int bgColor, View.OnClickListener onClick) {
+    TextView tv = new TextView(this);
+    tv.setText(label);
+    tv.setTextColor(0xFFFFFFFF);
+    tv.setTextSize(15);
+    tv.setTypeface(tv.getTypeface(), android.graphics.Typeface.BOLD);
+    tv.setGravity(Gravity.CENTER);
+    tv.setMinHeight(dp(54));
+    tv.setPadding(dp(14), dp(12), dp(14), dp(12));
+    GradientDrawable bg = new GradientDrawable();
+    bg.setColor(bgColor);
+    bg.setCornerRadius(dp(16));
+    tv.setBackground(bg);
+    press(tv);
+    tv.setOnClickListener(onClick);
+    return tv;
   }
 
   void openWhereToDialog() {
     android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
+    android.widget.ScrollView scroller = new android.widget.ScrollView(this);
+    scroller.setFillViewport(true);
+
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
-    box.setPadding(dp(24), dp(12), dp(24), dp(4));
+    box.setPadding(dp(22), dp(16), dp(22), dp(14));
+    scroller.addView(box, new android.widget.FrameLayout.LayoutParams(-1, -2));
 
     LinearLayout row = new LinearLayout(this);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
     final EditText input = new EditText(this);
     input.setSingleLine(true);
-    input.setHint("Örn. Tekke Mah. Bozüyük veya Odunpazarı");
+    input.setTextSize(17);
+    input.setMinHeight(dp(56));
+    input.setPadding(dp(14), dp(10), dp(14), dp(10));
+    input.setHint("Yer ara veya adres gir...");
     input.setText(sp.getString("last_nav_query", ""));
     row.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
 
-    TextView micBtn = new TextView(this);
-    micBtn.setText("🎤");
-    micBtn.setTextSize(18);
-    micBtn.setGravity(Gravity.CENTER);
-    micBtn.setPadding(dp(12), dp(6), dp(8), dp(6));
-    micBtn.setOnClickListener(v -> startVoicePlaceInput(input));
-    row.addView(micBtn, new LinearLayout.LayoutParams(-2, -2));
-
+    TextView micBtn = makeNavChipBtn("🎤 Sesle", 0xFF1E293B, v -> startVoicePlaceInput(input));
+    LinearLayout.LayoutParams micLp = new LinearLayout.LayoutParams(-2, dp(56));
+    micLp.leftMargin = dp(10);
+    row.addView(micBtn, micLp);
     box.addView(row, new LinearLayout.LayoutParams(-1, -2));
+
+    final AlertDialog[] dlgRef = new AlertDialog[1];
+
+    GeoPoint savedHome = getSavedHomePoint();
+    String homeBtnTitle = savedHome != null ? ("🏠 Evim (" + getSavedHomeLabel() + ")") : "🏠 Evim (Kayıtlı Değil)";
+    TextView goHomeBtn = makeNavChipBtn(homeBtnTitle, savedHome != null ? 0xFF0369A1 : 0xFF334155, v -> {
+      GeoPoint hp = getSavedHomePoint();
+      if (hp == null) {
+        Toast.makeText(this, "Önce 'Burayı Evim Yap' veya 'Yazılanı Evim Yap' ile konum kaydet", Toast.LENGTH_LONG).show();
+        return;
+      }
+      if (dlgRef[0] != null) dlgRef[0].dismiss();
+      GeoPoint startPt = lastLoc != null ? new GeoPoint(lastLoc)
+          : new GeoPoint(map.getMapCenter().getLatitude(), map.getMapCenter().getLongitude());
+      navTargetPt = hp;
+      navTargetLabel = getSavedHomeLabel();
+      fetchAndDrawOsrmRoute(startPt, hp, navTargetLabel);
+    });
+    LinearLayout.LayoutParams ghLp = new LinearLayout.LayoutParams(-1, dp(56));
+    ghLp.topMargin = dp(12);
+    box.addView(goHomeBtn, ghLp);
+
+    LinearLayout homeSetRow = new LinearLayout(this);
+    homeSetRow.setOrientation(LinearLayout.HORIZONTAL);
+    homeSetRow.setGravity(Gravity.CENTER_VERTICAL);
+    LinearLayout.LayoutParams hsLp = new LinearLayout.LayoutParams(-1, -2);
+    hsLp.topMargin = dp(10);
+
+    TextView setHereHomeBtn = makeNavChipBtn("📍 Burayı Evim Yap", 0xFF065F46, v -> {
+      saveCurrentLocationAsHome();
+      goHomeBtn.setText("🏠 Evim (" + getSavedHomeLabel() + ")");
+    });
+    homeSetRow.addView(setHereHomeBtn, new LinearLayout.LayoutParams(0, dp(54), 1));
+
+    TextView setQueryHomeBtn = makeNavChipBtn("⭐ Yazılanı Evim Yap", 0xFF7C2D12, v -> {
+      final String q = input.getText().toString().trim();
+      if (q.isEmpty()) {
+        Toast.makeText(this, "Önce kutuya ev adresini yaz veya sesle söyle", Toast.LENGTH_SHORT).show();
+        return;
+      }
+      sp.edit().putString("last_nav_query", q).apply();
+      final GeoPoint startPt = lastLoc != null ? new GeoPoint(lastLoc)
+          : new GeoPoint(map.getMapCenter().getLatitude(), map.getMapCenter().getLongitude());
+      new Thread(() -> {
+        final java.util.List<PlaceCandidate> cands = searchPlacesNominatim(q, startPt);
+        ui.post(() -> {
+          if (cands.isEmpty()) {
+            Toast.makeText(this, "Adres bulunamadı", Toast.LENGTH_SHORT).show();
+            return;
+          }
+          PlaceCandidate first = cands.get(0);
+          saveHomeLocation(first.pt, first.title);
+          goHomeBtn.setText("🏠 Evim (" + getSavedHomeLabel() + ")");
+        });
+      }).start();
+    });
+    LinearLayout.LayoutParams sqLp = new LinearLayout.LayoutParams(0, dp(54), 1);
+    sqLp.leftMargin = dp(10);
+    homeSetRow.addView(setQueryHomeBtn, sqLp);
+    box.addView(homeSetRow, hsLp);
+
+    LinearLayout actionRow = new LinearLayout(this);
+    actionRow.setOrientation(LinearLayout.HORIZONTAL);
+    actionRow.setGravity(Gravity.CENTER_VERTICAL);
+    LinearLayout.LayoutParams arLp = new LinearLayout.LayoutParams(-1, -2);
+    arLp.topMargin = dp(12);
+
+    TextView searchBtn = makeNavChipBtn("🔍 Ara / Öneriler", 0xFF2563EB, v -> {
+      final String q = input.getText().toString().trim();
+      if (q.isEmpty()) return;
+      if (dlgRef[0] != null) dlgRef[0].dismiss();
+      sp.edit().putString("last_nav_query", q).apply();
+      final GeoPoint startPt = lastLoc != null ? new GeoPoint(lastLoc)
+          : new GeoPoint(map.getMapCenter().getLatitude(), map.getMapCenter().getLongitude());
+      new Thread(() -> {
+        final java.util.List<PlaceCandidate> cands = searchPlacesNominatim(q, startPt);
+        ui.post(() -> {
+          if (cands.isEmpty()) {
+            Toast.makeText(this, "İnternet yok veya yer bulunamadı; dış navigasyon açılıyor.", Toast.LENGTH_SHORT).show();
+            openExternalNav(q, null);
+            return;
+          }
+          if (cands.size() == 1) {
+            PlaceCandidate only = cands.get(0);
+            navTargetPt = only.pt;
+            navTargetLabel = only.title;
+            fetchAndDrawOsrmRoute(startPt, only.pt, only.title);
+          } else {
+            showCandidatePicker(q, startPt, cands);
+          }
+        });
+      }).start();
+    });
+    actionRow.addView(searchBtn, new LinearLayout.LayoutParams(0, dp(56), 1.25f));
+
+    TextView extBtn = makeNavChipBtn("🧭 Dış Nav", 0xFF334155, v -> {
+      String q = input.getText().toString().trim();
+      if (dlgRef[0] != null) dlgRef[0].dismiss();
+      sp.edit().putString("last_nav_query", q).apply();
+      openExternalNav(q, navTargetPt);
+    });
+    LinearLayout.LayoutParams extLp = new LinearLayout.LayoutParams(0, dp(56), 0.95f);
+    extLp.leftMargin = dp(8);
+    actionRow.addView(extBtn, extLp);
+
+    TextView closeOrClearBtn = makeNavChipBtn(
+        navRouteLine != null ? "🗑 Temizle" : "✕ Kapat",
+        navRouteLine != null ? 0xFF991B1B : 0xFF475569,
+        v -> {
+          if (navRouteLine != null) clearNavRoute();
+          if (dlgRef[0] != null) dlgRef[0].dismiss();
+        });
+    LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(0, dp(56), 0.9f);
+    clLp.leftMargin = dp(8);
+    actionRow.addView(closeOrClearBtn, clLp);
+
+    box.addView(actionRow, arLp);
 
     AlertDialog dlg = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
         .setTitle("Nereye Gitmek İstiyorsun?")
-        .setView(box)
-        .setPositiveButton("Ara / Öneriler", (d, w) -> {
-          final String q = input.getText().toString().trim();
-          if (q.isEmpty()) return;
-          sp.edit().putString("last_nav_query", q).apply();
-          final GeoPoint startPt = lastLoc != null ? new GeoPoint(lastLoc)
-              : new GeoPoint(map.getMapCenter().getLatitude(), map.getMapCenter().getLongitude());
-          new Thread(() -> {
-            final java.util.List<PlaceCandidate> cands = searchPlacesNominatim(q, startPt);
-            ui.post(() -> {
-              if (cands.isEmpty()) {
-                Toast.makeText(this, "İnternet yok veya yer bulunamadı; dış navigasyon açılıyor.", Toast.LENGTH_SHORT).show();
-                openExternalNav(q, null);
-                return;
-              }
-              if (cands.size() == 1) {
-                PlaceCandidate only = cands.get(0);
-                navTargetPt = only.pt;
-                navTargetLabel = only.title;
-                fetchAndDrawOsrmRoute(startPt, only.pt, only.title);
-              } else {
-                showCandidatePicker(q, startPt, cands);
-              }
-            });
-          }).start();
-        })
-        .setNeutralButton("Dış Navigasyon Seç", (d, w) -> {
-          String q = input.getText().toString().trim();
-          sp.edit().putString("last_nav_query", q).apply();
-          openExternalNav(q, navTargetPt);
-        })
-        .setNegativeButton(navRouteLine != null ? "Rotayı Temizle" : getString(R.string.cancel), (d, w) -> {
-          if (navRouteLine != null) clearNavRoute();
-        })
+        .setView(scroller)
         .create();
+    dlgRef[0] = dlg;
     dlg.setOnDismissListener(x -> immersive());
     dlg.show();
+    if (dlg.getWindow() != null) {
+      dlg.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+    }
   }
 """
         last_brace = src.rfind("}")
@@ -1261,15 +1420,15 @@ def patch_home_java():
     LinearLayout texts = new LinearLayout(this);
     texts.setOrientation(LinearLayout.VERTICAL);
     texts.setPadding(dp(14), 0, dp(8), 0);
-    wSub = text(16, TXT, "sans-serif-bold");
+    wSub = text(17, TXT, "sans-serif-bold");
     wSub.setText(R.string.weather_searching);
     texts.addView(wSub);
-    TextView winterSub = text(12, 0xFFFBBF24, "sans-serif-medium");
+    TextView winterSub = text(13, 0xFFFBBF24, "sans-serif-medium");
     winterSub.setText("Kış Lastiği Uyarısı • 15 Kasım - 15 Nisan arası kış lastiği zorunludur");
     texts.addView(winterSub);
     card.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
 
-    wVal = text(24, TXT, "sans-serif-black");
+    wVal = text(26, TXT, "sans-serif-black");
     wVal.setText("--°");
     card.addView(wVal, new LinearLayout.LayoutParams(-2, -2));
 
@@ -1284,18 +1443,28 @@ def patch_home_java():
             src = re.sub(r"(void\s+buildStatus\s*\(\s*\)\s*\{)", winter_widget_method + r"\n  \1", src, count=1)
             src = src.replace(
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(116)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(118));\n    wlp.topMargin = dp(10);\n    right.addView(buildWinterWidget(), wlp);",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(104)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(130));\n    wlp.topMargin = dp(10);\n    right.addView(buildWinterWidget(), wlp);",
                 1,
             )
         else:
             src = src.replace(
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(104)));",
+                1,
+            )
+            src = src.replace(
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(116)));",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(104)));",
                 1,
             )
             src = src.replace(
                 "new LinearLayout.LayoutParams(-1, dp(84))",
+                "new LinearLayout.LayoutParams(-1, dp(130))",
+                1,
+            )
+            src = src.replace(
                 "new LinearLayout.LayoutParams(-1, dp(118))",
+                "new LinearLayout.LayoutParams(-1, dp(130))",
                 1,
             )
 
