@@ -57,15 +57,36 @@ TR_STRINGS = {
     "settings_server": "HARİTA SUNUCUSU",
     "server_osm": "OSM (Varsayılan)",
     "server_desc": "Kendi sunucunuz veya çevrimdışı indirmeye izin veren sağlayıcı daha büyük alanları indirmenizi sağlar.",
+    "server_hint": "Kendi sunucunuz veya çevrimdışı indirmeye izin veren sağlayıcı daha büyük alanları indirmenizi sağlar.",
+    "server_help": "Döşeme URL şablonunu girin ({z}, {x}, {y} ve isteğe bağlı {s} yer tutucularıyla). Açık bırakmak varsayılan OpenStreetMap'i kullanır.",
+    "server_invalid": "Geçerli bir http(s) URL'si girin ve {z}, {x}, {y} yer tutucularını ekleyin.",
+    "server_osm_short": "OSM Varsayılanı",
     "server_change": "Sunucuyu Değiştir",
     "server_title": "Sunucu URL",
     "offline_streets": "ÇEVRİMDİŞİ SOKAK İSİMLERİ",
     "offline_streets_desc": "İnternet olmadan sokak isimlerini göstermek için bölgeniz için oluşturulmuş streets.bin dosyasını yükleyin (README'ye bakın).",
+    "settings_streets": "ÇEVRİMDİŞİ SOKAK İSİMLERİ",
+    "settings_streets_hint": "İnternet olmadan sokak isimlerini göstermek için bölgeniz için oluşturulmuş streets.bin dosyasını yükleyin (README'ye bakın).",
+    "settings_streets_import": "streets.bin İçe Aktar...",
     "import_streets_bin": "streets.bin İçe Aktar...",
+    "streets_imported": "Çevrimdışı sokak dosyası yüklendi.",
+    "streets_invalid": "Geçersiz streets.bin dosyası (KCR1 başlığı bekleniyor).",
     "search_city_or_place": "Şehir veya yer ara",
+    "area_search_hint": "Şehir veya yer ara",
     "search": "Ara",
+    "area_search": "Ara",
     "offline_map_hint": "ÇEVRİMDIŞI HARİTA • ALANI ÇERÇEVEYE SIĞDIRMAK İÇİN HARİTAYI KAYDIRIN VE YAKINLAŞTIRIN",
+    "area_title": "ÇEVRİMDIŞI HARİTA • ALANI ÇERÇEVEYE SIĞDIRMAK İÇİN HARİTAYI KAYDIRIN VE YAKINLAŞTIRIN",
     "too_big_for_osm": "OpenStreetMap sunucuları için çok büyük (indirme başına en fazla 250 detaylı karoya izin verilir). Yakınlaştırın, detayı düşürün veya Ayarlar'dan kendi harita sunucunuzu ayarlayın.",
+    "area_osm_limit": "OpenStreetMap sunucuları için çok büyük (indirme başına en fazla 250 detaylı karoya izin verilir). Yakınlaştırın, detayı düşürün veya Ayarlar'dan kendi harita sunucunuzu ayarlayın.",
+    "area_too_big": "Seçilen alan çok büyük (karo sınırını aşıyor). Yakınlaştırın veya detayı düşürün.",
+    "area_size": "Yaklaşık %1$s karo (%2$s)",
+    "area_detail": "Detay: %1$s",
+    "area_download": "İndir",
+    "area_not_found": "Konum bulunamadı.",
+    "area_name_title": "Çevrimdışı Alan Adı",
+    "area_name_hint": "Örn. Bozüyük - Eskişehir",
+    "area_default_name": "Alan %1$d",
     "download": "İndir",
     "detail_prefix": "Detay:",
     "trip": "YOLCULUK",
@@ -122,6 +143,7 @@ PHRASE_REPLACEMENTS = {
     "Import streets.bin...": "streets.bin İçe Aktar...",
     "Search a city or place": "Şehir veya yer ara",
     "OFFLINE MAP · MOVE AND ZOOM THE MAP TO FIT THE AREA IN THE FRAME": "ÇEVRİMDIŞI HARİTA • ALANI ÇERÇEVEYE SIĞDIRMAK İÇİN HARİTAYI KAYDIRIN VE YAKINLAŞTIRIN",
+    "OFFLINE MAP • MOVE AND ZOOM THE MAP TO FIT THE AREA IN THE FRAME": "ÇEVRİMDIŞI HARİTA • ALANI ÇERÇEVEYE SIĞDIRMAK İÇİN HARİTAYI KAYDIRIN VE YAKINLAŞTIRIN",
     "Too big for the OpenStreetMap servers (they allow 250 detailed tiles per download). Zoom in, lower the detail or set your own map server in Settings.": "OpenStreetMap sunucuları için çok büyük (indirme başına en fazla 250 detaylı karoya izin verilir). Yakınlaştırın, detayı düşürün veya Ayarlar'dan kendi harita sunucunuzu ayarlayın.",
     "Search": "Ara",
     "Download": "İndir",
@@ -285,9 +307,9 @@ def inject_weather_fx_hooks(src: str) -> str:
       @Override public void draw(Canvas c) {
         android.graphics.Rect b = getBounds();
         float cx = b.exactCenterX(), cy = b.exactCenterY();
-        float r = Math.min(b.width(), b.height()) * 0.28f;
+        float r = Math.min(b.width(), b.height()) * 0.38f;
         p.setColor(0xFFFFFFFF);
-        p.setStrokeWidth(dp(2.2f));
+        p.setStrokeWidth(dp(2.4f));
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeCap(Paint.Cap.ROUND);
         if (s.contains("kar") || s.contains("snow")) {
@@ -762,7 +784,7 @@ def patch_home_java():
     winterIconView = new ImageView(this);
     winterIconView.setBackground(circleBg(0xFFF59E0B));
     winterIconView.setImageDrawable(createWeatherBadgeDrawable(""));
-    winterIconView.setPadding(dp(10), dp(10), dp(10), dp(10));
+    winterIconView.setPadding(dp(5), dp(5), dp(5), dp(5));
     card.addView(winterIconView, new LinearLayout.LayoutParams(dp(44), dp(44)));
 
     LinearLayout texts = new LinearLayout(this);
