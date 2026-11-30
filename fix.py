@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
-import math
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from xml.sax.saxutils import escape
 
 try:
-    from PIL import Image, ImageDraw, ImageFilter
+    from PIL import Image
 except ImportError:
     Image = None
-    ImageDraw = None
-    ImageFilter = None
 
 ROOT = Path(".")
 
@@ -342,10 +339,9 @@ def patch_strings_xml():
     return present_keys
 
 
-def inject_weather_and_car_fx(src: str) -> str:
-    fx_block = """
+def inject_rain_fx(src: str) -> str:
+    rain_block = """
   RoadMotionView roadView;
-  ImageView winterIconView;
   boolean carMoving;
 
   void updateCarMotion(float mps) {
@@ -367,77 +363,9 @@ def inject_weather_and_car_fx(src: str) -> str:
     }
   }
 
-  android.graphics.drawable.Drawable createWeatherBadgeDrawable(final String s) {
-    return new android.graphics.drawable.Drawable() {
-      final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-      @Override public void draw(Canvas c) {
-        android.graphics.Rect b = getBounds();
-        float w = b.width(), h = b.height();
-        if (w <= 0 || h <= 0) return;
-        float cx = b.left + w * 0.50f, cy = b.top + h * 0.44f;
-        float r = Math.min(w, h) * 0.27f;
-        int hr = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
-        boolean isNight = (hr >= 18 || hr < 6);
-        boolean isRain = s.contains("rain") || s.contains("storm") || s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("fırtına");
-        boolean isSnow = s.contains("snow") || s.contains("kar");
-        boolean isFog = s.contains("fog") || s.contains("sis");
-        boolean isCloud = s.contains("cloud") || s.contains("bulut") || s.contains("kapalı");
-
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(isNight ? 0xFF0F172A : (isRain ? 0xFF1E293B : 0xFF1D3F72));
-        android.graphics.RectF box = new android.graphics.RectF(b.left + dp(2), b.top + dp(2), b.right - dp(2), b.bottom - dp(2));
-        c.drawRoundRect(box, dp(14), dp(14), p);
-
-        if (!isRain && !isSnow && !isFog && !isCloud) {
-          p.setColor(isNight ? 0xFFFEF08A : 0xFFFFDB58);
-          c.drawCircle(cx, cy, r * 0.72f, p);
-        } else if (isCloud && !isRain && !isSnow && !isFog) {
-          p.setColor(isNight ? 0xFFFEF08A : 0xFFFFDB58);
-          c.drawCircle(b.left + w * 0.68f, b.top + h * 0.34f, r * 0.46f, p);
-        }
-
-        if (!isFog || isCloud || isRain || isSnow) {
-          float ccx = b.left + w * 0.50f, ccy = b.top + h * 0.46f;
-          p.setColor(isRain ? 0xFF94A3B8 : 0xFFFFFFFF);
-          c.drawCircle(ccx - r * 0.48f, ccy + r * 0.06f, r * 0.46f, p);
-          c.drawCircle(ccx + r * 0.48f, ccy + r * 0.08f, r * 0.42f, p);
-          c.drawCircle(ccx, ccy - r * 0.16f, r * 0.58f, p);
-          c.drawRoundRect(new android.graphics.RectF(ccx - r * 0.74f, ccy - r * 0.04f, ccx + r * 0.74f, ccy + r * 0.44f), r * 0.25f, r * 0.25f, p);
-        }
-
-        if (isRain) {
-          p.setColor(0xFF38BDF8);
-          p.setStrokeWidth(dp(3.0f));
-          p.setStrokeCap(Paint.Cap.ROUND);
-          float ry0 = b.top + h * 0.62f, ry1 = b.top + h * 0.85f;
-          for (int k = -1; k <= 1; k++) {
-            float rx = b.left + w * 0.50f + k * dp(10);
-            c.drawLine(rx, ry0, rx - dp(3.5f), ry1, p);
-          }
-        } else if (isSnow) {
-          p.setColor(0xFFFFFFFF);
-          float sy = b.top + h * 0.75f;
-          for (int k = -1; k <= 1; k++) {
-            float sx = b.left + w * 0.50f + k * dp(10);
-            c.drawCircle(sx, sy, dp(3.2f), p);
-          }
-        }
-      }
-      @Override public void setAlpha(int a) { p.setAlpha(a); }
-      @Override public void setColorFilter(android.graphics.ColorFilter cf) { p.setColorFilter(cf); }
-      @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
-    };
-  }
-
   void syncWeatherFxFromLabel(CharSequence label) {
-    String s = label == null ? "" : label.toString().toLowerCase(java.util.Locale.ROOT);
-    if (winterIconView != null) {
-      winterIconView.setBackground(null);
-      winterIconView.setPadding(0, 0, 0, 0);
-      winterIconView.setImageDrawable(createWeatherBadgeDrawable(s));
-      winterIconView.invalidate();
-    }
     if (roadView == null) return;
+    String s = label == null ? "" : label.toString().toLowerCase(java.util.Locale.ROOT);
     int mode = RoadMotionView.FX_NONE;
     if (s.contains("kar") || s.contains("snow")) {
       mode = RoadMotionView.FX_SNOW;
@@ -652,7 +580,7 @@ def inject_weather_and_car_fx(src: str) -> str:
     }
   }
 """
-    src = replace_or_insert_block(src, "ROAD_AND_WEATHER_FX", fx_block)
+    src = replace_or_insert_block(src, "ROAD_MOTION_VIEW", rain_block)
 
     if "stage.addView(roadView" not in src:
         src = re.sub(
@@ -687,7 +615,7 @@ def patch_home_java():
     home_files = [p for p in ROOT.rglob("Home.java") if "build" not in p.parts]
     for hf in home_files:
         src = hf.read_text(encoding="utf-8", errors="ignore")
-        src = inject_weather_and_car_fx(src)
+        src = inject_rain_fx(src)
         hf.write_text(src, encoding="utf-8")
 
 
