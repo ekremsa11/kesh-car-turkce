@@ -1,10 +1,531 @@
 #!/usr/bin/env python3
 import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
+from xml.sax.saxutils import escape
+
+try:
+    from PIL import Image
+except ImportError:
+    Image = None
 
 ROOT = Path(".")
 
-NAV_HELPER = """
+TR_STRINGS = {
+    "car_label": "ARABAM",
+    "car_default_name": "Fiat Linea 2012",
+    "car_default_details": "16 ALJ 169 • Beyaz",
+    "car_edit": "Düzenle",
+    "car_edit_title": "Araç Bilgileri",
+    "car_name_hint": "Araç adı",
+    "car_details_hint": "Plaka / renk",
+    "car_choose_photo": "Fotoğraf Seç",
+    "car_remove_photo": "Fotoğrafı Kaldır",
+    "car_photo_error": "Fotoğraf kaydedilemedi",
+    "car_no_gallery": "Galeri bulunamadı",
+    "vehicle_data": "Araç Verisi",
+    "save": "Kaydet",
+    "cancel": "İptal",
+    "close": "Kapat",
+    "settings": "Ayarlar",
+    "settings_units": "BİRİMLER",
+    "units_metric": "km/h • km",
+    "units_imperial": "mph • mil",
+    "settings_panel": "SAĞ PANEL GENİŞLİĞİ",
+    "panel_auto": "Otomatik",
+    "panel_medium": "Orta",
+    "panel_small": "Dar",
+    "panel_hidden": "Gizli",
+    "settings_offline_maps": "ÇEVRİMDIŞI HARİTALAR",
+    "offline_none": "İndirilmiş harita yok",
+    "offline_area_info": "%1$s • %2$s%3$s",
+    "offline_other_server": "Farklı sunucu",
+    "offline_show": "Göster",
+    "offline_delete": "Sil",
+    "offline_delete_confirm": "Silinsin mi?",
+    "offline_choose_area": "Bölge Seç",
+    "offline_downloading": "İndiriliyor... %%%2$d",
+    "offline_failed": "İndirilemedi",
+    "offline_partial": "Kısmen indirildi",
+    "offline_done": "İndirildi",
+    "offline_cancel_confirm": "İptal edilsin mi?",
+    "offline_stop": "Durdur",
+    "offline_keep": "Devam Et",
+    "detail_low": "Düşük",
+    "detail_medium": "Orta",
+    "detail_high": "Yüksek",
+    "detail_max": "En Yüksek",
+    "settings_server": "HARİTA SUNUCUSU",
+    "server_osm": "OSM (Varsayılan)",
+    "server_desc": "Kendi sunucunuz veya çevrimdışı indirmeye izin veren sağlayıcı daha büyük alanları indirmenizi sağlar.",
+    "server_hint": "Kendi sunucunuz veya çevrimdışı indirmeye izin veren sağlayıcı daha büyük alanları indirmenizi sağlar.",
+    "server_help": "Döşeme URL şablonunu girin (z, x, y ve isteğe bağlı s değerleriyle). Açık bırakmak varsayılan OpenStreetMap'i kullanır.",
+    "server_invalid": "Geçerli bir http(s) URL'si girin ve z, x, y değerlerini ekleyin.",
+    "server_osm_short": "OSM Varsayılanı",
+    "server_change": "Sunucuyu Değiştir",
+    "server_title": "Sunucu URL",
+    "offline_streets": "ÇEVRİMDİŞİ SOKAK İSİMLERİ",
+    "offline_streets_desc": "İnternet olmadan sokak isimlerini göstermek için bölgeniz için oluşturulmuş streets.bin dosyasını yükleyin (README'ye bakın).",
+    "settings_streets": "ÇEVRİMDİŞİ SOKAK İSİMLERİ",
+    "settings_streets_hint": "İnternet olmadan sokak isimlerini göstermek için bölgeniz için oluşturulmuş streets.bin dosyasını yükleyin (README'ye bakın).",
+    "settings_streets_import": "streets.bin İçe Aktar...",
+    "import_streets_bin": "streets.bin İçe Aktar...",
+    "streets_imported": "Çevrimdışı sokak dosyası yüklendi.",
+    "streets_invalid": "Geçersiz streets.bin dosyası (KCR1 başlığı bekleniyor).",
+    "search_city_or_place": "Şehir veya yer ara",
+    "area_search_hint": "Şehir veya yer ara",
+    "search": "Ara",
+    "area_search": "Ara",
+    "offline_map_hint": "ÇEVRİMDIŞI HARİTA • ALANI ÇERÇEVEYE SIĞDIRMAK İÇİN HARİTAYI KAYDIRIN VE YAKINLAŞTIRIN",
+    "area_title": "ÇEVRİMDIŞI HARİTA • ALANI ÇERÇEVEYE SIĞDIRMAK İÇİN HARİTAYI KAYDIRIN VE YAKINLAŞTIRIN",
+    "too_big_for_osm": "OpenStreetMap sunucuları için çok büyük (indirme başına en fazla 250 detaylı karoya izin verilir). Yakınlaştırın, detayı düşürün veya Ayarlar'dan kendi harita sunucunuzu ayarlayın.",
+    "area_osm_limit": "OpenStreetMap sunucuları için çok büyük (indirme başına en fazla 250 detaylı karoya izin verilir). Yakınlaştırın, detayı düşürün veya Ayarlar'dan kendi harita sunucunuzu ayarlayın.",
+    "area_too_big": "Seçilen alan çok büyük (karo sınırını aşıyor). Yakınlaştırın veya detayı düşürün.",
+    "area_size": "Yaklaşık %1$s karo (%2$s)",
+    "area_detail": "Detay: %1$s",
+    "area_download": "İndir",
+    "area_not_found": "Konum bulunamadı.",
+    "area_name_title": "Çevrimdışı Alan Adı",
+    "area_name_hint": "Örn. Bozüyük - Eskişehir",
+    "area_default_name": "Alan %1$d",
+    "download": "İndir",
+    "detail_prefix": "Detay:",
+    "trip": "YOLCULUK",
+    "driving": "SÜRÜŞ",
+    "top_speed": "EN YÜKSEK HIZ",
+    "total": "TOPLAM",
+    "trip_none": "Aktif yolculuk yok",
+    "trip_since": "Başlangıç: %1$s",
+    "you_are_on": "BULUNDUĞUNUZ YOL",
+    "where_to": "Nereye?",
+    "searching_gps": "GPS aranıyor...",
+    "gps_off": "GPS kapalı",
+    "gps_off_label": "GPS KAPALI",
+    "gps_searching_label": "GPS ARANIYOR",
+    "gps_last_position_label": "SON KONUM",
+    "offline_last_street": "SON BİLİNEN SOKAK",
+    "no_location_permission": "Konum izni yok",
+    "osm_attribution": "© OpenStreetMap",
+    "wifi": "Wi-Fi",
+    "bluetooth": "Bluetooth",
+    "state_off": "Kapalı",
+    "wifi_no_network": "Ağ Yok",
+    "wifi_connected": "Bağlı",
+    "bt_device": "Bluetooth Cihazı",
+    "bt_none_connected": "Cihaz yok",
+    "weather_searching": "Hava durumu...",
+    "weather_clear": "Açık",
+    "weather_partly_cloudy": "Parçalı Bulutlu",
+    "weather_overcast": "Kapalı",
+    "weather_fog": "Sisli",
+    "weather_thunderstorm": "Fırtına",
+    "weather_showers": "Sağanak",
+    "weather_rain": "Yağmurlu",
+    "weather_drizzle": "Çiseleyen",
+    "media_music": "MÜZİK",
+    "media_playing": "ÇALIYOR • %1$s",
+    "media_paused": "DURAKLATILDI • %1$s",
+    "media_last_played": "SON ÇALAN • %1$s",
+    "media_need_access": "Bildirim erişimi gerekli",
+    "media_tap_to_allow": "Bildirim erişimine izin verin",
+    "media_bluetooth": "Bluetooth Ses",
+    "media_bluetooth_hint": "Telefon üzerinden çalınıyor",
+    "media_nothing_playing": "Çalan parça yok",
+    "media_tap_to_open": "Oynatıcıyı açmak için dokunun",
+    "all_apps": "Tüm Uygulamalar",
+    "choose_shortcut_app": "Kısayol Uygulaması Seç",
+    "remove_shortcut": "Kısayolu Kaldır",
+}
+
+PHRASE_REPLACEMENTS = {
+    "Your own server or a provider that allows offline use lets you download bigger areas.": "Kendi sunucunuz veya çevrimdışı indirmeye izin veren sağlayıcı daha büyük alanları indirmenizi sağlar.",
+    "OFFLINE STREET NAMES": "ÇEVRİMDİŞİ SOKAK İSİMLERİ",
+    "Load a streets.bin built for your region (see the README) to show street names without internet.": "İnternet olmadan sokak isimlerini göstermek için bölgeniz için oluşturulmuş streets.bin dosyasını yükleyin (README'ye bakın).",
+    "Import streets.bin...": "streets.bin İçe Aktar...",
+    "Search a city or place": "Şehir veya yer ara",
+    "OFFLINE MAP · MOVE AND ZOOM THE MAP TO FIT THE AREA IN THE FRAME": "ÇEVRİMDIŞI HARİTA • ALANI ÇERÇEVEYE SIĞDIRMAK İÇİN HARİTAYI KAYDIRIN VE YAKINLAŞTIRIN",
+    "OFFLINE MAP • MOVE AND ZOOM THE MAP TO FIT THE AREA IN THE FRAME": "ÇEVRİMDIŞI HARİTA • ALANI ÇERÇEVEYE SIĞDIRMAK İÇİN HARİTAYI KAYDIRIN VE YAKINLAŞTIRIN",
+    "Too big for the OpenStreetMap servers (they allow 250 detailed tiles per download). Zoom in, lower the detail or set your own map server in Settings.": "OpenStreetMap sunucuları için çok büyük (indirme başına en fazla 250 detaylı karoya izin verilir). Yakınlaştırın, detayı düşürün veya Ayarlar'dan kendi harita sunucunuzu ayarlayın.",
+    "Search": "Ara",
+    "Download": "İndir",
+}
+
+
+def to_android_xml_text(val: str) -> str:
+    cleaned = val.replace("\\", "")
+    escaped = escape(cleaned, entities={"'": "\\'", '"': '\\"'})
+    return escaped
+
+
+def clean_transparent_bg(img_path: Path):
+    if Image is None or not img_path.is_file():
+        return
+    im = Image.open(img_path).convert("RGBA")
+    px = im.load()
+    w, h = im.size
+    corners = [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)]
+    dark_corners = sum(
+        1 for x, y in corners if px[x, y][0] < 48 and px[x, y][1] < 48 and px[x, y][2] < 48
+    )
+    if dark_corners == 0:
+        im.save(img_path, "PNG")
+        return
+    visited = [[False] * w for _ in range(h)]
+    stack = []
+    for sx, sy in corners:
+        r, g, b, _ = px[sx, sy]
+        if r < 48 and g < 48 and b < 48:
+            stack.append((sx, sy))
+            visited[sy][sx] = True
+    while stack:
+        x, y = stack.pop()
+        r, g, b, a = px[x, y]
+        if r < 52 and g < 52 and b < 52:
+            px[x, y] = (r, g, b, 0)
+            for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if 0 <= nx < w and 0 <= ny < h and not visited[ny][nx]:
+                    nr, ng, nb, _ = px[nx, ny]
+                    if nr < 62 and ng < 62 and nb < 62:
+                        visited[ny][nx] = True
+                        stack.append((nx, ny))
+        elif r < 95 and g < 95 and b < 95:
+            lum = (r + g + b) / 3.0
+            new_a = int(max(0, min(255, ((lum - 45.0) / 50.0) * 255)))
+            px[x, y] = (r, g, b, min(a, new_a))
+    bbox = im.getbbox()
+    if bbox:
+        im = im.crop(bbox)
+    im.save(img_path, "PNG")
+
+
+def sync_car_assets():
+    targets = []
+    for name in ("car_off.png", "car_on.png", "car_generic.png"):
+        for p in ROOT.rglob(name):
+            if "build" not in p.parts and p not in targets:
+                targets.append(p)
+        rc = ROOT / name
+        if rc.is_file() and rc not in targets:
+            targets.append(rc)
+    for p in targets:
+        clean_transparent_bg(p)
+    res_dirs = [p for p in ROOT.rglob("res") if p.is_dir() and "build" not in p.parts]
+    drawable_dirs = [p for p in ROOT.rglob("drawable*") if p.is_dir() and "build" not in p.parts]
+    if not drawable_dirs and res_dirs:
+        dd = res_dirs[0] / "drawable"
+        dd.mkdir(parents=True, exist_ok=True)
+        drawable_dirs = [dd]
+    off_src = next((p for p in targets if p.name == "car_off.png" and p.is_file()), None)
+    on_src = next((p for p in targets if p.name == "car_on.png" and p.is_file()), None)
+    gen_src = next((p for p in targets if p.name == "car_generic.png" and p.is_file()), None)
+    for dd in drawable_dirs:
+        if off_src:
+            (dd / "car_off.png").write_bytes(off_src.read_bytes())
+        if on_src:
+            (dd / "car_on.png").write_bytes(on_src.read_bytes())
+        chosen = off_src or on_src or gen_src
+        if chosen:
+            (dd / "car_generic.png").write_bytes(chosen.read_bytes())
+            for ext in (".xml", ".webp", ".jpg"):
+                old_f = dd / f"car_generic{ext}"
+                if old_f.is_file():
+                    old_f.unlink()
+
+
+def patch_strings_xml():
+    res_dirs = [p for p in ROOT.rglob("res") if p.is_dir() and "build" not in p.parts]
+    present_keys = set()
+    for res_dir in res_dirs:
+        strings_file = res_dir / "values" / "strings.xml"
+        if not strings_file.is_file():
+            continue
+        txt = strings_file.read_text(encoding="utf-8", errors="ignore")
+        new_txt = txt
+        try:
+            tree = ET.parse(strings_file)
+            root = tree.getroot()
+            for elem in root.findall("string"):
+                k = elem.attrib.get("name", "")
+                if k:
+                    present_keys.add(k)
+        except Exception:
+            for m in re.finditer(r'<string\s+name="([^"]+)"', txt):
+                present_keys.add(m.group(1))
+
+        for k, tr in TR_STRINGS.items():
+            safe_val = to_android_xml_text(tr)
+            pattern = rf'(<string\s+name="{re.escape(k)}"[^>]*>)([\s\S]*?)(</string>)'
+            if re.search(pattern, new_txt):
+                new_txt = re.sub(pattern, rf"\g<1>{safe_val}\g<3>", new_txt, count=1)
+            else:
+                entry = f'    <string name="{k}">{safe_val}</string>\n'
+                if "</resources>" in new_txt:
+                    new_txt = new_txt.replace("</resources>", entry + "</resources>", 1)
+
+        if new_txt != txt:
+            strings_file.write_text(new_txt, encoding="utf-8")
+    return present_keys
+
+
+def replace_status_tile_block(src: str) -> str:
+    lines = src.splitlines(keepends=True)
+    out = []
+    in_build_status = False
+    brace_depth = 0
+    replaced = False
+
+    for line in lines:
+        if not in_build_status and re.search(r"\bvoid\s+buildStatus\s*\(\s*\)\s*\{", line):
+            in_build_status = True
+            brace_depth = line.count("{") - line.count("}")
+            out.append(line)
+            continue
+
+        if in_build_status and not replaced:
+            stripped = line.strip()
+            if "statusTile(" in stripped and ("\"--°\"" in stripped or ", 2)" in stripped):
+                out.append("    buildQuickPlusTile();\n")
+                brace_depth += line.count("{") - line.count("}")
+                if brace_depth <= 0:
+                    in_build_status = False
+                continue
+            if stripped.startswith("t.setOnClickListener("):
+                replaced = True
+                out.append("    if (wSub != null) wSub.setText(R.string.weather_searching);\n")
+                brace_depth += line.count("{") - line.count("}")
+                if brace_depth <= 0:
+                    in_build_status = False
+                continue
+
+        out.append(line)
+        if in_build_status:
+            brace_depth += line.count("{") - line.count("}")
+            if brace_depth <= 0:
+                in_build_status = False
+
+    return "".join(out)
+
+
+def inject_weather_fx_hooks(src: str) -> str:
+    if "syncWeatherFxFromLabel(" in src:
+        return src
+
+    hook_helper = """
+  android.graphics.drawable.Drawable createWeatherBadgeDrawable(final String s) {
+    return new android.graphics.drawable.Drawable() {
+      final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+      @Override public void draw(Canvas c) {
+        android.graphics.Rect b = getBounds();
+        float cx = b.exactCenterX(), cy = b.exactCenterY();
+        float r = Math.min(b.width(), b.height()) * 0.38f;
+        p.setColor(0xFFFFFFFF);
+        p.setStrokeWidth(dp(2.4f));
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        if (s.contains("kar") || s.contains("snow")) {
+          p.setStyle(Paint.Style.FILL);
+          c.drawCircle(cx, cy, r * 0.85f, p);
+          c.drawCircle(cx - r * 0.6f, cy + r * 0.35f, r * 0.45f, p);
+          c.drawCircle(cx + r * 0.6f, cy + r * 0.35f, r * 0.45f, p);
+        } else if (s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("fırtına") || s.contains("rain") || s.contains("drizzle") || s.contains("shower") || s.contains("thunder")) {
+          p.setStyle(Paint.Style.FILL);
+          c.drawCircle(cx, cy - r * 0.2f, r * 0.72f, p);
+          p.setStyle(Paint.Style.STROKE);
+          c.drawLine(cx - r * 0.4f, cy + r * 0.45f, cx - r * 0.6f, cy + r * 0.95f, p);
+          c.drawLine(cx + r * 0.1f, cy + r * 0.45f, cx - r * 0.1f, cy + r * 0.95f, p);
+          c.drawLine(cx + r * 0.6f, cy + r * 0.45f, cx + r * 0.4f, cy + r * 0.95f, p);
+        } else if (s.contains("sis") || s.contains("fog") || s.contains("mist")) {
+          c.drawLine(cx - r, cy - r * 0.4f, cx + r, cy - r * 0.4f, p);
+          c.drawLine(cx - r * 0.8f, cy + r * 0.1f, cx + r * 0.8f, cy + r * 0.1f, p);
+          c.drawLine(cx - r, cy + r * 0.6f, cx + r, cy + r * 0.6f, p);
+        } else if (s.contains("bulut") || s.contains("kapalı") || s.contains("cloud") || s.contains("overcast")) {
+          p.setStyle(Paint.Style.FILL);
+          c.drawCircle(cx - r * 0.35f, cy + r * 0.1f, r * 0.55f, p);
+          c.drawCircle(cx + r * 0.35f, cy + r * 0.1f, r * 0.5f, p);
+          c.drawCircle(cx, cy - r * 0.15f, r * 0.65f, p);
+        } else {
+          p.setStyle(Paint.Style.FILL);
+          c.drawCircle(cx, cy, r * 0.65f, p);
+          p.setStyle(Paint.Style.STROKE);
+          for (int k = 0; k < 8; k++) {
+            double ang = k * Math.PI / 4.0;
+            float x1 = cx + (float) Math.cos(ang) * r * 0.85f;
+            float y1 = cy + (float) Math.sin(ang) * r * 0.85f;
+            float x2 = cx + (float) Math.cos(ang) * r * 1.15f;
+            float y2 = cy + (float) Math.sin(ang) * r * 1.15f;
+            c.drawLine(x1, y1, x2, y2, p);
+          }
+        }
+      }
+      @Override public void setAlpha(int a) { p.setAlpha(a); }
+      @Override public void setColorFilter(android.graphics.ColorFilter cf) { p.setColorFilter(cf); }
+      @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    };
+  }
+
+  void syncWeatherIconKind(String s) {
+    if (winterIconView != null) {
+      int badgeBg = 0xFFF59E0B;
+      if (s.contains("kar") || s.contains("snow")) badgeBg = 0xFF38BDF8;
+      else if (s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("fırtına") || s.contains("rain") || s.contains("drizzle") || s.contains("shower") || s.contains("thunder")) badgeBg = 0xFF0284C7;
+      else if (s.contains("sis") || s.contains("fog") || s.contains("mist")) badgeBg = 0xFF64748B;
+      else if (s.contains("bulut") || s.contains("kapalı") || s.contains("cloud") || s.contains("overcast")) badgeBg = 0xFF475569;
+      winterIconView.setBackground(circleBg(badgeBg));
+      winterIconView.setImageDrawable(createWeatherBadgeDrawable(s));
+      winterIconView.invalidate();
+    }
+  }
+
+  void syncWeatherFxFromLabel(CharSequence label) {
+    String s = label == null ? "" : label.toString().toLowerCase(java.util.Locale.ROOT);
+    syncWeatherIconKind(s);
+    if (roadView == null) return;
+    int mode = RoadMotionView.FX_NONE;
+    if (s.contains("kar") || s.contains("snow")) {
+      mode = RoadMotionView.FX_SNOW;
+    } else if (s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("fırtına") || s.contains("rain") || s.contains("drizzle") || s.contains("shower") || s.contains("thunder")) {
+      mode = RoadMotionView.FX_RAIN;
+    } else if (s.contains("sis") || s.contains("fog") || s.contains("mist")) {
+      mode = RoadMotionView.FX_FOG;
+    }
+    roadView.setWeatherMode(mode);
+  }
+"""
+    src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", hook_helper + r"\n  \1", src, count=1)
+
+    lines = src.splitlines(keepends=True)
+    out = []
+    for line in lines:
+        out.append(line)
+        if "wSub.setText(" in line or "wSub.append(" in line:
+            indent = re.match(r"^[ \t]*", line).group(0)
+            out.append(f"{indent}syncWeatherFxFromLabel(wSub != null ? wSub.getText() : null);\n")
+    return "".join(out)
+
+
+def inject_trip_reset_hooks(src: str) -> str:
+    if "confirmResetTripStats(" in src:
+        return src
+
+    reset_helper = """
+  void confirmResetTripStats() {
+    AlertDialog d = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        .setTitle(R.string.vehicle_data)
+        .setMessage("Yolculuk, sürüş ve en yüksek hız verileri sıfırlansın mı?")
+        .setPositiveButton(R.string.save, (dlg, which) -> {
+          try {
+            java.lang.reflect.Field fTrip = Home.class.getDeclaredField("tripDist");
+            fTrip.setAccessible(true);
+            if (fTrip.getType() == double.class) fTrip.setDouble(this, 0.0);
+            else if (fTrip.getType() == float.class) fTrip.setFloat(this, 0f);
+          } catch (Exception ignored) {}
+          try {
+            java.lang.reflect.Field fTripM = Home.class.getDeclaredField("tripMeters");
+            fTripM.setAccessible(true);
+            if (fTripM.getType() == double.class) fTripM.setDouble(this, 0.0);
+            else if (fTripM.getType() == float.class) fTripM.setFloat(this, 0f);
+          } catch (Exception ignored) {}
+          try {
+            java.lang.reflect.Field fMax = Home.class.getDeclaredField("maxSpeedMps");
+            fMax.setAccessible(true);
+            if (fMax.getType() == float.class) fMax.setFloat(this, 0f);
+            else if (fMax.getType() == double.class) fMax.setDouble(this, 0.0);
+          } catch (Exception ignored) {}
+          try {
+            java.lang.reflect.Field fTop = Home.class.getDeclaredField("topSpeedMps");
+            fTop.setAccessible(true);
+            if (fTop.getType() == float.class) fTop.setFloat(this, 0f);
+            else if (fTop.getType() == double.class) fTop.setDouble(this, 0.0);
+          } catch (Exception ignored) {}
+          try {
+            java.lang.reflect.Field fStart = Home.class.getDeclaredField("tripStartMs");
+            fStart.setAccessible(true);
+            if (fStart.getType() == long.class) fStart.setLong(this, System.currentTimeMillis());
+          } catch (Exception ignored) {}
+          try {
+            java.lang.reflect.Field fDrive = Home.class.getDeclaredField("driveMs");
+            fDrive.setAccessible(true);
+            if (fDrive.getType() == long.class) fDrive.setLong(this, 0L);
+          } catch (Exception ignored) {}
+          try {
+            java.lang.reflect.Field fMove = Home.class.getDeclaredField("movingMs");
+            fMove.setAccessible(true);
+            if (fMove.getType() == long.class) fMove.setLong(this, 0L);
+          } catch (Exception ignored) {}
+          try {
+            java.lang.reflect.Method mShow = Home.class.getDeclaredMethod("showTrip");
+            mShow.setAccessible(true);
+            mShow.invoke(this);
+          } catch (Exception ignored) {}
+          try {
+            java.lang.reflect.Method mSpd = Home.class.getDeclaredMethod("showSpeed");
+            mSpd.setAccessible(true);
+            mSpd.invoke(this);
+          } catch (Exception ignored) {}
+        })
+        .setNegativeButton(R.string.cancel, null)
+        .create();
+    d.setOnDismissListener(x -> immersive());
+    d.show();
+  }
+
+  View buildResetTripBtn() {
+    TextView btn = new TextView(this);
+    btn.setText("↺ Sıfırla");
+    btn.setTextColor(0xFFFFFFFF);
+    btn.setTextSize(12);
+    btn.setTypeface(btn.getTypeface(), android.graphics.Typeface.BOLD);
+    btn.setGravity(Gravity.CENTER);
+    btn.setPadding(dp(12), dp(6), dp(12), dp(6));
+    GradientDrawable bg = new GradientDrawable();
+    bg.setColor(0x88334155);
+    bg.setCornerRadius(dp(14));
+    btn.setBackground(bg);
+    press(btn);
+    btn.setOnClickListener(v -> confirmResetTripStats());
+    return btn;
+  }
+
+  void bindTripRowReset(View child) {
+    if (child == null) return;
+    child.setOnLongClickListener(v -> { confirmResetTripStats(); return true; });
+    if (child.getParent() instanceof android.view.ViewGroup) {
+      android.view.ViewGroup row = (android.view.ViewGroup) child.getParent();
+      row.setOnLongClickListener(v -> { confirmResetTripStats(); return true; });
+      for (int i = 0; i < row.getChildCount(); i++) {
+        if ("reset_trip_btn".equals(row.getChildAt(i).getTag())) return;
+      }
+      View b = buildResetTripBtn();
+      b.setTag("reset_trip_btn");
+      if (row instanceof LinearLayout) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.leftMargin = dp(8);
+        row.addView(b, lp);
+      } else {
+        row.addView(b);
+      }
+    }
+  }
+"""
+    src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", reset_helper + r"\n  \1", src, count=1)
+
+    lines = src.splitlines(keepends=True)
+    out = []
+    attached = False
+    for line in lines:
+        out.append(line)
+        if not attached and "addView(" in line and any(k in line for k in ("top_speed", "trip", "driving", "total", "stat", "km", "min")):
+            m = re.match(r"^([ \t]*)([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*addView\s*\(\s*([^,;\)]+)", line)
+            if m:
+                indent, _parent, child_expr = m.group(1), m.group(2), m.group(3).strip()
+                out.append(f"{indent}bindTripRowReset({child_expr});\n")
+                attached = True
+    return "".join(out)
+
+
+def inject_hybrid_nav(src: str) -> str:
+    if "void openWhereToDialog()" not in src:
+        nav_block = """
   org.osmdroid.views.overlay.Polyline navRouteLine;
   GeoPoint navTargetPt;
   String navTargetLabel = "";
@@ -27,15 +548,13 @@ NAV_HELPER = """
       uriStr = "geo:0,0?q=" + android.net.Uri.encode(queryText);
     }
     Intent base = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uriStr));
-    Intent chooser = Intent.createChooser(base, "Navigasyon Seç");
-    start(chooser);
+    start(Intent.createChooser(base, "Navigasyon Seç"));
   }
 
   void fetchAndDrawOsrmRoute(final GeoPoint fromPt, final GeoPoint toPt, final String label) {
     new Thread(() -> {
       final java.util.List<GeoPoint> pts = new java.util.ArrayList<>();
-      double distKm = 0;
-      double durMin = 0;
+      double distKm = 0, durMin = 0;
       try {
         String urlStr = String.format(java.util.Locale.US,
             "https://router.project-osrm.org/route/v1/driving/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson",
@@ -64,9 +583,7 @@ NAV_HELPER = """
           }
         }
       } catch (Exception ignored) {}
-
-      final double fDist = distKm;
-      final double fDur = durMin;
+      final double fDist = distKm, fDur = durMin;
       ui.post(() -> {
         if (map == null) return;
         if (pts.isEmpty()) {
@@ -74,9 +591,7 @@ NAV_HELPER = """
           openExternalNav(label, toPt);
           return;
         }
-        if (navRouteLine != null) {
-          map.getOverlays().remove(navRouteLine);
-        }
+        if (navRouteLine != null) map.getOverlays().remove(navRouteLine);
         navRouteLine = new org.osmdroid.views.overlay.Polyline();
         navRouteLine.setPoints(pts);
         navRouteLine.getOutlinePaint().setColor(0xFF38BDF8);
@@ -97,13 +612,11 @@ NAV_HELPER = """
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
     box.setPadding(dp(24), dp(12), dp(24), dp(4));
-
     final EditText input = new EditText(this);
     input.setSingleLine(true);
     input.setHint("Örn. Eskişehir Odunpazarı veya Bozüyük");
     input.setText(sp.getString("last_nav_query", ""));
     box.addView(input, new LinearLayout.LayoutParams(-1, -2));
-
     AlertDialog dlg = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
         .setTitle("Nereye Gitmek İstiyorsun?")
         .setView(box)
@@ -133,7 +646,6 @@ NAV_HELPER = """
                 foundName = o.optString("display_name", q).split(",")[0];
               }
             } catch (Exception ignored) {}
-
             final GeoPoint fDest = dest;
             final String fName = foundName;
             ui.post(() -> {
@@ -162,27 +674,433 @@ NAV_HELPER = """
     dlg.show();
   }
 """
+        src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", nav_block + r"\n  \1", src, count=1)
+
+    lines = src.splitlines(keepends=True)
+    out = []
+    for line in lines:
+        if "go.setOnClickListener(" in line:
+            indent = re.match(r"^[ \t]*", line).group(0)
+            out.append(f"{indent}go.setOnClickListener(v -> openWhereToDialog());\n")
+        else:
+            out.append(line)
+    return "".join(out)
 
 
-def patch_home(path: Path):
-    src = path.read_text(encoding="utf-8", errors="ignore")
-    if "openWhereToDialog()" in src:
-        return
+def patch_home_java():
+    home_files = [p for p in ROOT.rglob("Home.java") if "build" not in p.parts]
+    for hf in home_files:
+        src = hf.read_text(encoding="utf-8", errors="ignore")
 
-    src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", NAV_HELPER + r"\n  \1", src, count=1)
-    src = re.sub(
-        r"go\.setOnClickListener\(v\s*->\s*\{[\s\S]*?\}\);",
-        "go.setOnClickListener(v -> openWhereToDialog());",
-        src,
-        count=1,
-    )
-    path.write_text(src, encoding="utf-8")
+        road_motion = """
+  RoadMotionView roadView;
+  boolean carMoving;
+
+  void updateCarMotion(float mps) {
+    boolean moving = mps > 0.6f;
+    if (roadView != null) {
+      roadView.setSpeedMps(moving ? mps : 0f);
+      roadView.setHeadlightGlow(moving);
+    }
+    if (moving != carMoving) {
+      carMoving = moving;
+      if (carImg != null && !new File(getFilesDir(), CAR_PHOTO).isFile()) {
+        int resId = getResources().getIdentifier(moving ? "car_on" : "car_off", "drawable", getPackageName());
+        carImg.setImageResource(resId != 0 ? resId : R.drawable.car_generic);
+      }
+    }
+  }
+
+  class RoadMotionView extends View {
+    static final int FX_NONE = 0;
+    static final int FX_RAIN = 1;
+    static final int FX_SNOW = 2;
+    static final int FX_FOG = 3;
+
+    final Paint roadFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint groundShadow = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint beamPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint edgeLine = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint centerDash = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint rainPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint snowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint fogPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Path roadPath = new Path();
+    final android.graphics.RectF shadowRect = new android.graphics.RectF();
+    final java.util.Random rng = new java.util.Random(42L);
+    final float[] px = new float[44];
+    final float[] py = new float[44];
+    final float[] pSpeed = new float[44];
+    final float[] pSize = new float[44];
+    final float[] pPhase = new float[44];
+    float phase = 0f, speedMps = 0f;
+    int weatherMode = FX_NONE;
+    boolean headlightGlow = false;
+    long lastFrame = 0L;
+
+    RoadMotionView(Context c) {
+      super(c);
+      roadFill.setColor(0x58050914);
+      groundShadow.setColor(0xBC02040A);
+      edgeLine.setColor(0xF5FFFFFF);
+      edgeLine.setStyle(Paint.Style.STROKE);
+      edgeLine.setStrokeCap(Paint.Cap.ROUND);
+      centerDash.setColor(0xFCFFFFFF);
+      centerDash.setStyle(Paint.Style.STROKE);
+      centerDash.setStrokeCap(Paint.Cap.ROUND);
+
+      rainPaint.setColor(0x88BAE6FD);
+      rainPaint.setStyle(Paint.Style.STROKE);
+      rainPaint.setStrokeCap(Paint.Cap.ROUND);
+
+      snowPaint.setColor(0xD8FFFFFF);
+      snowPaint.setStyle(Paint.Style.FILL);
+
+      fogPaint.setStyle(Paint.Style.FILL);
+
+      for (int i = 0; i < px.length; i++) {
+        px[i] = rng.nextFloat();
+        py[i] = rng.nextFloat();
+        pSpeed[i] = 0.65f + rng.nextFloat() * 0.75f;
+        pSize[i] = 0.65f + rng.nextFloat() * 0.7f;
+        pPhase[i] = rng.nextFloat() * 6.2831853f;
+      }
+    }
+
+    void setSpeedMps(float mps) {
+      speedMps = mps;
+      if (mps > 0.6f || weatherMode != FX_NONE) {
+        lastFrame = SystemClock.uptimeMillis();
+        invalidate();
+      }
+    }
+
+    void setHeadlightGlow(boolean active) {
+      if (headlightGlow != active) {
+        headlightGlow = active;
+        invalidate();
+      }
+    }
+
+    void setWeatherMode(int mode) {
+      if (weatherMode != mode) {
+        weatherMode = mode;
+        lastFrame = SystemClock.uptimeMillis();
+        invalidate();
+      }
+    }
+
+    @Override protected void onDraw(Canvas cv) {
+      float w = getWidth(), h = getHeight();
+      if (w <= 0 || h <= 0) return;
+      float cx = w * 0.5f;
+      float topY = 0f;
+      float botY = h * 0.99f;
+      float topHalf = w * 0.12f;
+      float botHalf = w * 0.49f;
+
+      shadowRect.set(cx - w * 0.16f, 0f, cx + w * 0.16f, dp(12f));
+      cv.drawOval(shadowRect, groundShadow);
+
+      roadPath.reset();
+      roadPath.moveTo(cx - topHalf, topY);
+      roadPath.lineTo(cx + topHalf, topY);
+      roadPath.lineTo(cx + botHalf, botY);
+      roadPath.lineTo(cx - botHalf, botY);
+      roadPath.close();
+      cv.drawPath(roadPath, roadFill);
+
+      if (headlightGlow || speedMps > 0.6f) {
+        float beamTop = dp(2f);
+        float beamBot = h * 0.74f;
+        float beamRadius = w * 0.36f;
+        android.graphics.RadialGradient rg = new android.graphics.RadialGradient(
+            cx, beamTop + (beamBot - beamTop) * 0.22f, beamRadius,
+            new int[]{0x70FFF3C4, 0x34E0F2FE, 0x00000000},
+            new float[]{0f, 0.55f, 1f},
+            android.graphics.Shader.TileMode.CLAMP
+        );
+        beamPaint.setShader(rg);
+        cv.save();
+        cv.clipPath(roadPath);
+        cv.drawRect(cx - beamRadius, beamTop, cx + beamRadius, beamBot, beamPaint);
+        cv.restore();
+      }
+
+      edgeLine.setStrokeWidth(dp(3.5f));
+      cv.drawLine(cx - topHalf, topY, cx - botHalf, botY, edgeLine);
+      cv.drawLine(cx + topHalf, topY, cx + botHalf, botY, edgeLine);
+
+      float span = botY - topY;
+      int segs = 5;
+      for (int i = -1; i <= segs; i++) {
+        float t0 = (i + phase) / (float) segs;
+        float t1 = t0 + 0.13f;
+        float ct0 = Math.max(0f, Math.min(1f, t0));
+        float ct1 = Math.max(0f, Math.min(1f, t1));
+        if (ct1 > ct0) {
+          float p0 = ct0 * ct0 * 0.5f + ct0 * 0.5f;
+          float p1 = ct1 * ct1 * 0.5f + ct1 * 0.5f;
+          float y0 = topY + span * p0;
+          float y1 = topY + span * p1;
+          centerDash.setStrokeWidth(dp(2.5f) + dp(3.5f) * p1);
+          cv.drawLine(cx, y0, cx, y1, centerDash);
+        }
+      }
+
+      long now = SystemClock.uptimeMillis();
+      float dt = lastFrame > 0L ? Math.min(0.05f, (now - lastFrame) / 1000f) : 0.016f;
+      lastFrame = now;
+
+      if (weatherMode == FX_FOG) {
+        android.graphics.LinearGradient lg = new android.graphics.LinearGradient(
+            0f, 0f, 0f, h,
+            new int[]{0x38CBD5E1, 0x2294A3B8, 0x42CBD5E1},
+            new float[]{0f, 0.55f, 1f},
+            android.graphics.Shader.TileMode.CLAMP
+        );
+        fogPaint.setShader(lg);
+        cv.drawRect(0f, 0f, w, h, fogPaint);
+      } else if (weatherMode == FX_RAIN) {
+        rainPaint.setStrokeWidth(dp(1.4f));
+        float tilt = dp(3.5f) + Math.min(dp(6f), speedMps * 0.35f);
+        int count = 28;
+        for (int i = 0; i < count; i++) {
+          float x = px[i] * w;
+          float y = py[i] * h;
+          float len = dp(11f) * pSize[i];
+          cv.drawLine(x, y, x - tilt, y + len, rainPaint);
+          py[i] += dt * (0.95f + pSpeed[i] * 0.85f);
+          px[i] -= dt * (0.04f + speedMps * 0.004f);
+          if (py[i] > 1.05f) {
+            py[i] = -0.05f;
+            px[i] = rng.nextFloat();
+          }
+          if (px[i] < -0.05f) px[i] = 1.05f;
+        }
+      } else if (weatherMode == FX_SNOW) {
+        int count = 24;
+        for (int i = 0; i < count; i++) {
+          pPhase[i] += dt * (1.8f + pSpeed[i]);
+          float sway = (float) Math.sin(pPhase[i]) * dp(9f);
+          float x = px[i] * w + sway;
+          float y = py[i] * h;
+          cv.drawCircle(x, y, dp(2.4f) * pSize[i], snowPaint);
+          py[i] += dt * (0.24f + pSpeed[i] * 0.22f);
+          if (py[i] > 1.05f) {
+            py[i] = -0.05f;
+            px[i] = rng.nextFloat();
+          }
+        }
+      }
+
+      boolean animating = false;
+      if (speedMps > 0.6f) {
+        phase = (phase + speedMps * 0.24f * dt) % 1.0f;
+        animating = true;
+      }
+      if (weatherMode == FX_RAIN || weatherMode == FX_SNOW) {
+        animating = true;
+      }
+      if (animating) {
+        postInvalidateOnAnimation();
+      }
+    }
+  }
+"""
+        if "RoadMotionView roadView;" not in src:
+            src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", road_motion + r"\n  \1", src, count=1)
+
+        if "stage.addView(roadView" not in src:
+            src = re.sub(
+                r"([ \t]*)stage\.addView\(\s*carImg\b([^\n]*\);)",
+                r"\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));\n\1stage.addView(carImg\2\n\1carImg.setTranslationY(dp(44));",
+                src,
+                count=1,
+            )
+
+        if "updateCarMotion(lastMps);" not in src:
+            src = re.sub(
+                r"(void\s+showSpeed\s*\(\s*\)\s*\{[\s\S]*?)(setIfChanged\(\s*speedNum\s*,[^;]+;\s*\n)(\s*\})",
+                r"\1\2    updateCarMotion(lastMps);\n\3",
+                src,
+                count=1,
+            )
+
+        winter_widget_method = """
+  ImageView winterIconView;
+
+  View buildWinterWidget() {
+    LinearLayout card = new LinearLayout(this);
+    card.setOrientation(LinearLayout.HORIZONTAL);
+    card.setGravity(Gravity.CENTER_VERTICAL);
+    card.setPadding(dp(16), dp(8), dp(18), dp(8));
+    GradientDrawable bg = new GradientDrawable();
+    bg.setColor(0xFF831843);
+    bg.setCornerRadius(dp(20));
+    card.setBackground(bg);
+
+    winterIconView = new ImageView(this);
+    winterIconView.setBackground(circleBg(0xFFF59E0B));
+    winterIconView.setImageDrawable(createWeatherBadgeDrawable(""));
+    winterIconView.setPadding(dp(5), dp(5), dp(5), dp(5));
+    card.addView(winterIconView, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+    LinearLayout texts = new LinearLayout(this);
+    texts.setOrientation(LinearLayout.VERTICAL);
+    texts.setPadding(dp(12), 0, 0, 0);
+    wSub = text(13, TXT, "sans-serif-medium");
+    wSub.setText(R.string.weather_searching);
+    texts.addView(wSub);
+    TextView winterSub = text(11, 0xFFFBBF24, "sans-serif-medium");
+    winterSub.setText("Kış Lastiği Uyarısı • 15 Kasım - 15 Nisan arası kış lastiği zorunludur");
+    texts.addView(winterSub);
+    card.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
+
+    wVal = text(20, TXT, "sans-serif-black");
+    wVal.setText("--°");
+    card.addView(wVal, new LinearLayout.LayoutParams(-2, -2));
+
+    card.setOnClickListener(v -> {
+      lastWeatherAt = 0;
+      maybeWeather();
+    });
+    return card;
+  }
+"""
+        if "buildWinterWidget()" not in src:
+            src = re.sub(r"(void\s+buildStatus\s*\(\s*\)\s*\{)", winter_widget_method + r"\n  \1", src, count=1)
+            src = src.replace(
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(84));\n    wlp.topMargin = dp(12);\n    right.addView(buildWinterWidget(), wlp);",
+                1,
+            )
+
+        plus_tile_helper = """
+  ImageView quickPlusIv;
+
+  void refreshQuickPlus() {
+    if (quickPlusIv == null) return;
+    android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
+    String pkg = sp.getString("quick_app_pkg", null);
+    String act = sp.getString("quick_app_act", null);
+    Intent i = pkg != null ? launchIntent(pkg, act) : null;
+    if (i != null) {
+      try {
+        quickPlusIv.setPadding(dp(12), dp(12), dp(12), dp(12));
+        Drawable appIc = getPackageManager().getApplicationIcon(pkg);
+        quickPlusIv.setImageDrawable(appIc);
+        return;
+      } catch (Exception ignored) {}
+    }
+    quickPlusIv.setPadding(dp(16), dp(16), dp(16), dp(16));
+    quickPlusIv.setImageDrawable(new Plus());
+  }
+
+  void pickQuickApp() {
+    PackageManager pm = getPackageManager();
+    List<ResolveInfo> all = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+    final List<ResolveInfo> apps = new ArrayList<>();
+    for (ResolveInfo r : all) if (!r.activityInfo.packageName.equals(getPackageName())) apps.add(r);
+    final List<String> names = new ArrayList<>();
+    for (ResolveInfo r : apps) names.add(String.valueOf(r.loadLabel(pm)));
+    final List<Integer> idx = new ArrayList<>();
+    for (int i = 0; i < apps.size(); i++) idx.add(i);
+    Collections.sort(idx, (a, b) -> names.get(a).compareToIgnoreCase(names.get(b)));
+    String[] labels = new String[idx.size()];
+    for (int i = 0; i < idx.size(); i++) labels[i] = names.get(idx.get(i));
+    AlertDialog d = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        .setTitle(R.string.choose_shortcut_app)
+        .setItems(labels, (dlg, which) -> {
+          ResolveInfo r = apps.get(idx.get(which));
+          getSharedPreferences("home", MODE_PRIVATE).edit()
+              .putString("quick_app_pkg", r.activityInfo.packageName)
+              .putString("quick_app_act", r.activityInfo.name).apply();
+          refreshQuickPlus();
+          open(r.activityInfo.packageName, r.activityInfo.name);
+        })
+        .setNegativeButton(R.string.cancel, null)
+        .create();
+    d.setOnDismissListener(x -> immersive());
+    d.show();
+  }
+
+  View buildQuickPlusTile() {
+    LinearLayout q = new LinearLayout(this);
+    q.setOrientation(LinearLayout.VERTICAL);
+    q.setGravity(Gravity.CENTER);
+    q.setPadding(dp(6), 0, dp(6), 0);
+    quickPlusIv = new ImageView(this);
+    quickPlusIv.setBackground(circleBg(0x33FFFFFF));
+    quickPlusIv.setElevation(dp(6));
+    refreshQuickPlus();
+    q.addView(quickPlusIv, new LinearLayout.LayoutParams(dp(68), dp(68)));
+    press(q);
+    q.setOnClickListener(v -> {
+      android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
+      String pkg = sp.getString("quick_app_pkg", null);
+      String act = sp.getString("quick_app_act", null);
+      if (pkg == null || !open(pkg, act)) pickQuickApp();
+    });
+    q.setOnLongClickListener(v -> { pickQuickApp(); return true; });
+    quick.addView(q, new LinearLayout.LayoutParams(0, -1, 1));
+    return q;
+  }
+"""
+        if "buildQuickPlusTile()" not in src:
+            src = re.sub(r"(void\s+buildStatus\s*\(\s*\)\s*\{)", plus_tile_helper + r"\n  \1", src, count=1)
+            src = replace_status_tile_block(src)
+
+        src = inject_weather_fx_hooks(src)
+        src = inject_trip_reset_hooks(src)
+        src = inject_hybrid_nav(src)
+
+        hf.write_text(src, encoding="utf-8")
+
+
+def patch_map_limits():
+    for path in ROOT.rglob("*"):
+        if not path.is_file() or path.suffix.lower() not in {".java", ".kt"}:
+            continue
+        if "build" in path.parts or ".git" in path.parts:
+            continue
+        txt = path.read_text(encoding="utf-8", errors="ignore")
+        new_txt = txt
+        new_txt = re.sub(r"\b(MAX_TILES|maxTiles)\s*=\s*\d+", r"\1 = 250000", new_txt)
+        new_txt = re.sub(r"\btiles\s*>\s*5000\b", "tiles > 120000", new_txt)
+        new_txt = re.sub(r"\btiles\s*>\s*15000\b", "tiles > 250000", new_txt)
+        new_txt = re.sub(r"\btiles\s*>\s*25000\b", "tiles > 250000", new_txt)
+        if new_txt != txt:
+            path.write_text(new_txt, encoding="utf-8")
+
+
+def patch_remaining_strings(present_keys: set):
+    for path in ROOT.rglob("*"):
+        if not path.is_file() or path.suffix.lower() not in {".java", ".kt"}:
+            continue
+        if "build" in path.parts or ".git" in path.parts:
+            continue
+        txt = path.read_text(encoding="utf-8", errors="ignore")
+        new_txt = txt
+        for k, tr in TR_STRINGS.items():
+            if k not in present_keys:
+                escaped = tr.replace("\\", "\\\\").replace('"', '\\"')
+                new_txt = re.sub(rf"\bgetString\(\s*R\.string\.{re.escape(k)}\s*\)", f'"{escaped}"', new_txt)
+                new_txt = re.sub(rf"\bR\.string\.{re.escape(k)}\b", f'"{escaped}"', new_txt)
+        for eng, tr in PHRASE_REPLACEMENTS.items():
+            eng_esc = re.escape(eng).replace(r"\ ", r"\s+")
+            tr_esc = tr.replace("\\", "\\\\").replace('"', '\\"')
+            new_txt = re.sub(rf'"{eng_esc}"', f'"{tr_esc}"', new_txt)
+        if new_txt != txt:
+            path.write_text(new_txt, encoding="utf-8")
 
 
 def main():
-    for hf in ROOT.rglob("Home.java"):
-        if "build" not in hf.parts:
-            patch_home(hf)
+    sync_car_assets()
+    present_keys = patch_strings_xml()
+    patch_home_java()
+    patch_map_limits()
+    patch_remaining_strings(present_keys)
 
 
 if __name__ == "__main__":
