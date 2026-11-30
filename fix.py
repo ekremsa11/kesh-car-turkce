@@ -154,6 +154,13 @@ PHRASE_REPLACEMENTS = {
 }
 
 
+def append_to_class_body(src: str, block: str) -> str:
+    last_brace = src.rfind("}")
+    if last_brace != -1:
+        return src[:last_brace] + "\n" + block + "\n" + src[last_brace:]
+    return src + "\n" + block
+
+
 def to_android_xml_text(val: str) -> str:
     cleaned = val.replace("\\", "")
     escaped = escape(cleaned, entities={"'": "\\'", '"': '\\"'})
@@ -240,7 +247,6 @@ def _render_3d_weather_icon(kind: str, out_path: Path):
     S = 256
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
 
-    # Yumuşak dış hale / 3D zemin gölgesi
     shadow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     sdraw = ImageDraw.Draw(shadow)
     sdraw.ellipse((44, 184, 212, 226), fill=(10, 15, 30, 110))
@@ -249,7 +255,6 @@ def _render_3d_weather_icon(kind: str, out_path: Path):
     img = Image.alpha_composite(img, shadow)
 
     if kind == "sun":
-        # Işınlar
         rays = Image.new("RGBA", (S, S), (0, 0, 0, 0))
         rdraw = ImageDraw.Draw(rays)
         cx, cy = 128.0, 122.0
@@ -275,11 +280,9 @@ def _render_3d_weather_icon(kind: str, out_path: Path):
             c_hi, c_mid, c_lo = (255, 255, 255), (226, 236, 248), (168, 184, 206)
 
         if kind in ("rain", "storm", "snow"):
-            # Arkada hafif altın güneş ucu
             sun_peek = _make_3d_sphere(S, 168.0, 84.0, 34.0, (255, 245, 175), (250, 204, 21), (234, 88, 12))
             img = Image.alpha_composite(img, sun_peek)
 
-        # 3D Bulut küreleri + alt gövde
         parts = [
             _make_3d_sphere(S, 92.0, 118.0, 42.0, c_hi, c_mid, c_lo),
             _make_3d_sphere(S, 164.0, 120.0, 40.0, c_hi, c_mid, c_lo),
@@ -459,18 +462,19 @@ def replace_status_tile_block(src: str) -> str:
 def inject_weather_fx_hooks(src: str) -> str:
     hook_helper = """
   android.graphics.drawable.Drawable resolve3dWeatherDrawable(String s) {
+    String low = s == null ? "" : s.toLowerCase(java.util.Locale.ROOT);
     String name = "weather_3d_sun";
-    if (s.contains("kar") || s.contains("snow")) name = "weather_3d_snow";
-    else if (s.contains("fırtına") || s.contains("thunder")) name = "weather_3d_storm";
-    else if (s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("rain") || s.contains("drizzle") || s.contains("shower")) name = "weather_3d_rain";
-    else if (s.contains("sis") || s.contains("fog") || s.contains("mist")) name = "weather_3d_fog";
-    else if (s.contains("bulut") || s.contains("kapalı") || s.contains("cloud") || s.contains("overcast")) name = "weather_3d_cloud";
+    if (low.contains("kar") || low.contains("snow")) name = "weather_3d_snow";
+    else if (low.contains("fırtına") || low.contains("thunder")) name = "weather_3d_storm";
+    else if (low.contains("yağmur") || low.contains("sağanak") || low.contains("çise") || low.contains("rain") || low.contains("drizzle") || low.contains("shower")) name = "weather_3d_rain";
+    else if (low.contains("sis") || low.contains("fog") || low.contains("mist")) name = "weather_3d_fog";
+    else if (low.contains("bulut") || low.contains("kapalı") || low.contains("cloud") || low.contains("overcast")) name = "weather_3d_cloud";
     int resId = getResources().getIdentifier(name, "drawable", getPackageName());
     if (resId != 0) {
       android.graphics.drawable.Drawable d = getResources().getDrawable(resId, getTheme());
       if (d != null) return d;
     }
-    return createWeatherBadgeDrawable(s);
+    return createWeatherBadgeDrawable(low);
   }
 
   android.graphics.drawable.Drawable createWeatherBadgeDrawable(final String s) {
@@ -561,7 +565,7 @@ def inject_weather_fx_hooks(src: str) -> str:
   }
 """
     if "resolve3dWeatherDrawable(" not in src:
-        src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", hook_helper + r"\n  \1", src, count=1)
+        src = append_to_class_body(src, hook_helper)
 
     if "syncWeatherFxFromLabel(" not in src:
         lines = src.splitlines(keepends=True)
@@ -680,7 +684,7 @@ def inject_trip_reset_hooks(src: str) -> str:
     }
   }
 """
-    src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", reset_helper + r"\n  \1", src, count=1)
+    src = append_to_class_body(src, reset_helper)
 
     lines = src.splitlines(keepends=True)
     out = []
@@ -1289,9 +1293,7 @@ def inject_hybrid_nav(src: str) -> str:
     }
   }
 """
-        last_brace = src.rfind("}")
-        if last_brace != -1:
-            src = src[:last_brace] + nav_block + "\n" + src[last_brace:]
+        src = append_to_class_body(src, nav_block)
 
     if "9401" not in src and "protected void onDestroy()" in src:
         act_hooks = """
@@ -1572,7 +1574,7 @@ def patch_home_java():
   }
 """
         if "RoadMotionView roadView;" not in src:
-            src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", road_motion + r"\n  \1", src, count=1)
+            src = append_to_class_body(src, road_motion)
 
         if "stage.addView(roadView" not in src:
             src = re.sub(
@@ -1631,7 +1633,7 @@ def patch_home_java():
   }
 """
         if "buildWinterWidget()" not in src:
-            src = re.sub(r"(void\s+buildStatus\s*\(\s*\)\s*\{)", winter_widget_method + r"\n  \1", src, count=1)
+            src = append_to_class_body(src, winter_widget_method)
             src = src.replace(
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(122)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(136));\n    wlp.topMargin = dp(10);\n    right.addView(buildWinterWidget(), wlp);",
@@ -1721,7 +1723,7 @@ def patch_home_java():
   }
 """
         if "buildQuickPlusTile()" not in src:
-            src = re.sub(r"(void\s+buildStatus\s*\(\s*\)\s*\{)", plus_tile_helper + r"\n  \1", src, count=1)
+            src = append_to_class_body(src, plus_tile_helper)
             src = replace_status_tile_block(src)
 
         src = inject_weather_fx_hooks(src)
