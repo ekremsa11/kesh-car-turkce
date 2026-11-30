@@ -672,9 +672,9 @@ def inject_hybrid_nav(src: str) -> str:
     FrameLayout parent = (FrameLayout) map.getParent();
     navBannerTv = new TextView(this);
     navBannerTv.setTextColor(0xFFFFFFFF);
-    navBannerTv.setTextSize(15);
+    navBannerTv.setTextSize(16);
     navBannerTv.setTypeface(navBannerTv.getTypeface(), android.graphics.Typeface.BOLD);
-    navBannerTv.setPadding(dp(18), dp(12), dp(18), dp(12));
+    navBannerTv.setPadding(dp(20), dp(12), dp(20), dp(12));
     navBannerTv.setVisibility(View.GONE);
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(0xE60F172A);
@@ -930,9 +930,13 @@ def inject_hybrid_nav(src: str) -> str:
         .create();
     pickDlg.setOnDismissListener(x -> immersive());
     pickDlg.show();
+    if (pickDlg.getWindow() != null) {
+      int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.72f);
+      pickDlg.getWindow().setLayout(w, android.view.WindowManager.LayoutParams.WRAP_CONTENT);
+    }
     if (pickDlg.getListView() != null) {
-      pickDlg.getListView().setDividerHeight(dp(8));
-      pickDlg.getListView().setPadding(dp(12), dp(8), dp(12), dp(8));
+      pickDlg.getListView().setDividerHeight(dp(10));
+      pickDlg.getListView().setPadding(dp(14), dp(10), dp(14), dp(10));
     }
   }
 
@@ -940,14 +944,14 @@ def inject_hybrid_nav(src: str) -> str:
     TextView tv = new TextView(this);
     tv.setText(label);
     tv.setTextColor(0xFFFFFFFF);
-    tv.setTextSize(15);
+    tv.setTextSize(17);
     tv.setTypeface(tv.getTypeface(), android.graphics.Typeface.BOLD);
     tv.setGravity(Gravity.CENTER);
-    tv.setMinHeight(dp(54));
-    tv.setPadding(dp(14), dp(12), dp(14), dp(12));
+    tv.setMinHeight(dp(64));
+    tv.setPadding(dp(16), dp(14), dp(16), dp(14));
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(bgColor);
-    bg.setCornerRadius(dp(16));
+    bg.setCornerRadius(dp(18));
     tv.setBackground(bg);
     press(tv);
     tv.setOnClickListener(onClick);
@@ -961,7 +965,7 @@ def inject_hybrid_nav(src: str) -> str:
 
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
-    box.setPadding(dp(22), dp(16), dp(22), dp(14));
+    box.setPadding(dp(26), dp(20), dp(26), dp(18));
     scroller.addView(box, new android.widget.FrameLayout.LayoutParams(-1, -2));
 
     LinearLayout row = new LinearLayout(this);
@@ -969,16 +973,16 @@ def inject_hybrid_nav(src: str) -> str:
     row.setGravity(Gravity.CENTER_VERTICAL);
     final EditText input = new EditText(this);
     input.setSingleLine(true);
-    input.setTextSize(17);
-    input.setMinHeight(dp(56));
-    input.setPadding(dp(14), dp(10), dp(14), dp(10));
+    input.setTextSize(20);
+    input.setMinHeight(dp(66));
+    input.setPadding(dp(16), dp(12), dp(16), dp(12));
     input.setHint("Yer ara veya adres gir...");
     input.setText(sp.getString("last_nav_query", ""));
     row.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
 
     TextView micBtn = makeNavChipBtn("🎤 Sesle", 0xFF1E293B, v -> startVoicePlaceInput(input));
-    LinearLayout.LayoutParams micLp = new LinearLayout.LayoutParams(-2, dp(56));
-    micLp.leftMargin = dp(10);
+    LinearLayout.LayoutParams micLp = new LinearLayout.LayoutParams(-2, dp(66));
+    micLp.leftMargin = dp(12);
     row.addView(micBtn, micLp);
     box.addView(row, new LinearLayout.LayoutParams(-1, -2));
 
@@ -999,21 +1003,21 @@ def inject_hybrid_nav(src: str) -> str:
       navTargetLabel = getSavedHomeLabel();
       fetchAndDrawOsrmRoute(startPt, hp, navTargetLabel);
     });
-    LinearLayout.LayoutParams ghLp = new LinearLayout.LayoutParams(-1, dp(56));
-    ghLp.topMargin = dp(12);
+    LinearLayout.LayoutParams ghLp = new LinearLayout.LayoutParams(-1, dp(66));
+    ghLp.topMargin = dp(14);
     box.addView(goHomeBtn, ghLp);
 
     LinearLayout homeSetRow = new LinearLayout(this);
     homeSetRow.setOrientation(LinearLayout.HORIZONTAL);
     homeSetRow.setGravity(Gravity.CENTER_VERTICAL);
     LinearLayout.LayoutParams hsLp = new LinearLayout.LayoutParams(-1, -2);
-    hsLp.topMargin = dp(10);
+    hsLp.topMargin = dp(12);
 
     TextView setHereHomeBtn = makeNavChipBtn("📍 Burayı Evim Yap", 0xFF065F46, v -> {
       saveCurrentLocationAsHome();
       goHomeBtn.setText("🏠 Evim (" + getSavedHomeLabel() + ")");
     });
-    homeSetRow.addView(setHereHomeBtn, new LinearLayout.LayoutParams(0, dp(54), 1));
+    homeSetRow.addView(setHereHomeBtn, new LinearLayout.LayoutParams(0, dp(64), 1));
 
     TextView setQueryHomeBtn = makeNavChipBtn("⭐ Yazılanı Evim Yap", 0xFF7C2D12, v -> {
       final String q = input.getText().toString().trim();
@@ -1037,8 +1041,8 @@ def inject_hybrid_nav(src: str) -> str:
         });
       }).start();
     });
-    LinearLayout.LayoutParams sqLp = new LinearLayout.LayoutParams(0, dp(54), 1);
-    sqLp.leftMargin = dp(10);
+    LinearLayout.LayoutParams sqLp = new LinearLayout.LayoutParams(0, dp(64), 1);
+    sqLp.leftMargin = dp(12);
     homeSetRow.addView(setQueryHomeBtn, sqLp);
     box.addView(homeSetRow, hsLp);
 
@@ -1046,7 +1050,7 @@ def inject_hybrid_nav(src: str) -> str:
     actionRow.setOrientation(LinearLayout.HORIZONTAL);
     actionRow.setGravity(Gravity.CENTER_VERTICAL);
     LinearLayout.LayoutParams arLp = new LinearLayout.LayoutParams(-1, -2);
-    arLp.topMargin = dp(12);
+    arLp.topMargin = dp(14);
 
     TextView searchBtn = makeNavChipBtn("🔍 Ara / Öneriler", 0xFF2563EB, v -> {
       final String q = input.getText().toString().trim();
@@ -1074,7 +1078,7 @@ def inject_hybrid_nav(src: str) -> str:
         });
       }).start();
     });
-    actionRow.addView(searchBtn, new LinearLayout.LayoutParams(0, dp(56), 1.25f));
+    actionRow.addView(searchBtn, new LinearLayout.LayoutParams(0, dp(66), 1.25f));
 
     TextView extBtn = makeNavChipBtn("🧭 Dış Nav", 0xFF334155, v -> {
       String q = input.getText().toString().trim();
@@ -1082,8 +1086,8 @@ def inject_hybrid_nav(src: str) -> str:
       sp.edit().putString("last_nav_query", q).apply();
       openExternalNav(q, navTargetPt);
     });
-    LinearLayout.LayoutParams extLp = new LinearLayout.LayoutParams(0, dp(56), 0.95f);
-    extLp.leftMargin = dp(8);
+    LinearLayout.LayoutParams extLp = new LinearLayout.LayoutParams(0, dp(66), 0.95f);
+    extLp.leftMargin = dp(10);
     actionRow.addView(extBtn, extLp);
 
     TextView closeOrClearBtn = makeNavChipBtn(
@@ -1093,8 +1097,8 @@ def inject_hybrid_nav(src: str) -> str:
           if (navRouteLine != null) clearNavRoute();
           if (dlgRef[0] != null) dlgRef[0].dismiss();
         });
-    LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(0, dp(56), 0.9f);
-    clLp.leftMargin = dp(8);
+    LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(0, dp(66), 0.9f);
+    clLp.leftMargin = dp(10);
     actionRow.addView(closeOrClearBtn, clLp);
 
     box.addView(actionRow, arLp);
@@ -1107,6 +1111,8 @@ def inject_hybrid_nav(src: str) -> str:
     dlg.setOnDismissListener(x -> immersive());
     dlg.show();
     if (dlg.getWindow() != null) {
+      int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.76f);
+      dlg.getWindow().setLayout(w, android.view.WindowManager.LayoutParams.WRAP_CONTENT);
       dlg.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
     }
   }
@@ -1429,20 +1435,20 @@ def patch_home_java():
     winterIconView.setBackground(circleBg(0xFFF59E0B));
     winterIconView.setImageDrawable(createWeatherBadgeDrawable(""));
     winterIconView.setPadding(dp(6), dp(6), dp(6), dp(6));
-    card.addView(winterIconView, new LinearLayout.LayoutParams(dp(50), dp(50)));
+    card.addView(winterIconView, new LinearLayout.LayoutParams(dp(56), dp(56)));
 
     LinearLayout texts = new LinearLayout(this);
     texts.setOrientation(LinearLayout.VERTICAL);
     texts.setPadding(dp(14), 0, dp(8), 0);
-    wSub = text(17, TXT, "sans-serif-bold");
+    wSub = text(20, TXT, "sans-serif-black");
     wSub.setText(R.string.weather_searching);
     texts.addView(wSub);
-    TextView winterSub = text(13, 0xFFFBBF24, "sans-serif-medium");
+    TextView winterSub = text(14, 0xFFFBBF24, "sans-serif-medium");
     winterSub.setText("Kış Lastiği Uyarısı • 15 Kasım - 15 Nisan arası kış lastiği zorunludur");
     texts.addView(winterSub);
     card.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
 
-    wVal = text(26, TXT, "sans-serif-black");
+    wVal = text(30, TXT, "sans-serif-black");
     wVal.setText("--°");
     card.addView(wVal, new LinearLayout.LayoutParams(-2, -2));
 
@@ -1457,29 +1463,19 @@ def patch_home_java():
             src = re.sub(r"(void\s+buildStatus\s*\(\s*\)\s*\{)", winter_widget_method + r"\n  \1", src, count=1)
             src = src.replace(
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(104)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(130));\n    wlp.topMargin = dp(10);\n    right.addView(buildWinterWidget(), wlp);",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(122)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(136));\n    wlp.topMargin = dp(10);\n    right.addView(buildWinterWidget(), wlp);",
                 1,
             )
         else:
-            src = src.replace(
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(104)));",
-                1,
+            src = re.sub(
+                r"right\.addView\(quick,\s*new LinearLayout\.LayoutParams\(-1,\s*dp\(\d+\)\)\);",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(122)));",
+                src,
             )
-            src = src.replace(
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(116)));",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(104)));",
-                1,
-            )
-            src = src.replace(
-                "new LinearLayout.LayoutParams(-1, dp(84))",
-                "new LinearLayout.LayoutParams(-1, dp(130))",
-                1,
-            )
-            src = src.replace(
-                "new LinearLayout.LayoutParams(-1, dp(118))",
-                "new LinearLayout.LayoutParams(-1, dp(130))",
-                1,
+            src = re.sub(
+                r"new LinearLayout\.LayoutParams\(-1,\s*dp\((84|118|130)\)\)",
+                "new LinearLayout.LayoutParams(-1, dp(136))",
+                src,
             )
 
         plus_tile_helper = """
