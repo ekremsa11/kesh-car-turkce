@@ -153,8 +153,8 @@ PHRASE_REPLACEMENTS = {
     "Download": "İndir",
 }
 
-MARKER_START = "/* __FIX_PY_BLOCK_START__ */"
-MARKER_END = "/* __FIX_PY_BLOCK_END__ */"
+MARKER_START = "/* __FIX_PY_BLOCK_START__"
+MARKER_END = "/* __FIX_PY_BLOCK_END__"
 
 
 def find_home_class_closing_brace(src: str) -> int:
@@ -219,7 +219,8 @@ def replace_or_insert_block(src: str, tag: str, block: str) -> str:
     s_idx = src.find(start_tok)
     e_idx = src.find(end_tok)
     if s_idx != -1 and e_idx != -1 and e_idx >= s_idx:
-        return src[:s_idx] + wrapped.strip() + src[e_idx + len(end_tok):]
+        end_pos = e_idx + len(end_tok)
+        return src[:s_idx] + wrapped.strip() + src[end_pos:]
     idx = find_home_class_closing_brace(src)
     if idx != -1:
         return src[:idx] + wrapped + src[idx:]
