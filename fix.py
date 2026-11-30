@@ -334,7 +334,7 @@ def _render_3d_weather_icon(kind: str, out_path: Path):
         else:
             c_hi, c_mid, c_lo = (255, 255, 255), (226, 236, 248), (168, 184, 206)
 
-        if kind in ("rain", "storm", "snow"):
+        if kind == "snow":
             sun_peek = _make_3d_sphere(S, 168.0, 84.0, 34.0, (255, 245, 175), (250, 204, 21), (234, 88, 12))
             img = Image.alpha_composite(img, sun_peek)
 
@@ -1468,11 +1468,11 @@ def patch_home_java():
     final Path roadPath = new Path();
     final android.graphics.RectF shadowRect = new android.graphics.RectF();
     final java.util.Random rng = new java.util.Random(42L);
-    final float[] px = new float[44];
-    final float[] py = new float[44];
-    final float[] pSpeed = new float[44];
-    final float[] pSize = new float[44];
-    final float[] pPhase = new float[44];
+    final float[] px = new float[52];
+    final float[] py = new float[52];
+    final float[] pSpeed = new float[52];
+    final float[] pSize = new float[52];
+    final float[] pPhase = new float[52];
     float phase = 0f, speedMps = 0f;
     int weatherMode = FX_NONE;
     boolean headlightGlow = false;
@@ -1489,11 +1489,11 @@ def patch_home_java():
       centerDash.setStyle(Paint.Style.STROKE);
       centerDash.setStrokeCap(Paint.Cap.ROUND);
 
-      rainPaint.setColor(0x88BAE6FD);
+      rainPaint.setColor(0xCCBAE6FD);
       rainPaint.setStyle(Paint.Style.STROKE);
       rainPaint.setStrokeCap(Paint.Cap.ROUND);
 
-      snowPaint.setColor(0xD8FFFFFF);
+      snowPaint.setColor(0xE6FFFFFF);
       snowPaint.setStyle(Paint.Style.FILL);
 
       fogPaint.setStyle(Paint.Style.FILL);
@@ -1501,8 +1501,8 @@ def patch_home_java():
       for (int i = 0; i < px.length; i++) {
         px[i] = rng.nextFloat();
         py[i] = rng.nextFloat();
-        pSpeed[i] = 0.65f + rng.nextFloat() * 0.75f;
-        pSize[i] = 0.65f + rng.nextFloat() * 0.7f;
+        pSpeed[i] = 0.7f + rng.nextFloat() * 0.8f;
+        pSize[i] = 0.7f + rng.nextFloat() * 0.75f;
         pPhase[i] = rng.nextFloat() * 6.2831853f;
       }
     }
@@ -1511,23 +1511,21 @@ def patch_home_java():
       speedMps = mps;
       if (mps > 0.6f || weatherMode != FX_NONE) {
         lastFrame = SystemClock.uptimeMillis();
-        invalidate();
+        postInvalidateOnAnimation();
       }
     }
 
     void setHeadlightGlow(boolean active) {
       if (headlightGlow != active) {
         headlightGlow = active;
-        invalidate();
+        postInvalidateOnAnimation();
       }
     }
 
     void setWeatherMode(int mode) {
-      if (weatherMode != mode) {
-        weatherMode = mode;
-        lastFrame = SystemClock.uptimeMillis();
-        invalidate();
-      }
+      weatherMode = mode;
+      lastFrame = SystemClock.uptimeMillis();
+      postInvalidateOnAnimation();
     }
 
     @Override protected void onDraw(Canvas cv) {
@@ -1602,16 +1600,16 @@ def patch_home_java():
         fogPaint.setShader(lg);
         cv.drawRect(0f, 0f, w, h, fogPaint);
       } else if (weatherMode == FX_RAIN) {
-        rainPaint.setStrokeWidth(dp(1.4f));
-        float tilt = dp(3.5f) + Math.min(dp(6f), speedMps * 0.35f);
-        int count = 28;
+        rainPaint.setStrokeWidth(dp(2.0f));
+        float tilt = dp(4.5f) + Math.min(dp(6f), speedMps * 0.35f);
+        int count = 38;
         for (int i = 0; i < count; i++) {
           float x = px[i] * w;
           float y = py[i] * h;
-          float len = dp(11f) * pSize[i];
+          float len = dp(15f) * pSize[i];
           cv.drawLine(x, y, x - tilt, y + len, rainPaint);
-          py[i] += dt * (0.95f + pSpeed[i] * 0.85f);
-          px[i] -= dt * (0.04f + speedMps * 0.004f);
+          py[i] += dt * (1.05f + pSpeed[i] * 0.9f);
+          px[i] -= dt * (0.05f + speedMps * 0.004f);
           if (py[i] > 1.05f) {
             py[i] = -0.05f;
             px[i] = rng.nextFloat();
@@ -1619,14 +1617,14 @@ def patch_home_java():
           if (px[i] < -0.05f) px[i] = 1.05f;
         }
       } else if (weatherMode == FX_SNOW) {
-        int count = 24;
+        int count = 28;
         for (int i = 0; i < count; i++) {
           pPhase[i] += dt * (1.8f + pSpeed[i]);
           float sway = (float) Math.sin(pPhase[i]) * dp(9f);
           float x = px[i] * w + sway;
           float y = py[i] * h;
-          cv.drawCircle(x, y, dp(2.4f) * pSize[i], snowPaint);
-          py[i] += dt * (0.24f + pSpeed[i] * 0.22f);
+          cv.drawCircle(x, y, dp(2.6f) * pSize[i], snowPaint);
+          py[i] += dt * (0.26f + pSpeed[i] * 0.24f);
           if (py[i] > 1.05f) {
             py[i] = -0.05f;
             px[i] = rng.nextFloat();
@@ -1650,6 +1648,13 @@ def patch_home_java():
 """
         if "class RoadMotionView" not in src:
             src = insert_into_home_class(src, road_motion)
+        else:
+            src = re.sub(
+                r"class RoadMotionView extends View \{[\s\S]*?\n  \}",
+                road_motion.split("  class RoadMotionView extends View {")[1][:-2],
+                src,
+                count=1,
+            )
 
         if "stage.addView(roadView" not in src:
             src = re.sub(
