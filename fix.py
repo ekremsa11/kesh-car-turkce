@@ -609,6 +609,41 @@ def inject_trip_reset_hooks(src: str) -> str:
     }
   }
 
+  void tuneTabletMediaControls(android.view.ViewGroup rootGroup) {
+    if (rootGroup == null) return;
+    for (int i = 0; i < rootGroup.getChildCount(); i++) {
+      View ch = rootGroup.getChildAt(i);
+      if (ch instanceof TextView) {
+        TextView tv = (TextView) ch;
+        CharSequence cs = tv.getText();
+        String s = cs == null ? "" : cs.toString().trim();
+        if (s.equals("⏮") || s.equals("⏪") || s.equals("◀◀") || s.equals("▶") || s.equals("⏸") || s.equals("❚❚") || s.equals("⏭") || s.equals("⏩") || s.equals("▶▶")) {
+          tv.setTextColor(0xFFFFFFFF);
+          tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18f);
+          tv.setMinWidth(dp(44));
+          tv.setMinHeight(dp(42));
+          tv.setGravity(Gravity.CENTER);
+          tv.setVisibility(View.VISIBLE);
+          tv.setAlpha(1f);
+        }
+      } else if (ch instanceof ImageView) {
+        ImageView iv = (ImageView) ch;
+        android.view.ViewGroup.LayoutParams lp = iv.getLayoutParams();
+        if (lp != null && lp.width > 0 && lp.width <= dp(64) && lp.height > 0 && lp.height <= dp(64)) {
+          if (lp.width < dp(36)) lp.width = dp(40);
+          if (lp.height < dp(36)) lp.height = dp(40);
+          iv.setLayoutParams(lp);
+          iv.setColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_ATOP);
+          iv.setVisibility(View.VISIBLE);
+          iv.setAlpha(1f);
+        }
+      }
+      if (ch instanceof android.view.ViewGroup) {
+        tuneTabletMediaControls((android.view.ViewGroup) ch);
+      }
+    }
+  }
+
   void tuneTabletTripTypography(android.view.ViewGroup rootGroup) {
     if (rootGroup == null) return;
     for (int i = 0; i < rootGroup.getChildCount(); i++) {
@@ -643,6 +678,7 @@ def inject_trip_reset_hooks(src: str) -> str:
       android.view.ViewGroup vg = (android.view.ViewGroup) content;
       attachResetNextToEdit(vg);
       tuneTabletTripTypography(vg);
+      tuneTabletMediaControls(vg);
     }
   }
 """
@@ -1373,7 +1409,7 @@ def patch_home_java():
       centerDash.setStyle(Paint.Style.STROKE);
       centerDash.setStrokeCap(Paint.Cap.ROUND);
 
-      horizonSpeedPaint.setColor(0xE8E2E8F0);
+      horizonSpeedPaint.setColor(0xFFF8FAFC);
       horizonSpeedPaint.setTextAlign(Paint.Align.CENTER);
       horizonSpeedPaint.setTypeface(android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD));
 
@@ -1395,7 +1431,7 @@ def patch_home_java():
       }
     }
 
-    int getGpsSpeedNumber() {
+    String getHorizonSpeedText() {
       float mps = Math.max(0f, lastMps);
       boolean useMph = false;
       try {
@@ -1405,8 +1441,10 @@ def patch_home_java():
           useMph = true;
         }
       } catch (Exception ignored) {}
-      float val = useMph ? (mps * 2.23694f) : (mps * 3.6f);
-      return Math.round(val);
+      if (useMph) {
+        return Math.round(mps * 2.23694f) + " mph";
+      }
+      return Math.round(mps * 3.6f) + " km";
     }
 
     void drawCurbSide(Canvas cv, float cx, float topY, float botY, float topHalf, float botHalf, int side, float scrollPhase) {
@@ -1473,7 +1511,7 @@ def patch_home_java():
       float w = getWidth(), h = getHeight();
       if (w <= 0 || h <= 0) return;
       float cx = w * 0.5f;
-      float topY = dp(18f);
+      float topY = dp(22f);
       float botY = h * 0.99f;
       float topHalf = w * 0.12f;
       float botHalf = w * 0.49f;
@@ -1527,9 +1565,9 @@ def patch_home_java():
         }
       }
 
-      String speedStr = String.valueOf(getGpsSpeedNumber());
-      horizonSpeedPaint.setTextSize(dp(13f));
-      cv.drawText(speedStr, cx, dp(13f), horizonSpeedPaint);
+      String speedStr = getHorizonSpeedText();
+      horizonSpeedPaint.setTextSize(dp(16f));
+      cv.drawText(speedStr, cx, dp(16f), horizonSpeedPaint);
 
       if (weatherMode == FX_FOG) {
         android.graphics.LinearGradient lg = new android.graphics.LinearGradient(
