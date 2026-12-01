@@ -1373,12 +1373,10 @@ def patch_home_java():
         if "stage.addView(roadView" not in src:
             src = re.sub(
                 r"([ \t]*)stage\.addView\(\s*carImg\b([^\n]*\);)",
-                r"\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));\n\1stage.addView(carImg\2\n\1carImg.setScaleX(1.35f);\n\1carImg.setScaleY(1.35f);\n\1carImg.setTranslationY(dp(12));",
+                r"\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));\n\1stage.addView(carImg\2\n\1carImg.setScaleX(1.35f);\n\1carImg.setScaleY(1.35f);\n\1carImg.setTranslationY(dp(55));",
                 src,
                 count=1,
             )
-
-        src = src.replace("carImg.setTranslationY(dp(55));", "carImg.setTranslationY(dp(12));")
 
         if "updateCarMotion(lastMps);" not in src:
             src = re.sub(
