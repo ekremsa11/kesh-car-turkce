@@ -14,7 +14,8 @@ ROOT = Path(".")
 TR_STRINGS = {
     "car_label": "ARABAM",
     "car_default_name": "Fiat Linea 2012",
-    "car_default_details": "16 ALJ 169 • Beyaz",
+    "car_default_details": "16 ALJ 169 
+• Beyaz",
     "car_edit": "Düzenle",
     "car_edit_title": "Araç Bilgileri",
     "car_name_hint": "Araç adı",
@@ -43,7 +44,8 @@ TR_STRINGS = {
     "offline_show": "Göster",
     "offline_delete": "Sil",
     "offline_delete_confirm": "Silinsin mi?",
-    "offline_choose_area": "Bölge Seç",
+    "offline_choose_area": "Bölge 
+Seç",
     "offline_downloading": "İndiriliyor... %%%2$d",
     "offline_failed": "İndirilemedi",
     "offline_partial": "Kısmen indirildi",
@@ -57,35 +59,40 @@ TR_STRINGS = {
     "detail_max": "En Yüksek",
     "settings_server": "HARİTA SUNUCUSU",
     "server_osm": "OSM (Varsayılan)",
-    "server_desc": "Kendi sunucunuz veya çevrimdışı indirmeye izin veren sağlayıcı daha büyük alanları indirmenizi sağlar.",
+    "server_desc": "Kendi sunucunuz veya çevrimdışı indirmeye izin 
+veren sağlayıcı daha büyük alanları indirmenizi sağlar.",
     "server_hint": "Kendi sunucunuz veya çevrimdışı indirmeye izin veren sağlayıcı daha büyük alanları indirmenizi sağlar.",
     "server_help": "Döşeme URL şablonunu girin (z, x, y ve isteğe bağlı s değerleriyle). Açık bırakmak varsayılan OpenStreetMap'i kullanır.",
     "server_invalid": "Geçerli bir http(s) URL'si girin ve z, x, y değerlerini ekleyin.",
     "server_osm_short": "OSM Varsayılanı",
     "server_change": "Sunucuyu Değiştir",
     "server_title": "Sunucu URL",
-    "offline_streets": "ÇEVRİMDİŞİ SOKAK İSİMLERİ",
+    "offline_streets": "ÇEVRİMDİŞİ 
+SOKAK İSİMLERİ",
     "offline_streets_desc": "İnternet olmadan sokak isimlerini göstermek için bölgeniz için oluşturulmuş streets.bin dosyasını yükleyin (README'ye bakın).",
     "settings_streets": "ÇEVRİMDİŞİ SOKAK İSİMLERİ",
     "settings_streets_hint": "İnternet olmadan sokak isimlerini göstermek için bölgeniz için oluşturulmuş streets.bin dosyasını yükleyin (README'ye bakın).",
     "settings_streets_import": "streets.bin İçe Aktar...",
     "import_streets_bin": "streets.bin İçe Aktar...",
     "streets_imported": "Çevrimdışı sokak dosyası yüklendi.",
-    "streets_invalid": "Geçersiz streets.bin dosyası (KCR1 başlığı bekleniyor).",
+    "streets_invalid": "Geçersiz 
+streets.bin dosyası (KCR1 başlığı bekleniyor).",
     "search_city_or_place": "Şehir veya yer ara",
     "area_search_hint": "Şehir veya yer ara",
     "search": "Ara",
     "area_search": "Ara",
     "offline_map_hint": "ÇEVRİMDIŞI HARİTA • ALANI ÇERÇEVEYE SIĞDIRMAK İÇİN HARİTAYI KAYDIRIN VE YAKINLAŞTIRIN",
     "area_title": "ÇEVRİMDIŞI HARİTA • ALANI ÇERÇEVEYE SIĞDIRMAK İÇİN HARİTAYI KAYDIRIN VE YAKINLAŞTIRIN",
-    "too_big_for_osm": "OpenStreetMap sunucuları için çok büyük (indirme başına en fazla 250 detaylı karoya izin verilir). Yakınlaştırın, detayı düşürün veya Ayarlar'dan kendi harita sunucunuzu ayarlayın.",
+    "too_big_for_osm": "OpenStreetMap sunucuları için çok büyük (indirme başına en fazla 250 detaylı karoya izin verilir). 
+Yakınlaştırın, detayı düşürün veya Ayarlar'dan kendi harita sunucunuzu ayarlayın.",
     "area_osm_limit": "OpenStreetMap sunucuları için çok büyük (indirme başına en fazla 250 detaylı karoya izin verilir). Yakınlaştırın, detayı düşürün veya Ayarlar'dan kendi harita sunucunuzu ayarlayın.",
     "area_too_big": "Seçilen alan çok büyük (karo sınırını aşıyor). Yakınlaştırın veya detayı düşürün.",
     "area_size": "Yaklaşık %1$s karo (%2$s)",
     "area_detail": "Detay: %1$s",
     "area_download": "İndir",
     "area_not_found": "Konum bulunamadı.",
-    "area_name_title": "Çevrimdışı Alan Adı",
+    "area_name_title": "Çevrimdışı 
+Alan Adı",
     "area_name_hint": "Örn. Bozüyük - Eskişehir",
     "area_default_name": "Alan %1$d",
     "download": "İndir",
@@ -101,7 +108,8 @@ TR_STRINGS = {
     "searching_gps": "GPS aranıyor...",
     "gps_off": "GPS kapalı",
     "gps_off_label": "GPS KAPALI",
-    "gps_searching_label": "GPS ARANIYOR",
+    "gps_searching_label": "GPS 
+ARANIYOR",
     "gps_last_position_label": "SON KONUM",
     "offline_last_street": "SON BİLİNEN SOKAK",
     "no_location_permission": "Konum izni yok",
@@ -138,12 +146,14 @@ TR_STRINGS = {
 }
 
 PHRASE_REPLACEMENTS = {
-    "Your own server or a provider that allows offline use lets you download bigger areas.": "Kendi sunucunuz veya çevrimdışı indirmeye izin veren sağlayıcı daha büyük alanları indirmenizi sağlar.",
+    "Your own server or a provider that allows offline use lets you download bigger areas.": "Kendi sunucunuz veya çevrimdışı 
+indirmeye izin veren sağlayıcı daha büyük alanları indirmenizi sağlar.",
     "OFFLINE STREET NAMES": "ÇEVRİMDİŞİ SOKAK İSİMLERİ",
     "Load a streets.bin built for your region (see the README) to show street names without internet.": "İnternet olmadan sokak isimlerini göstermek için bölgeniz için oluşturulmuş streets.bin dosyasını yükleyin (README'ye bakın).",
     "Import streets.bin...": "streets.bin İçe Aktar...",
     "Search a city or place": "Şehir veya yer ara",
-    "OFFLINE MAP · MOVE AND ZOOM THE MAP TO FIT THE AREA IN THE FRAME": "ÇEVRİMDIŞI HARİTA • ALANI ÇERÇEVEYE SIĞDIRMAK İÇİN HARİTAYI KAYDIRIN VE YAKINLAŞTIRIN",
+    "OFFLINE MAP · MOVE AND ZOOM THE MAP TO FIT THE AREA IN THE FRAME": "ÇEVRİMDIŞI HARİTA • ALANI ÇERÇEVEYE SIĞDIRMAK İÇİN HARİTAYI 
+KAYDIRIN VE YAKINLAŞTIRIN",
     "OFFLINE MAP • MOVE AND ZOOM THE MAP TO FIT THE AREA IN THE FRAME": "ÇEVRİMDIŞI HARİTA • ALANI ÇERÇEVEYE SIĞDIRMAK İÇİN HARİTAYI KAYDIRIN VE YAKINLAŞTIRIN",
     "Too big for the OpenStreetMap servers (they allow 250 detailed tiles per download). Zoom in, lower the detail or set your own map server in Settings.": "OpenStreetMap sunucuları için çok büyük (indirme başına en fazla 250 detaylı karoya izin verilir). Yakınlaştırın, detayı düşürün veya Ayarlar'dan kendi harita sunucunuzu ayarlayın.",
     "Search": "Ara",
@@ -245,7 +255,8 @@ def patch_strings_xml():
             tree = ET.parse(strings_file)
             root = tree.getroot()
             for elem in root.findall("string"):
-                k = elem.attrib.get("name", "")
+                k = elem.attrib.get("name", 
+"")
                 if k:
                     present_keys.add(k)
         except Exception:
@@ -256,7 +267,8 @@ def patch_strings_xml():
             safe_val = to_android_xml_text(tr)
             pattern = rf'(<string\s+name="{re.escape(k)}"[^>]*>)([\s\S]*?)(</string>)'
             if re.search(pattern, new_txt):
-                new_txt = re.sub(pattern, rf"\g<1>{safe_val}\g<3>", new_txt, count=1)
+                new_txt = re.sub(pattern, rf"\g<1>{safe_val}\g<3>", new_txt, 
+count=1)
             else:
                 entry = f'    <string name="{k}">{safe_val}</string>\n'
                 if "</resources>" in new_txt:
@@ -265,8 +277,11 @@ def patch_strings_xml():
         if new_txt != txt:
             strings_file.write_text(new_txt, encoding="utf-8")
     return present_keys
-  def replace_status_tile_block(src: str) -> str:
-    lines = src.splitlines(keepends=True)
+
+
+def replace_status_tile_block(src: str) -> str:
+    lines = 
+src.splitlines(keepends=True)
     out = []
     in_build_status = False
     brace_depth = 0
@@ -281,7 +296,8 @@ def patch_strings_xml():
 
         if in_build_status and not replaced:
             stripped = line.strip()
-            if "statusTile(" in stripped and ("\"--°\"" in stripped or ", 2)" in stripped):
+            if "statusTile(" in stripped 
+and ("\"--°\"" in stripped or ", 2)" in stripped):
                 out.append("    buildQuickPlusTile();\n")
                 brace_depth += line.count("{") - line.count("}")
                 if brace_depth <= 0:
@@ -309,7 +325,8 @@ def inject_weather_fx_hooks(src: str) -> str:
         return src
 
     hook_helper = """
-  android.graphics.drawable.Drawable createWeatherBadgeDrawable(final String s) {
+  android.graphics.d
+rawable.Drawable createWeatherBadgeDrawable(final String s) {
     return new android.graphics.drawable.Drawable() {
       final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
       @Override public void draw(Canvas c) {
@@ -319,41 +336,8 @@ def inject_weather_fx_hooks(src: str) -> str:
         p.setColor(0xFFFFFFFF);
         p.setStrokeWidth(dp(2.4f));
         p.setStyle(Paint.Style.STROKE);
-        p.setStrokeCap(Paint.Cap.ROUND);
-        if (s.contains("kar") || s.contains("snow")) {
-          p.setStyle(Paint.Style.FILL);
-          c.drawCircle(cx, cy, r * 0.85f, p);
-          c.drawCircle(cx - r * 0.6f, cy + r * 0.35f, r * 0.45f, p);
-          c.drawCircle(cx + r * 0.6f, cy + r * 0.35f, r * 0.45f, p);
-        } else if (s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("fırtına") || s.contains("rain") || s.contains("drizzle") || s.contains("shower") || s.contains("thunder")) {
-          p.setStyle(Paint.Style.FILL);
-          c.drawCircle(cx, cy - r * 0.2f, r * 0.72f, p);
-          p.setStyle(Paint.Style.STROKE);
-          c.drawLine(cx - r * 0.4f, cy + r * 0.45f, cx - r * 0.6f, cy + r * 0.95f, p);
-          c.drawLine(cx + r * 0.1f, cy + r * 0.45f, cx - r * 0.1f, cy + r * 0.95f, p);
-          c.drawLine(cx + r * 0.6f, cy + r * 0.45f, cx + r * 0.4f, cy + r * 0.95f, p);
-        } else if (s.contains("sis") || s.contains("fog") || s.contains("mist")) {
-          c.drawLine(cx - r, cy - r * 0.4f, cx + r, cy - r * 0.4f, p);
-          c.drawLine(cx - r * 0.8f, cy + r * 0.1f, cx + r * 0.8f, cy + r * 0.1f, p);
-          c.drawLine(cx - r, cy + r * 0.6f, cx + r, cy + r * 0.6f, p);
-        } else if (s.contains("bulut") || s.contains("kapalı") || s.contains("cloud") || s.contains("overcast")) {
-          p.setStyle(Paint.Style.FILL);
-          c.drawCircle(cx - r * 0.35f, cy + r * 0.1f, r * 0.55f, p);
-          c.drawCircle(cx + r * 0.35f, cy + r * 0.1f, r * 0.5f, p);
-          c.drawCircle(cx, cy - r * 0.15f, r * 0.65f, p);
-        } else {
-          p.setStyle(Paint.Style.FILL);
-          c.drawCircle(cx, cy, r * 0.65f, p);
-          p.setStyle(Paint.Style.STROKE);
-          for (int k = 0; k < 8; k++) {
-            double ang = k * Math.PI / 4.0;
-            float x1 = cx + (float) Math.cos(ang) * r * 0.85f;
-            float y1 = cy + (float) Math.sin(ang) * r * 0.85f;
-            float x2 = cx + (float) Math.cos(ang) * r * 1.15f;
-            float y2 = cy + (float) Math.sin(ang) * r * 1.15f;
-            c.drawLine(x1, y1, x2, y2, p);
-          }
-        }
+        
+p.setStrokeCap(Paint.Cap.ROUND);
       }
       @Override public void setAlpha(int a) { p.setAlpha(a); }
       @Override public void setColorFilter(android.graphics.ColorFilter cf) { p.setColorFilter(cf); }
@@ -368,8 +352,17 @@ def inject_weather_fx_hooks(src: str) -> str:
       else if (s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("fırtına") || s.contains("rain") || s.contains("drizzle") || s.contains("shower") || s.contains("thunder")) badgeBg = 0xFF0284C7;
       else if (s.contains("sis") || s.contains("fog") || s.contains("mist")) badgeBg = 0xFF64748B;
       else if (s.contains("bulut") || s.contains("kapalı") || s.contains("cloud") || s.contains("overcast")) badgeBg = 0xFF475569;
-      winterIconView.setBackground(circleBg(badgeBg));
-      winterIconView.setImageDrawable(createWeatherBadgeDrawable(s));
+      
+      winterIconView.setBackground(
+circleBg(badgeBg));
+      
+      String emoji = "☀️";
+      if (s.contains("kar") || s.contains("snow")) emoji = "❄️";
+      else if (s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("fırtına") || s.contains("rain") || s.contains("drizzle") || s.contains("shower") || s.contains("thunder")) emoji = "🌧️";
+      else if (s.contains("sis") || s.contains("fog") || s.contains("mist")) emoji = "🌫️";
+      else if (s.contains("bulut") || s.contains("kapalı") || s.contains("cloud") || s.contains("overcast")) emoji = "☁️";
+      
+      winterIconView.setText(emoji);
       winterIconView.invalidate();
     }
   }
@@ -412,7 +405,8 @@ def inject_trip_reset_hooks(src: str) -> str:
         .setMessage("Yolculuk, sürüş ve en yüksek hız verileri sıfırlansın mı?")
         .setPositiveButton(R.string.save, (dlg, which) -> {
           try {
-            java.lang.reflect.Field fTrip = Home.class.getDeclaredField("tripDist");
+            java.lang.reflect.Field fTrip = 
+Home.class.getDeclaredField("tripDist");
             fTrip.setAccessible(true);
             if (fTrip.getType() == double.class) fTrip.setDouble(this, 0.0);
             else if (fTrip.getType() == float.class) fTrip.setFloat(this, 0f);
@@ -433,7 +427,8 @@ def inject_trip_reset_hooks(src: str) -> str:
             java.lang.reflect.Field fTop = Home.class.getDeclaredField("topSpeedMps");
             fTop.setAccessible(true);
             if (fTop.getType() == float.class) fTop.setFloat(this, 0f);
-            else if (fTop.getType() == double.class) fTop.setDouble(this, 0.0);
+            else if (fTop.getType() == double.class) fTop.setDouble(this, 
+0.0);
           } catch (Exception ignored) {}
           try {
             java.lang.reflect.Field fStart = Home.class.getDeclaredField("tripStartMs");
@@ -471,15 +466,14 @@ def inject_trip_reset_hooks(src: str) -> str:
     TextView btn = new TextView(this);
     btn.setText("↺ Sıfırla");
     btn.setTextColor(0xFFFFFFFF);
-    btn.setTextSize(11.5f);
-    btn.setSingleLine(true);
+    btn.setTextSize(14);
     btn.setTypeface(btn.getTypeface(), android.graphics.Typeface.BOLD);
     btn.setGravity(Gravity.CENTER);
-    btn.setMinHeight(dp(32));
-    btn.setPadding(dp(9), dp(4), dp(9), dp(4));
+    btn.setMinHeight(dp(48));
+    btn.setPadding(dp(14), dp(8), dp(14), dp(8));
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(0x88334155);
-    bg.setCornerRadius(dp(11));
+    bg.setCornerRadius(dp(14));
     btn.setBackground(bg);
     press(btn);
     btn.setOnClickListener(v -> confirmResetTripStats());
@@ -488,7 +482,8 @@ def inject_trip_reset_hooks(src: str) -> str:
 
   void bindTripRowReset(View child) {
     if (child == null) return;
-    child.setOnLongClickListener(v -> { confirmResetTripStats(); return true; });
+    child.setOnLongClickListener(v -> { confirmResetTripStats(); return 
+true; });
     if (child.getParent() instanceof android.view.ViewGroup) {
       android.view.ViewGroup row = (android.view.ViewGroup) child.getParent();
       row.setOnLongClickListener(v -> { confirmResetTripStats(); return true; });
@@ -498,8 +493,9 @@ def inject_trip_reset_hooks(src: str) -> str:
       View b = buildResetTripBtn();
       b.setTag("reset_trip_btn");
       if (row instanceof LinearLayout) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.leftMargin = dp(6);
+        LinearLayout.LayoutParams 
+lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.leftMargin = dp(8);
         row.addView(b, lp);
       } else {
         row.addView(b);
@@ -523,7 +519,8 @@ def inject_trip_reset_hooks(src: str) -> str:
     return "".join(out)
 
 
-def inject_hybrid_nav(src: str) -> str:
+def inject_hybrid_nav(src: str) -> 
+str:
     if "void openWhereToDialog()" not in src:
         nav_block = """
   static class NavStep {
@@ -625,7 +622,8 @@ def inject_hybrid_nav(src: str) -> str:
         if (status == android.speech.tts.TextToSpeech.SUCCESS && navTts != null) {
           int r = navTts.setLanguage(new java.util.Locale("tr", "TR"));
           if (r == android.speech.tts.TextToSpeech.LANG_MISSING_DATA || r == android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED) {
-            navTts.setLanguage(java.util.Locale.getDefault());
+            navTts.setLanguage(java.util.
+Locale.getDefault());
           }
           navTts.setSpeechRate(1.02f);
           navTtsReady = true;
@@ -638,7 +636,8 @@ def inject_hybrid_nav(src: str) -> str:
     if (msg == null || msg.trim().isEmpty()) return;
     long now = SystemClock.uptimeMillis();
     if (!force && msg.equals(lastNavSpoken) && (now - lastNavVoiceMs) < 12000L) return;
-    if (!force && (now - lastNavVoiceMs) < 3200L) return;
+    if (!force && (now - 
+lastNavVoiceMs) < 3200L) return;
     lastNavSpoken = msg;
     lastNavVoiceMs = now;
     ensureNavTts();
@@ -650,7 +649,8 @@ def inject_hybrid_nav(src: str) -> str:
   }
 
   String translateManeuverTr(String type, String modifier, String road) {
-    String r = (road != null && !road.trim().isEmpty() && !road.equals("-")) ? (" " + road.trim() + " yönünde") : "";
+    String r = (road != null && !road.trim().isEmpty() && !road.equals("-")) ? (" " + road.trim() 
++ " yönünde") : "";
     String m = modifier != null ? modifier.toLowerCase(java.util.Locale.ROOT) : "";
     String t = type != null ? type.toLowerCase(java.util.Locale.ROOT) : "";
     if ("arrive".equals(t)) return "Hedefe ulaştınız";
@@ -658,7 +658,8 @@ def inject_hybrid_nav(src: str) -> str:
     if ("roundabout".equals(t) || "rotary".equals(t)) return "Kavşağa girin" + r;
     if (m.contains("sharp left")) return "Keskin sola dönün" + r;
     if (m.contains("slight left")) return "Hafif sola dönün" + r;
-    if (m.contains("left")) return "Sola dönün" + r;
+    if (m.contains("left")) return "Sola 
+dönün" + r;
     if (m.contains("sharp right")) return "Keskin sağa dönün" + r;
     if (m.contains("slight right")) return "Hafif sağa dönün" + r;
     if (m.contains("right")) return "Sağa dönün" + r;
@@ -692,7 +693,8 @@ def inject_hybrid_nav(src: str) -> str:
     });
     navBannerTv.setOnLongClickListener(v -> {
       clearNavRoute();
-      Toast.makeText(this, "Rota kapatıldı", Toast.LENGTH_SHORT).show();
+      Toast.makeText(this, 
+"Rota kapatıldı", Toast.LENGTH_SHORT).show();
       return true;
     });
   }
@@ -754,7 +756,8 @@ def inject_hybrid_nav(src: str) -> str:
     } else {
       uriStr = "geo:0,0?q=" + android.net.Uri.encode(queryText);
     }
-    Intent base = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uriStr));
+    Intent base = new 
+Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uriStr));
     start(Intent.createChooser(base, "Navigasyon Seç"));
   }
 
@@ -764,7 +767,8 @@ def inject_hybrid_nav(src: str) -> str:
       Intent intent = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
       intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
           android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-      intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "tr-TR");
+      
+intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "tr-TR");
       intent.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Nereye gitmek istiyorsun?");
       startActivityForResult(intent, 9401);
     } catch (Exception e) {
@@ -784,7 +788,8 @@ def inject_hybrid_nav(src: str) -> str:
       }
       String u = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&addressdetails=1&accept-language=tr"
           + bias + "&q=" + java.net.URLEncoder.encode(query, "UTF-8");
-      java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(u).openConnection();
+      java.net.HttpURLConnection c = 
+(java.net.HttpURLConnection) new java.net.URL(u).openConnection();
       c.setRequestProperty("User-Agent", USER_AGENT);
       c.setConnectTimeout(7000);
       c.setReadTimeout(7000);
@@ -794,7 +799,8 @@ def inject_hybrid_nav(src: str) -> str:
       }
       org.json.JSONArray arr = new org.json.JSONArray(body);
       for (int i = 0; i < arr.length(); i++) {
-        JSONObject o = arr.getJSONObject(i);
+        JSONObject o = 
+arr.getJSONObject(i);
         double lat = o.getDouble("lat");
         double lon = o.getDouble("lon");
         GeoPoint gp = new GeoPoint(lat, lon);
@@ -806,7 +812,8 @@ def inject_hybrid_nav(src: str) -> str:
           if (sub.length() > 0) sub.append(", ");
           sub.append(parts[p].trim());
         }
-        String lowerAll = disp.toLowerCase(java.util.Locale.ROOT);
+        String lowerAll = disp.toLower
+Case(java.util.Locale.ROOT);
         double distKm = refPt != null ? (refPt.distanceToAsDouble(gp) / 1000.0) : 999.0;
         double score = -distKm;
         if (lowerAll.contains("bozüyük") || lowerAll.contains("bilecik")) score += 260.0;
@@ -826,14 +833,16 @@ def inject_hybrid_nav(src: str) -> str:
       double durMin = 0;
       try {
         String urlStr = String.format(java.util.Locale.US,
-            "https://router.project-osrm.org/route/v1/driving/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson&steps=true",
+            "https://router.project-osrm.org/route/v1/driving/%.6f,%.6f;%.6f
+,%.6f?overview=full&geometries=geojson&steps=true",
             fromPt.getLongitude(), fromPt.getLatitude(), toPt.getLongitude(), toPt.getLatitude());
         java.net.HttpURLConnection conn = (java.net.HttpURLConnection) new java.net.URL(urlStr).openConnection();
         conn.setRequestProperty("User-Agent", USER_AGENT);
         conn.setConnectTimeout(7500);
         conn.setReadTimeout(7500);
         String body;
-        try (InputStream in = conn.getInputStream(); Scanner sc = new Scanner(in, "UTF-8").useDelimiter("\\\\A")) {
+        try (InputStream in = conn.getInputStream(); 
+Scanner sc = new Scanner(in, "UTF-8").useDelimiter("\\\\A")) {
           body = sc.hasNext() ? sc.next() : "";
         }
         JSONObject rootJson = new JSONObject(body);
@@ -852,7 +861,8 @@ def inject_hybrid_nav(src: str) -> str:
           }
           org.json.JSONArray legs = r0.optJSONArray("legs");
           if (legs != null && legs.length() > 0) {
-            org.json.JSONArray stArr = legs.getJSONObject(0).optJSONArray("steps");
+            org.json.JSONArray stArr = legs.getJSONObject(0).optJSONArray
+("steps");
             if (stArr != null) {
               for (int s = 0; s < stArr.length(); s++) {
                 JSONObject st = stArr.getJSONObject(s);
@@ -862,7 +872,8 @@ def inject_hybrid_nav(src: str) -> str:
                 String road = st.optString("name", "");
                 double sDist = st.optDouble("distance", 0.0);
                 GeoPoint sPt = toPt;
-                org.json.JSONArray locArr = man != null ? man.optJSONArray("location") : null;
+                org.json.JSONArray locArr = man != null ? 
+man.optJSONArray("location") : null;
                 if (locArr != null && locArr.length() >= 2) {
                   sPt = new GeoPoint(locArr.getDouble(1), locArr.getDouble(0));
                 }
@@ -888,7 +899,8 @@ def inject_hybrid_nav(src: str) -> str:
         if (navRouteLine != null) map.getOverlays().remove(navRouteLine);
         navRouteLine = new org.osmdroid.views.overlay.Polyline();
         navRouteLine.setPoints(pts);
-        navRouteLine.getOutlinePaint().setColor(0xFF38BDF8);
+        navRouteLine.getOutlinePaint(
+).setColor(0xFF38BDF8);
         navRouteLine.getOutlinePaint().setStrokeWidth(dp(7f));
         map.getOverlays().add(navRouteLine);
         following = false;
@@ -898,7 +910,8 @@ def inject_hybrid_nav(src: str) -> str:
         String firstInst = !navSteps.isEmpty() ? navSteps.get(0).instruction : "";
         speakNav(label + " rotası hazır. " + firstInst, true);
         Toast.makeText(this,
-            String.format(java.util.Locale.getDefault(), "%s • %.1f km • %.0f dk", label, fDist, fDur),
+            String.format(java.util.Locale.getDefault(), "%s • %.1f km • %.0f 
+dk", label, fDist, fDur),
             Toast.LENGTH_LONG).show();
       });
     }).start();
@@ -909,7 +922,8 @@ def inject_hybrid_nav(src: str) -> str:
     for (int i = 0; i < items.size(); i++) {
       PlaceCandidate c = items.get(i);
       double km = c.pt.distanceToAsDouble(startPt) / 1000.0;
-      String extra = c.subtitle.isEmpty() ? "" : (" (" + c.subtitle + ")");
+      String extra = 
+c.subtitle.isEmpty() ? "" : (" (" + c.subtitle + ")");
       labels[i] = String.format(java.util.Locale.getDefault(), "%s%s • %.0f km", c.title, extra, km);
     }
     AlertDialog pickDlg = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -918,7 +932,8 @@ def inject_hybrid_nav(src: str) -> str:
           PlaceCandidate chosen = items.get(which);
           navTargetPt = chosen.pt;
           navTargetLabel = chosen.title;
-          fetchAndDrawOsrmRoute(startPt, chosen.pt, chosen.title);
+          fetchAndDrawOsrmRoute(startPt, 
+chosen.pt, chosen.title);
         })
         .setPositiveButton("İlkini Evim Yap", (dlg, which) -> {
           PlaceCandidate first = items.get(0);
@@ -966,7 +981,8 @@ def inject_hybrid_nav(src: str) -> str:
     LinearLayout row = new LinearLayout(this);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    final EditText input = new EditText(this);
+    final EditText input = new 
+EditText(this);
     input.setSingleLine(true);
     input.setTextSize(17);
     input.setMinHeight(dp(56));
@@ -976,7 +992,8 @@ def inject_hybrid_nav(src: str) -> str:
     row.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
 
     TextView micBtn = makeNavChipBtn("🎤 Sesle", 0xFF1E293B, v -> startVoicePlaceInput(input));
-    LinearLayout.LayoutParams micLp = new LinearLayout.LayoutParams(-2, dp(56));
+    LinearLayout.LayoutParams 
+micLp = new LinearLayout.LayoutParams(-2, dp(56));
     micLp.leftMargin = dp(10);
     row.addView(micBtn, micLp);
     box.addView(row, new LinearLayout.LayoutParams(-1, -2));
@@ -985,7 +1002,8 @@ def inject_hybrid_nav(src: str) -> str:
 
     GeoPoint savedHome = getSavedHomePoint();
     String homeBtnTitle = savedHome != null ? ("🏠 Evim (" + getSavedHomeLabel() + ")") : "🏠 Evim (Kayıtlı Değil)";
-    TextView goHomeBtn = makeNavChipBtn(homeBtnTitle, savedHome != null ? 0xFF0369A1 : 0xFF334155, v -> {
+    TextView goHomeBtn = makeNavChipBtn(homeBtnTitle, savedHome != null ? 0xFF0369A1 : 
+0xFF334155, v -> {
       GeoPoint hp = getSavedHomePoint();
       if (hp == null) {
         Toast.makeText(this, "Önce 'Burayı Evim Yap' veya 'Yazılanı Evim Yap' ile konum kaydet", Toast.LENGTH_LONG).show();
@@ -1081,7 +1099,8 @@ def inject_hybrid_nav(src: str) -> str:
       sp.edit().putString("last_nav_query", q).apply();
       openExternalNav(q, navTargetPt);
     });
-    LinearLayout.LayoutParams extLp = new LinearLayout.LayoutParams(0, dp(56), 0.95f);
+    LinearLayout.LayoutParams 
+extLp = new LinearLayout.LayoutParams(0, dp(56), 0.95f);
     extLp.leftMargin = dp(8);
     actionRow.addView(extBtn, extLp);
 
@@ -1092,7 +1111,8 @@ def inject_hybrid_nav(src: str) -> str:
           if (navRouteLine != null) clearNavRoute();
           if (dlgRef[0] != null) dlgRef[0].dismiss();
         });
-    LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(0, dp(56), 0.9f);
+    LinearLayout.LayoutParams 
+clLp = new LinearLayout.LayoutParams(0, dp(56), 0.9f);
     clLp.leftMargin = dp(8);
     actionRow.addView(closeOrClearBtn, clLp);
 
@@ -1103,7 +1123,8 @@ def inject_hybrid_nav(src: str) -> str:
         .setView(scroller)
         .create();
     dlgRef[0] = dlg;
-    dlg.setOnDismissListener(x -> immersive());
+    dlg.setOnDismissListener(x -> 
+immersive());
     dlg.show();
     if (dlg.getWindow() != null) {
       dlg.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
@@ -1117,7 +1138,8 @@ def inject_hybrid_nav(src: str) -> str:
     if "9401" not in src and "protected void onDestroy()" in src:
         act_hooks = """
   @Override
-  protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+  protected void 
+onActivityResult(int requestCode, int resultCode, Intent data) {
     super.onActivityResult(requestCode, resultCode, data);
     if (requestCode == 9401 && resultCode == RESULT_OK && data != null) {
       java.util.ArrayList<String> res = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
@@ -1172,37 +1194,14 @@ def inject_hybrid_nav(src: str) -> str:
 
 
 def patch_home_java():
-    home_files = [p for p in ROOT.rglob("Home.java") if "build" not in p.parts]
+    home_files = [p for p in ROOT.rglob("Home.java") if "build" 
+not in p.parts]
     for hf in home_files:
         src = hf.read_text(encoding="utf-8", errors="ignore")
 
         road_motion = """
   RoadMotionView roadView;
   boolean carMoving;
-
-  float resolveCarScale() {
-    android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-    float smallestDp = Math.min(dm.widthPixels, dm.heightPixels) / Math.max(0.5f, dm.density);
-    if (smallestDp >= 650f) return 1.24f;
-    if (smallestDp >= 480f) return 1.16f;
-    return 1.10f;
-  }
-
-  float resolveCarTransY() {
-    android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-    float smallestDp = Math.min(dm.widthPixels, dm.heightPixels) / Math.max(0.5f, dm.density);
-    if (smallestDp >= 650f) return dp(14f);
-    if (smallestDp >= 480f) return dp(12f);
-    return dp(9f);
-  }
-
-  void applyCarScaleAndPose() {
-    if (carImg == null) return;
-    float s = resolveCarScale();
-    carImg.setScaleX(s);
-    carImg.setScaleY(s);
-    carImg.setTranslationY(resolveCarTransY());
-  }
 
   void updateCarMotion(float mps) {
     boolean moving = mps > 0.6f;
@@ -1215,7 +1214,6 @@ def patch_home_java():
       if (carImg != null && !new File(getFilesDir(), CAR_PHOTO).isFile()) {
         int resId = getResources().getIdentifier(moving ? "car_on" : "car_off", "drawable", getPackageName());
         carImg.setImageResource(resId != 0 ? resId : R.drawable.car_generic);
-        applyCarScaleAndPose();
       }
     }
   }
@@ -1235,7 +1233,8 @@ def patch_home_java():
     final Paint snowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint fogPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Path roadPath = new Path();
-    final android.graphics.RectF shadowRect = new android.graphics.RectF();
+    final android.graphics.RectF 
+shadowRect = new android.graphics.RectF();
     final java.util.Random rng = new java.util.Random(42L);
     final float[] px = new float[44];
     final float[] py = new float[44];
@@ -1250,7 +1249,8 @@ def patch_home_java():
     RoadMotionView(Context c) {
       super(c);
       roadFill.setColor(0x58050914);
-      groundShadow.setColor(0xBC02040A);
+      groundShadow.setColor(0xBC02
+040A);
       edgeLine.setColor(0xF5FFFFFF);
       edgeLine.setStyle(Paint.Style.STROKE);
       edgeLine.setStrokeCap(Paint.Cap.ROUND);
@@ -1305,10 +1305,11 @@ def patch_home_java():
       float cx = w * 0.5f;
       float topY = 0f;
       float botY = h * 0.99f;
-      float topHalf = w * 0.13f;
+      float topHalf = w * 0.12f;
       float botHalf = w * 0.49f;
 
-      shadowRect.set(cx - w * 0.19f, 0f, cx + w * 0.19f, dp(14f));
+      shadowRect.set(cx - w * 0.16f, 0f, 
+cx + w * 0.16f, dp(12f));
       cv.drawOval(shadowRect, groundShadow);
 
       roadPath.reset();
@@ -1418,17 +1419,16 @@ def patch_home_java():
   }
 """
         if "RoadMotionView roadView;" not in src:
-            src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", road_motion + r"\n  \1", src, count=1)
+            src = 
+re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", road_motion + r"\n  \1", src, count=1)
 
         if "stage.addView(roadView" not in src:
             src = re.sub(
                 r"([ \t]*)stage\.addView\(\s*carImg\b([^\n]*\);)",
-                r"\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));\n\1stage.addView(carImg\2\n\1applyCarScaleAndPose();",
+                r"\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));\n\1stage.addView(carImg\2\n\1carImg.setScaleX(1.35f);\n\1carImg.setScaleY(1.35f);\n\1carImg.setTranslationY(dp(55));",
                 src,
                 count=1,
             )
-        else:
-            src = re.sub(r"\bcarImg\.setTranslationY\([^\)]*\)\s*;", "applyCarScaleAndPose();", src)
 
         if "updateCarMotion(lastMps);" not in src:
             src = re.sub(
@@ -1439,39 +1439,39 @@ def patch_home_java():
             )
 
         winter_widget_method = """
-  ImageView winterIconView;
+  TextView winterIconView;
 
   View buildWinterWidget() {
     LinearLayout card = new LinearLayout(this);
-    card.setOrientation(LinearLayout.HORIZONTAL);
+    card.setOrientation(LinearLayout
+.HORIZONTAL);
     card.setGravity(Gravity.CENTER_VERTICAL);
-    card.setPadding(dp(12), dp(6), dp(12), dp(6));
+    card.setPadding(dp(18), dp(12), dp(20), dp(12));
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(0xFF831843);
-    bg.setCornerRadius(dp(18));
+    bg.setCornerRadius(dp(22));
     card.setBackground(bg);
 
-    winterIconView = new ImageView(this);
+    winterIconView = new TextView(this);
+    winterIconView.setTextSize(24);
+    winterIconView.setGravity(Gravity.CENTER);
+    winterIconView.setText("☀️");
     winterIconView.setBackground(circleBg(0xFFF59E0B));
-    winterIconView.setImageDrawable(createWeatherBadgeDrawable(""));
-    winterIconView.setPadding(dp(5), dp(5), dp(5), dp(5));
-    card.addView(winterIconView, new LinearLayout.LayoutParams(dp(36), dp(36)));
+    card.addView(winterIconView, 
+new LinearLayout.LayoutParams(dp(50), dp(50)));
 
     LinearLayout texts = new LinearLayout(this);
     texts.setOrientation(LinearLayout.VERTICAL);
-    texts.setPadding(dp(9), 0, dp(5), 0);
-    wSub = text(14, TXT, "sans-serif-bold");
-    wSub.setSingleLine(true);
+    texts.setPadding(dp(14), 0, dp(8), 0);
+    wSub = text(17, TXT, "sans-serif-bold");
     wSub.setText(R.string.weather_searching);
     texts.addView(wSub);
-    TextView winterSub = text(10.5f, 0xFFFBBF24, "sans-serif-medium");
-    winterSub.setMaxLines(2);
-    winterSub.setText("Kış Lastiği Uyarısı • 15 Kas - 15 Nis zorunlu");
+    TextView winterSub = text(13, 0xFFFBBF24, "sans-serif-medium");
+    winterSub.setText("Kış Lastiği Uyarısı • 15 Kasım - 15 Nisan arası kış lastiği zorunludur");
     texts.addView(winterSub);
     card.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
 
-    wVal = text(20, TXT, "sans-serif-black");
-    wVal.setSingleLine(true);
+    wVal = text(26, TXT, "sans-serif-black");
     wVal.setText("--°");
     card.addView(wVal, new LinearLayout.LayoutParams(-2, -2));
 
@@ -1486,21 +1486,29 @@ def patch_home_java():
             src = re.sub(r"(void\s+buildStatus\s*\(\s*\)\s*\{)", winter_widget_method + r"\n  \1", src, count=1)
             src = src.replace(
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(106)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(92));\n    wlp.topMargin = dp(8);\n    right.addView(buildWinterWidget(), wlp);",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(104)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(130));\n    wlp.topMargin = dp(10);\n    right.addView(buildWinterWidget(), wlp);",
                 1,
             )
         else:
-            src = re.sub(
-                r"right\.addView\(quick,\s*new LinearLayout\.LayoutParams\(-1,\s*dp\(\d+\)\)\);",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(106)));",
-                src,
-                count=1,
+            src = src.replace(
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(104)));",
+                1,
             )
-            src = re.sub(
-                r"new LinearLayout\.LayoutParams\(-1,\s*dp\((84|96|104|118|130)\)\)",
-                "new LinearLayout.LayoutParams(-1, dp(92))",
-                src,
-                count=1,
+            src = src.replace(
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(116)));",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(104)));",
+                1,
+            )
+            src = src.replace(
+                "new LinearLayout.LayoutParams(-1, dp(84))",
+                "new LinearLayout.LayoutParams(-1, dp(130))",
+                1,
+            )
+            src = src.replace(
+                "new LinearLayout.LayoutParams(-1, dp(118))",
+                "new LinearLayout.LayoutParams(-1, dp(130))",
+                1,
             )
 
         plus_tile_helper = """
@@ -1514,20 +1522,22 @@ def patch_home_java():
     Intent i = pkg != null ? launchIntent(pkg, act) : null;
     if (i != null) {
       try {
-        quickPlusIv.setPadding(dp(8), dp(8), dp(8), dp(8));
+        quickPlusIv.setPadding(dp(10), dp(10), dp(10), dp(10));
         Drawable appIc = getPackageManager().getApplicationIcon(pkg);
-        quickPlusIv.setImageDrawable(appIc);
+        quickPlusIv.setImageDrawable
+(appIc);
         return;
       } catch (Exception ignored) {}
     }
-    quickPlusIv.setPadding(dp(11), dp(11), dp(11), dp(11));
+    quickPlusIv.setPadding(dp(14), dp(14), dp(14), dp(14));
     quickPlusIv.setImageDrawable(new Plus());
   }
 
   void pickQuickApp() {
     PackageManager pm = getPackageManager();
     List<ResolveInfo> all = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
-    final List<ResolveInfo> apps = new ArrayList<>();
+    final List<ResolveInfo> apps = 
+new ArrayList<>();
     for (ResolveInfo r : all) if (!r.activityInfo.packageName.equals(getPackageName())) apps.add(r);
     final List<String> names = new ArrayList<>();
     for (ResolveInfo r : apps) names.add(String.valueOf(r.loadLabel(pm)));
@@ -1535,7 +1545,8 @@ def patch_home_java():
     for (int i = 0; i < apps.size(); i++) idx.add(i);
     Collections.sort(idx, (a, b) -> names.get(a).compareToIgnoreCase(names.get(b)));
     String[] labels = new String[idx.size()];
-    for (int i = 0; i < idx.size(); i++) labels[i] = names.get(idx.get(i));
+    for (int i = 0; i < idx.size(); i++) 
+labels[i] = names.get(idx.get(i));
     AlertDialog d = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
         .setTitle(R.string.choose_shortcut_app)
         .setItems(labels, (dlg, which) -> {
@@ -1544,7 +1555,8 @@ def patch_home_java():
               .putString("quick_app_pkg", r.activityInfo.packageName)
               .putString("quick_app_act", r.activityInfo.name).apply();
           refreshQuickPlus();
-          open(r.activityInfo.packageName, r.activityInfo.name);
+          
+open(r.activityInfo.packageName, r.activityInfo.name);
         })
         .setNegativeButton(R.string.cancel, null)
         .create();
@@ -1556,12 +1568,13 @@ def patch_home_java():
     LinearLayout q = new LinearLayout(this);
     q.setOrientation(LinearLayout.VERTICAL);
     q.setGravity(Gravity.CENTER);
-    q.setPadding(dp(4), 0, dp(4), 0);
-    quickPlusIv = new ImageView(this);
+    q.setPadding(dp(6), 0, dp(6), 0);
+    quickPlusIv = new 
+ImageView(this);
     quickPlusIv.setBackground(circleBg(0x33FFFFFF));
-    quickPlusIv.setElevation(dp(4));
+    quickPlusIv.setElevation(dp(6));
     refreshQuickPlus();
-    q.addView(quickPlusIv, new LinearLayout.LayoutParams(dp(44), dp(44)));
+    q.addView(quickPlusIv, new LinearLayout.LayoutParams(dp(56), dp(56)));
     press(q);
     q.setOnClickListener(v -> {
       android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
@@ -1601,7 +1614,8 @@ def patch_map_limits():
             path.write_text(new_txt, encoding="utf-8")
 
 
-def patch_remaining_strings(present_keys: set):
+def patch_remaining_strings(present_keys: 
+set):
     for path in ROOT.rglob("*"):
         if not path.is_file() or path.suffix.lower() not in {".java", ".kt"}:
             continue
@@ -1612,7 +1626,8 @@ def patch_remaining_strings(present_keys: set):
         for k, tr in TR_STRINGS.items():
             if k not in present_keys:
                 escaped = tr.replace("\\", "\\\\").replace('"', '\\"')
-                new_txt = re.sub(rf"\bgetString\(\s*R\.string\.{re.escape(k)}\s*\)", f'"{escaped}"', new_txt)
+                new_txt = re.sub(rf"\bgetString\(\s*R\.string\.{re.escape(k)}\s*\)", f'"{escaped}"', 
+new_txt)
                 new_txt = re.sub(rf"\bR\.string\.{re.escape(k)}\b", f'"{escaped}"', new_txt)
         for eng, tr in PHRASE_REPLACEMENTS.items():
             eng_esc = re.escape(eng).replace(r"\ ", r"\s+")
@@ -1631,4 +1646,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()  
+    main()
