@@ -642,6 +642,84 @@ def inject_trip_reset_hooks(src: str) -> str:
     }
   }
 
+  void openMusicAppPicker() {
+    PackageManager pm = getPackageManager();
+    Intent mainLauncher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+    List<ResolveInfo> all = pm.queryIntentActivities(mainLauncher, 0);
+    final List<ResolveInfo> musicApps = new ArrayList<>();
+    final java.util.Set<String> seenPkgs = new java.util.HashSet<>();
+    String[] keywords = new String[]{
+        "music", "müzik", "mp3", "player", "audio", "radio", "radyo",
+        "spotify", "youtube", "newpipe", "soundcloud", "deezer", "tidal", "podcast", "vlc", "poweramp", "jetAudio", "jetaudio"
+    };
+    for (ResolveInfo r : all) {
+      String pkg = r.activityInfo.packageName;
+      if (pkg.equals(getPackageName()) || seenPkgs.contains(pkg)) continue;
+      String labelLow = String.valueOf(r.loadLabel(pm)).toLowerCase(java.util.Locale.ROOT);
+      String pkgLow = pkg.toLowerCase(java.util.Locale.ROOT);
+      boolean isMediaApp = false;
+      for (String kw : keywords) {
+        if (labelLow.contains(kw) || pkgLow.contains(kw)) {
+          isMediaApp = true;
+          break;
+        }
+      }
+      if (isMediaApp) {
+        seenPkgs.add(pkg);
+        musicApps.add(r);
+      }
+    }
+    if (musicApps.isEmpty()) {
+      for (ResolveInfo r : all) {
+        String pkg = r.activityInfo.packageName;
+        if (!pkg.equals(getPackageName()) && !pkg.toLowerCase(java.util.Locale.ROOT).contains("chrome") && seenPkgs.add(pkg)) {
+          musicApps.add(r);
+        }
+      }
+    }
+    Collections.sort(musicApps, (a, b) ->
+        String.valueOf(a.loadLabel(pm)).compareToIgnoreCase(String.valueOf(b.loadLabel(pm))));
+
+    String[] labels = new String[musicApps.size()];
+    for (int i = 0; i < musicApps.size(); i++) {
+      labels[i] = String.valueOf(musicApps.get(i).loadLabel(pm));
+    }
+
+    AlertDialog dlg = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        .setTitle("Hangi uygulama çalsın?")
+        .setItems(labels, (d, which) -> {
+          ResolveInfo chosen = musicApps.get(which);
+          getSharedPreferences("home", MODE_PRIVATE).edit()
+              .putString("music_app_pkg", chosen.activityInfo.packageName)
+              .putString("music_app_act", chosen.activityInfo.name)
+              .apply();
+          open(chosen.activityInfo.packageName, chosen.activityInfo.name);
+        })
+        .setNeutralButton("Tüm Uygulamalar", (d, which) -> {
+          Intent pickAll = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+          start(Intent.createChooser(pickAll, "Müzik Uygulaması Seç"));
+        })
+        .setNegativeButton(R.string.cancel, null)
+        .create();
+    dlg.setOnDismissListener(x -> immersive());
+    dlg.show();
+  }
+
+  boolean bindMusicPickerIfCandidate(View v) {
+    if (v == null) return false;
+    if (v instanceof android.widget.ImageButton || v instanceof android.widget.SeekBar) return false;
+    if (v instanceof TextView) {
+      CharSequence cs = ((TextView) v).getText();
+      String s = cs == null ? "" : cs.toString().trim();
+      if (s.equals("⏮") || s.equals("⏪") || s.equals("◀◀") || s.equals("▶") || s.equals("⏸") || s.equals("❚❚") || s.equals("⏭") || s.equals("⏩") || s.equals("▶▶")) {
+        return false;
+      }
+    }
+    v.setOnClickListener(view -> openMusicAppPicker());
+    v.setOnLongClickListener(view -> { openMusicAppPicker(); return true; });
+    return true;
+  }
+
   void tuneTabletMediaControls(android.view.ViewGroup rootGroup) {
     if (rootGroup == null) return;
     rootGroup.setClipChildren(false);
@@ -651,6 +729,14 @@ def inject_trip_reset_hooks(src: str) -> str:
       if (ch instanceof android.view.ViewGroup) {
         ((android.view.ViewGroup) ch).setClipChildren(false);
         ((android.view.ViewGroup) ch).setClipToPadding(false);
+        android.view.ViewGroup.LayoutParams glp = ch.getLayoutParams();
+        if (glp instanceof LinearLayout.LayoutParams) {
+          LinearLayout.LayoutParams llp = (LinearLayout.LayoutParams) glp;
+          if (llp.height == 0 || llp.weight > 0f) {
+            llp.weight = 1f;
+            ch.setLayoutParams(llp);
+          }
+        }
       }
       if (ch instanceof TextView) {
         TextView tv = (TextView) ch;
@@ -665,6 +751,8 @@ def inject_trip_reset_hooks(src: str) -> str:
           tv.setGravity(Gravity.CENTER);
           tv.setVisibility(View.VISIBLE);
           tv.setAlpha(1f);
+        } else if (s.contains("MÜZİK") || s.contains("Çalan parça") || s.contains("Bildirim erişimi") || s.contains("Oynatıcıyı açmak")) {
+          bindMusicPickerIfCandidate(tv);
         }
       } else if (ch instanceof ImageView) {
         ImageView iv = (ImageView) ch;
@@ -676,6 +764,8 @@ def inject_trip_reset_hooks(src: str) -> str:
           iv.setColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_ATOP);
           iv.setVisibility(View.VISIBLE);
           iv.setAlpha(1f);
+        } else {
+          bindMusicPickerIfCandidate(iv);
         }
       }
       if (ch instanceof android.view.ViewGroup) {
@@ -1482,6 +1572,11 @@ def patch_home_java():
       }
     }
 
+    float roadPerspective(float t) {
+      float c = Math.max(0f, Math.min(1f, t));
+      return c * c * 0.58f + c * 0.42f;
+    }
+
     String getHorizonSpeedText() {
       float mps = Math.max(0f, lastMps);
       boolean useMph = false;
@@ -1498,19 +1593,17 @@ def patch_home_java():
       return Math.round(mps * 3.6f) + " km";
     }
 
-    void drawCurbSide(Canvas cv, float cx, float topY, float botY, float topHalf, float botHalf, int side, float scrollPhase) {
-      int blocks = 10;
+    void drawCurbSide(Canvas cv, float cx, float topY, float botY, float topHalf, float botHalf, int side, int segs, float scrollPhase) {
       float span = botY - topY;
-      for (int i = 0; i < blocks; i++) {
-        float t0 = (i + scrollPhase) / (float) blocks;
-        float t1 = (i + 1f + scrollPhase) / (float) blocks;
-        if (t1 <= 0f || t0 >= 1f) continue;
+      for (int i = -1; i <= segs + 1; i++) {
+        float t0 = (i + scrollPhase) / (float) segs;
+        float t1 = (i + 0.56f + scrollPhase) / (float) segs;
         float ct0 = Math.max(0f, Math.min(1f, t0));
         float ct1 = Math.max(0f, Math.min(1f, t1));
         if (ct1 <= ct0) continue;
 
-        float p0 = ct0 * ct0 * 0.65f + ct0 * 0.35f;
-        float p1 = ct1 * ct1 * 0.65f + ct1 * 0.35f;
+        float p0 = roadPerspective(ct0);
+        float p1 = roadPerspective(ct1);
 
         float y0 = topY + span * p0;
         float y1 = topY + span * p1;
@@ -1532,7 +1625,7 @@ def patch_home_java():
         curbBlockPath.lineTo(edge1, y1 - rise1);
         curbBlockPath.close();
 
-        Paint p = (i % 2 == 0) ? curbWhite : curbSlate;
+        Paint p = (((i % 2) + 2) % 2 == 0) ? curbWhite : curbSlate;
         cv.drawPath(curbBlockPath, p);
 
         curbBevel.setStrokeWidth(Math.max(dp(1.8f), dp(3.2f) * p1));
@@ -1604,19 +1697,19 @@ def patch_home_java():
         cv.restore();
       }
 
-      drawCurbSide(cv, cx, topY, botY, topHalf, botHalf, -1, phase);
-      drawCurbSide(cv, cx, topY, botY, topHalf, botHalf, 1, phase);
+      int segs = 6;
+      drawCurbSide(cv, cx, topY, botY, topHalf, botHalf, -1, segs, phase);
+      drawCurbSide(cv, cx, topY, botY, topHalf, botHalf, 1, segs, phase);
 
       float span = botY - topY;
-      int segs = 5;
-      for (int i = -1; i <= segs; i++) {
+      for (int i = -1; i <= segs + 1; i++) {
         float t0 = (i + phase) / (float) segs;
-        float t1 = t0 + 0.13f;
+        float t1 = (i + 0.56f + phase) / (float) segs;
         float ct0 = Math.max(0f, Math.min(1f, t0));
         float ct1 = Math.max(0f, Math.min(1f, t1));
         if (ct1 > ct0) {
-          float p0 = ct0 * ct0 * 0.5f + ct0 * 0.5f;
-          float p1 = ct1 * ct1 * 0.5f + ct1 * 0.5f;
+          float p0 = roadPerspective(ct0);
+          float p1 = roadPerspective(ct1);
           float y0 = topY + span * p0;
           float y1 = topY + span * p1;
           centerDash.setStrokeWidth(dp(2.5f) + dp(3.5f) * p1);
@@ -1717,32 +1810,32 @@ def patch_home_java():
     LinearLayout card = new LinearLayout(this);
     card.setOrientation(LinearLayout.HORIZONTAL);
     card.setGravity(Gravity.CENTER_VERTICAL);
-    card.setPadding(dp(18), dp(12), dp(20), dp(12));
+    card.setPadding(dp(16), dp(8), dp(18), dp(8));
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(0xFF831843);
-    bg.setCornerRadius(dp(22));
+    bg.setCornerRadius(dp(20));
     card.setBackground(bg);
 
     winterIconView = new TextView(this);
-    winterIconView.setTextSize(24);
+    winterIconView.setTextSize(21);
     winterIconView.setGravity(Gravity.CENTER);
     winterIconView.setText("☀️");
     winterIconView.setBackground(circleBg(0xFFF59E0B));
-    card.addView(winterIconView, new LinearLayout.LayoutParams(dp(50), dp(50)));
+    card.addView(winterIconView, new LinearLayout.LayoutParams(dp(42), dp(42)));
 
     LinearLayout texts = new LinearLayout(this);
     texts.setOrientation(LinearLayout.VERTICAL);
-    texts.setPadding(dp(14), 0, dp(8), 0);
-    wSub = text(17, TXT, "sans-serif-bold");
+    texts.setPadding(dp(12), 0, dp(8), 0);
+    wSub = text(15, TXT, "sans-serif-bold");
     wSub.setText(R.string.weather_searching);
     texts.addView(wSub);
-    weatherAlertView = text(13, 0xFFFDE047, "sans-serif-medium");
+    weatherAlertView = text(11, 0xFFFDE047, "sans-serif-medium");
     weatherAlertView.setText("");
     weatherAlertView.setVisibility(View.GONE);
     texts.addView(weatherAlertView);
     card.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
 
-    wVal = text(26, TXT, "sans-serif-black");
+    wVal = text(23, TXT, "sans-serif-black");
     wVal.setText("--°");
     card.addView(wVal, new LinearLayout.LayoutParams(-2, -2));
 
@@ -1758,7 +1851,7 @@ def patch_home_java():
             src = src[:m_bs.start()] + winter_widget_method + "\n  " + src[m_bs.start():]
             src = src.replace(
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(104)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(130));\n    wlp.topMargin = dp(10);\n    right.addView(buildWinterWidget(), wlp);",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(96)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(92));\n    wlp.topMargin = dp(8);\n    right.addView(buildWinterWidget(), wlp);",
                 1,
             )
 
