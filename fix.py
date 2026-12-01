@@ -153,8 +153,7 @@ PHRASE_REPLACEMENTS = {
 
 def to_android_xml_text(val: str) -> str:
     cleaned = val.replace("\\", "")
-    escaped = escape(cleaned, entities={"'": "\\'", '"': '\\"'})
-    return escaped
+    return escape(cleaned, entities={"'": "\\'", '"': '\\"'})
 
 
 def clean_transparent_bg(img_path: Path):
@@ -209,12 +208,7 @@ def sync_car_assets():
             targets.append(rc)
     for p in targets:
         clean_transparent_bg(p)
-    res_dirs = [p for p in ROOT.rglob("res") if p.is_dir() and "build" not in p.parts]
     drawable_dirs = [p for p in ROOT.rglob("drawable*") if p.is_dir() and "build" not in p.parts]
-    if not drawable_dirs and res_dirs:
-        dd = res_dirs[0] / "drawable"
-        dd.mkdir(parents=True, exist_ok=True)
-        drawable_dirs = [dd]
     off_src = next((p for p in targets if p.name == "car_off.png" and p.is_file()), None)
     on_src = next((p for p in targets if p.name == "car_on.png" and p.is_file()), None)
     gen_src = next((p for p in targets if p.name == "car_generic.png" and p.is_file()), None)
@@ -311,24 +305,6 @@ def inject_weather_fx_hooks(src: str) -> str:
         return src
 
     hook_helper = """
-  android.graphics.drawable.Drawable createWeatherBadgeDrawable(final String s) {
-    return new android.graphics.drawable.Drawable() {
-      final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-      @Override public void draw(Canvas c) {
-        android.graphics.Rect b = getBounds();
-        float cx = b.exactCenterX(), cy = b.exactCenterY();
-        float r = Math.min(b.width(), b.height()) * 0.38f;
-        p.setColor(0xFFFFFFFF);
-        p.setStrokeWidth(dp(2.4f));
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeCap(Paint.Cap.ROUND);
-      }
-      @Override public void setAlpha(int a) { p.setAlpha(a); }
-      @Override public void setColorFilter(android.graphics.ColorFilter cf) { p.setColorFilter(cf); }
-      @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
-    };
-  }
-
   void syncWeatherIconKind(String s) {
     if (winterIconView != null) {
       int badgeBg = 0xFFF59E0B;
@@ -336,15 +312,15 @@ def inject_weather_fx_hooks(src: str) -> str:
       else if (s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("fırtına") || s.contains("rain") || s.contains("drizzle") || s.contains("shower") || s.contains("thunder")) badgeBg = 0xFF0284C7;
       else if (s.contains("sis") || s.contains("fog") || s.contains("mist")) badgeBg = 0xFF64748B;
       else if (s.contains("bulut") || s.contains("kapalı") || s.contains("cloud") || s.contains("overcast")) badgeBg = 0xFF475569;
-      
+
       winterIconView.setBackground(circleBg(badgeBg));
-      
+
       String emoji = "☀️";
       if (s.contains("kar") || s.contains("snow")) emoji = "❄️";
       else if (s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("fırtına") || s.contains("rain") || s.contains("drizzle") || s.contains("shower") || s.contains("thunder")) emoji = "🌧️";
       else if (s.contains("sis") || s.contains("fog") || s.contains("mist")) emoji = "🌫️";
       else if (s.contains("bulut") || s.contains("kapalı") || s.contains("cloud") || s.contains("overcast")) emoji = "☁️";
-      
+
       winterIconView.setText(emoji);
       winterIconView.invalidate();
     }
@@ -365,7 +341,8 @@ def inject_weather_fx_hooks(src: str) -> str:
     roadView.setWeatherMode(mode);
   }
 """
-    src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", hook_helper + r"\n  \1", src, count=1)
+    if re.search(r"void\s+showSpeed\s*\(\s*\)\s*\{", src):
+        src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", hook_helper + r"\n  \1", src, count=1)
 
     lines = src.splitlines(keepends=True)
     out = []
@@ -387,55 +364,41 @@ def inject_trip_reset_hooks(src: str) -> str:
         .setTitle(R.string.vehicle_data)
         .setMessage("Yolculuk, sürüş ve en yüksek hız verileri sıfırlansın mı?")
         .setPositiveButton(R.string.save, (dlg, which) -> {
-          try {
-            java.lang.reflect.Field fTrip = Home.class.getDeclaredField("tripDist");
-            fTrip.setAccessible(true);
-            if (fTrip.getType() == double.class) fTrip.setDouble(this, 0.0);
-            else if (fTrip.getType() == float.class) fTrip.setFloat(this, 0f);
-          } catch (Exception ignored) {}
-          try {
-            java.lang.reflect.Field fTripM = Home.class.getDeclaredField("tripMeters");
-            fTripM.setAccessible(true);
-            if (fTripM.getType() == double.class) fTripM.setDouble(this, 0.0);
-            else if (fTripM.getType() == float.class) fTripM.setFloat(this, 0f);
-          } catch (Exception ignored) {}
-          try {
-            java.lang.reflect.Field fMax = Home.class.getDeclaredField("maxSpeedMps");
-            fMax.setAccessible(true);
-            if (fMax.getType() == float.class) fMax.setFloat(this, 0f);
-            else if (fMax.getType() == double.class) fMax.setDouble(this, 0.0);
-          } catch (Exception ignored) {}
-          try {
-            java.lang.reflect.Field fTop = Home.class.getDeclaredField("topSpeedMps");
-            fTop.setAccessible(true);
-            if (fTop.getType() == float.class) fTop.setFloat(this, 0f);
-            else if (fTop.getType() == double.class) fTop.setDouble(this, 0.0);
-          } catch (Exception ignored) {}
+          for (String fname : new String[]{"tripDist", "tripMeters"}) {
+            try {
+              java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
+              f.setAccessible(true);
+              if (f.getType() == double.class) f.setDouble(this, 0.0);
+              else if (f.getType() == float.class) f.setFloat(this, 0f);
+            } catch (Exception ignored) {}
+          }
+          for (String fname : new String[]{"maxSpeedMps", "topSpeedMps"}) {
+            try {
+              java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
+              f.setAccessible(true);
+              if (f.getType() == float.class) f.setFloat(this, 0f);
+              else if (f.getType() == double.class) f.setDouble(this, 0.0);
+            } catch (Exception ignored) {}
+          }
           try {
             java.lang.reflect.Field fStart = Home.class.getDeclaredField("tripStartMs");
             fStart.setAccessible(true);
             if (fStart.getType() == long.class) fStart.setLong(this, System.currentTimeMillis());
           } catch (Exception ignored) {}
-          try {
-            java.lang.reflect.Field fDrive = Home.class.getDeclaredField("driveMs");
-            fDrive.setAccessible(true);
-            if (fDrive.getType() == long.class) fDrive.setLong(this, 0L);
-          } catch (Exception ignored) {}
-          try {
-            java.lang.reflect.Field fMove = Home.class.getDeclaredField("movingMs");
-            fMove.setAccessible(true);
-            if (fMove.getType() == long.class) fMove.setLong(this, 0L);
-          } catch (Exception ignored) {}
-          try {
-            java.lang.reflect.Method mShow = Home.class.getDeclaredMethod("showTrip");
-            mShow.setAccessible(true);
-            mShow.invoke(this);
-          } catch (Exception ignored) {}
-          try {
-            java.lang.reflect.Method mSpd = Home.class.getDeclaredMethod("showSpeed");
-            mSpd.setAccessible(true);
-            mSpd.invoke(this);
-          } catch (Exception ignored) {}
+          for (String fname : new String[]{"driveMs", "movingMs"}) {
+            try {
+              java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
+              f.setAccessible(true);
+              if (f.getType() == long.class) f.setLong(this, 0L);
+            } catch (Exception ignored) {}
+          }
+          for (String mname : new String[]{"showTrip", "showSpeed"}) {
+            try {
+              java.lang.reflect.Method m = Home.class.getDeclaredMethod(mname);
+              m.setAccessible(true);
+              m.invoke(this);
+            } catch (Exception ignored) {}
+          }
         })
         .setNegativeButton(R.string.cancel, null)
         .create();
@@ -482,7 +445,8 @@ def inject_trip_reset_hooks(src: str) -> str:
     }
   }
 """
-    src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", reset_helper + r"\n  \1", src, count=1)
+    if re.search(r"void\s+showSpeed\s*\(\s*\)\s*\{", src):
+        src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", reset_helper + r"\n  \1", src, count=1)
 
     lines = src.splitlines(keepends=True)
     out = []
@@ -1367,7 +1331,7 @@ def patch_home_java():
     }
   }
 """
-        if "RoadMotionView roadView;" not in src:
+        if "RoadMotionView roadView;" not in src and re.search(r"void\s+showSpeed\s*\(\s*\)\s*\{", src):
             src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", road_motion + r"\n  \1", src, count=1)
 
         if "stage.addView(roadView" not in src:
@@ -1428,32 +1392,11 @@ def patch_home_java():
     return card;
   }
 """
-        if "buildWinterWidget()" not in src:
+        if "buildWinterWidget()" not in src and re.search(r"void\s+buildStatus\s*\(\s*\)\s*\{", src):
             src = re.sub(r"(void\s+buildStatus\s*\(\s*\)\s*\{)", winter_widget_method + r"\n  \1", src, count=1)
             src = src.replace(
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(104)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(130));\n    wlp.topMargin = dp(10);\n    right.addView(buildWinterWidget(), wlp);",
-                1,
-            )
-        else:
-            src = src.replace(
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(104)));",
-                1,
-            )
-            src = src.replace(
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(116)));",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(104)));",
-                1,
-            )
-            src = src.replace(
-                "new LinearLayout.LayoutParams(-1, dp(84))",
-                "new LinearLayout.LayoutParams(-1, dp(130))",
-                1,
-            )
-            src = src.replace(
-                "new LinearLayout.LayoutParams(-1, dp(118))",
-                "new LinearLayout.LayoutParams(-1, dp(130))",
                 1,
             )
 
@@ -1528,7 +1471,7 @@ def patch_home_java():
     return q;
   }
 """
-        if "buildQuickPlusTile()" not in src:
+        if "buildQuickPlusTile()" not in src and re.search(r"void\s+buildStatus\s*\(\s*\)\s*\{", src):
             src = re.sub(r"(void\s+buildStatus\s*\(\s*\)\s*\{)", plus_tile_helper + r"\n  \1", src, count=1)
             src = replace_status_tile_block(src)
 
