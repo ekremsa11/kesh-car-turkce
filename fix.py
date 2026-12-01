@@ -642,6 +642,61 @@ def inject_trip_reset_hooks(src: str) -> str:
     }
   }
 
+  TextView musicAppBadgeTv;
+  ImageView musicAppBadgeIv;
+  ViewGroup musicCardContainer;
+
+  void refreshMusicAppBadge() {
+    android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
+    String pkg = sp.getString("music_app_pkg", null);
+    String label = sp.getString("music_app_label", null);
+    if (pkg == null || pkg.isEmpty()) return;
+    PackageManager pm = getPackageManager();
+    String appName = label;
+    Drawable ic = null;
+    try {
+      android.content.pm.ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+      if (appName == null || appName.isEmpty()) appName = String.valueOf(pm.getApplicationLabel(ai));
+      ic = pm.getApplicationIcon(ai);
+    } catch (Exception ignored) {}
+    if (musicAppBadgeTv != null && appName != null && !appName.isEmpty()) {
+      musicAppBadgeTv.setText(appName);
+      musicAppBadgeTv.setTextColor(0xFF38BDF8);
+      musicAppBadgeTv.setVisibility(View.VISIBLE);
+    }
+    if (musicAppBadgeIv != null && ic != null) {
+      musicAppBadgeIv.setImageDrawable(ic);
+      musicAppBadgeIv.setVisibility(View.VISIBLE);
+    }
+  }
+
+  void ensureMusicAppBadge(ViewGroup container) {
+    if (container == null) return;
+    musicCardContainer = container;
+    if (musicAppBadgeTv == null || musicAppBadgeIv == null) {
+      LinearLayout badgeRow = new LinearLayout(this);
+      badgeRow.setOrientation(LinearLayout.HORIZONTAL);
+      badgeRow.setGravity(Gravity.CENTER_VERTICAL);
+      badgeRow.setPadding(0, dp(2), 0, dp(2));
+
+      musicAppBadgeIv = new ImageView(this);
+      musicAppBadgeIv.setVisibility(View.GONE);
+      LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(20), dp(20));
+      ilp.rightMargin = dp(6);
+      badgeRow.addView(musicAppBadgeIv, ilp);
+
+      musicAppBadgeTv = new TextView(this);
+      musicAppBadgeTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f);
+      musicAppBadgeTv.setTypeface(musicAppBadgeTv.getTypeface(), android.graphics.Typeface.BOLD);
+      musicAppBadgeTv.setSingleLine(true);
+      musicAppBadgeTv.setVisibility(View.GONE);
+      badgeRow.addView(musicAppBadgeTv, new LinearLayout.LayoutParams(-2, -2));
+
+      container.addView(badgeRow, 0);
+    }
+    refreshMusicAppBadge();
+  }
+
   void openMusicAppPicker() {
     PackageManager pm = getPackageManager();
     Intent mainLauncher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
@@ -650,7 +705,7 @@ def inject_trip_reset_hooks(src: str) -> str:
     final java.util.Set<String> seenPkgs = new java.util.HashSet<>();
     String[] keywords = new String[]{
         "music", "müzik", "mp3", "player", "audio", "radio", "radyo",
-        "spotify", "youtube", "newpipe", "soundcloud", "deezer", "tidal", "podcast", "vlc", "poweramp", "jetAudio", "jetaudio"
+        "spotify", "youtube", "newpipe", "soundcloud", "deezer", "tidal", "podcast", "vlc", "poweramp", "jetaudio"
     };
     for (ResolveInfo r : all) {
       String pkg = r.activityInfo.packageName;
@@ -689,10 +744,13 @@ def inject_trip_reset_hooks(src: str) -> str:
         .setTitle("Hangi uygulama çalsın?")
         .setItems(labels, (d, which) -> {
           ResolveInfo chosen = musicApps.get(which);
+          String chosenLabel = String.valueOf(chosen.loadLabel(pm));
           getSharedPreferences("home", MODE_PRIVATE).edit()
               .putString("music_app_pkg", chosen.activityInfo.packageName)
               .putString("music_app_act", chosen.activityInfo.name)
+              .putString("music_app_label", chosenLabel)
               .apply();
+          refreshMusicAppBadge();
           open(chosen.activityInfo.packageName, chosen.activityInfo.name);
         })
         .setNeutralButton("Tüm Uygulamalar", (d, which) -> {
@@ -752,10 +810,14 @@ def inject_trip_reset_hooks(src: str) -> str:
           tv.setVisibility(View.VISIBLE);
           tv.setAlpha(1f);
         } else if (s.contains("MÜZİK") || s.contains("Çalan parça") || s.contains("Bildirim erişimi") || s.contains("Oynatıcıyı açmak")) {
+          if (tv.getParent() instanceof ViewGroup) {
+            ensureMusicAppBadge((ViewGroup) tv.getParent());
+          }
           bindMusicPickerIfCandidate(tv);
         }
       } else if (ch instanceof ImageView) {
         ImageView iv = (ImageView) ch;
+        if (iv == musicAppBadgeIv) continue;
         android.view.ViewGroup.LayoutParams lp = iv.getLayoutParams();
         if (lp != null && lp.width > 0 && lp.width <= dp(64) && lp.height > 0 && lp.height <= dp(64)) {
           if (lp.width < dp(32)) lp.width = dp(34);
@@ -772,6 +834,7 @@ def inject_trip_reset_hooks(src: str) -> str:
         tuneTabletMediaControls((android.view.ViewGroup) ch);
       }
     }
+    refreshMusicAppBadge();
   }
 
   void tuneTabletTripTypography(android.view.ViewGroup rootGroup) {
@@ -1597,7 +1660,7 @@ def patch_home_java():
       float span = botY - topY;
       for (int i = -1; i <= segs + 1; i++) {
         float t0 = (i + scrollPhase) / (float) segs;
-        float t1 = (i + 0.56f + scrollPhase) / (float) segs;
+        float t1 = (i + 1.0f + scrollPhase) / (float) segs;
         float ct0 = Math.max(0f, Math.min(1f, t0));
         float ct1 = Math.max(0f, Math.min(1f, t1));
         if (ct1 <= ct0) continue;
