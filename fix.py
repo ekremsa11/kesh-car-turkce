@@ -792,28 +792,68 @@ def inject_trip_reset_hooks(src: str) -> str:
     return true;
   }
 
-  void tuneCompactQuickTiles(android.view.ViewGroup quickGroup) {
-    if (quickGroup == null) return;
-    quickGroup.setPadding(dp(8), dp(2), dp(8), dp(2));
-    for (int i = 0; i < quickGroup.getChildCount(); i++) {
-      View tile = quickGroup.getChildAt(i);
-      tile.setPadding(dp(4), dp(2), dp(4), dp(2));
-      if (tile instanceof android.view.ViewGroup) {
-        android.view.ViewGroup tg = (android.view.ViewGroup) tile;
-        for (int j = 0; j < tg.getChildCount(); j++) {
-          View sub = tg.getChildAt(j);
-          if (sub instanceof ImageView) {
-            android.view.ViewGroup.LayoutParams lp = sub.getLayoutParams();
-            if (lp != null) {
-              lp.width = dp(42);
-              lp.height = dp(42);
-              sub.setLayoutParams(lp);
+  void enforceCompactQuickAndExpandedMedia() {
+    int compactH = dp(76);
+    if (quick != null) {
+      android.view.ViewGroup.LayoutParams qlp = quick.getLayoutParams();
+      if (qlp instanceof LinearLayout.LayoutParams) {
+        LinearLayout.LayoutParams lq = (LinearLayout.LayoutParams) qlp;
+        lq.height = compactH;
+        lq.weight = 0f;
+        quick.setLayoutParams(lq);
+      } else if (qlp != null) {
+        qlp.height = compactH;
+        quick.setLayoutParams(qlp);
+      }
+      quick.setPadding(dp(8), dp(2), dp(8), dp(2));
+      for (int i = 0; i < quick.getChildCount(); i++) {
+        View tile = quick.getChildAt(i);
+        tile.setPadding(dp(4), dp(1), dp(4), dp(1));
+        if (tile instanceof android.view.ViewGroup) {
+          android.view.ViewGroup tg = (android.view.ViewGroup) tile;
+          for (int j = 0; j < tg.getChildCount(); j++) {
+            View sub = tg.getChildAt(j);
+            if (sub instanceof ImageView) {
+              android.view.ViewGroup.LayoutParams ilp = sub.getLayoutParams();
+              if (ilp != null) {
+                ilp.width = dp(38);
+                ilp.height = dp(38);
+                sub.setLayoutParams(ilp);
+              }
+            } else if (sub instanceof TextView) {
+              TextView tv = (TextView) sub;
+              tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10f);
+              tv.setSingleLine(true);
+              tv.setPadding(0, 0, 0, 0);
             }
-          } else if (sub instanceof TextView) {
-            TextView tv = (TextView) sub;
-            tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10.5f);
-            tv.setSingleLine(true);
-            tv.setPadding(0, dp(1), 0, 0);
+          }
+        }
+      }
+    }
+    if (winterCardView != null) {
+      android.view.ViewGroup.LayoutParams wlp = winterCardView.getLayoutParams();
+      if (wlp instanceof LinearLayout.LayoutParams) {
+        LinearLayout.LayoutParams lw = (LinearLayout.LayoutParams) wlp;
+        lw.height = compactH;
+        lw.weight = 0f;
+        winterCardView.setLayoutParams(lw);
+      } else if (wlp != null) {
+        wlp.height = compactH;
+        winterCardView.setLayoutParams(wlp);
+      }
+      winterCardView.setPadding(dp(14), dp(4), dp(16), dp(4));
+    }
+    if (quick != null && quick.getParent() instanceof LinearLayout) {
+      LinearLayout rightCol = (LinearLayout) quick.getParent();
+      for (int i = 0; i < rightCol.getChildCount(); i++) {
+        View child = rightCol.getChildAt(i);
+        if (child != quick && child != winterCardView) {
+          android.view.ViewGroup.LayoutParams clp = child.getLayoutParams();
+          if (clp instanceof LinearLayout.LayoutParams) {
+            LinearLayout.LayoutParams lc = (LinearLayout.LayoutParams) clp;
+            lc.height = 0;
+            lc.weight = 1f;
+            child.setLayoutParams(lc);
           }
         }
       }
@@ -822,8 +862,8 @@ def inject_trip_reset_hooks(src: str) -> str:
 
   void tuneTabletMediaControls(android.view.ViewGroup rootGroup) {
     if (rootGroup == null) return;
+    enforceCompactQuickAndExpandedMedia();
     if (rootGroup == quick) {
-      tuneCompactQuickTiles(rootGroup);
       return;
     }
     rootGroup.setClipChildren(false);
@@ -851,7 +891,7 @@ def inject_trip_reset_hooks(src: str) -> str:
         ((android.view.ViewGroup) ch).setClipChildren(false);
         ((android.view.ViewGroup) ch).setClipToPadding(false);
         android.view.ViewGroup.LayoutParams glp = ch.getLayoutParams();
-        if (glp instanceof LinearLayout.LayoutParams) {
+        if (glp instanceof LinearLayout.LayoutParams && ch != quick && ch != winterCardView) {
           LinearLayout.LayoutParams llp = (LinearLayout.LayoutParams) glp;
           if (llp.height == 0 || llp.weight > 0f) {
             llp.weight = 1f;
@@ -949,6 +989,7 @@ def inject_trip_reset_hooks(src: str) -> str:
     saveTripStateToPrefs(false);
     restoreWeatherSnapshotIfNeeded();
     refreshIcingAlertStatus();
+    enforceCompactQuickAndExpandedMedia();
     View content = findViewById(android.R.id.content);
     if (content instanceof android.view.ViewGroup) {
       android.view.ViewGroup vg = (android.view.ViewGroup) content;
@@ -1953,37 +1994,39 @@ def patch_home_java():
         winter_widget_method = """
   TextView winterIconView;
   TextView weatherAlertView;
+  View winterCardView;
 
   View buildWinterWidget() {
     LinearLayout card = new LinearLayout(this);
+    winterCardView = card;
     card.setOrientation(LinearLayout.HORIZONTAL);
     card.setGravity(Gravity.CENTER_VERTICAL);
-    card.setPadding(dp(16), dp(8), dp(18), dp(8));
+    card.setPadding(dp(14), dp(4), dp(16), dp(4));
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(0xFF831843);
     bg.setCornerRadius(dp(20));
     card.setBackground(bg);
 
     winterIconView = new TextView(this);
-    winterIconView.setTextSize(21);
+    winterIconView.setTextSize(20);
     winterIconView.setGravity(Gravity.CENTER);
     winterIconView.setText("☀️");
     winterIconView.setBackground(circleBg(0xFFF59E0B));
-    card.addView(winterIconView, new LinearLayout.LayoutParams(dp(42), dp(42)));
+    card.addView(winterIconView, new LinearLayout.LayoutParams(dp(38), dp(38)));
 
     LinearLayout texts = new LinearLayout(this);
     texts.setOrientation(LinearLayout.VERTICAL);
-    texts.setPadding(dp(12), 0, dp(8), 0);
-    wSub = text(15, TXT, "sans-serif-bold");
+    texts.setPadding(dp(10), 0, dp(8), 0);
+    wSub = text(14, TXT, "sans-serif-bold");
     wSub.setText(R.string.weather_searching);
     texts.addView(wSub);
-    weatherAlertView = text(11, 0xFFFDE047, "sans-serif-medium");
+    weatherAlertView = text(10.5f, 0xFFFDE047, "sans-serif-medium");
     weatherAlertView.setText("");
     weatherAlertView.setVisibility(View.GONE);
     texts.addView(weatherAlertView);
     card.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
 
-    wVal = text(23, TXT, "sans-serif-black");
+    wVal = text(21, TXT, "sans-serif-black");
     wVal.setText("--°");
     card.addView(wVal, new LinearLayout.LayoutParams(-2, -2));
 
@@ -1999,12 +2042,22 @@ def patch_home_java():
             src = src[:m_bs.start()] + winter_widget_method + "\n  " + src[m_bs.start():]
             src = src.replace(
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(92)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(92));\n    wlp.topMargin = dp(8);\n    right.addView(buildWinterWidget(), wlp);",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(76)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(76));\n    wlp.topMargin = dp(8);\n    right.addView(buildWinterWidget(), wlp);",
                 1,
             )
             src = src.replace(
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(96)));",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(76)));",
+                1,
+            )
+            src = src.replace(
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(92)));",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(76)));",
+                1,
+            )
+            src = src.replace(
+                "LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(92));",
+                "LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(76));",
                 1,
             )
 
@@ -2019,13 +2072,13 @@ def patch_home_java():
     Intent i = pkg != null ? launchIntent(pkg, act) : null;
     if (i != null) {
       try {
-        quickPlusIv.setPadding(dp(8), dp(8), dp(8), dp(8));
+        quickPlusIv.setPadding(dp(7), dp(7), dp(7), dp(7));
         Drawable appIc = getPackageManager().getApplicationIcon(pkg);
         quickPlusIv.setImageDrawable(appIc);
         return;
       } catch (Exception ignored) {}
     }
-    quickPlusIv.setPadding(dp(11), dp(11), dp(11), dp(11));
+    quickPlusIv.setPadding(dp(10), dp(10), dp(10), dp(10));
     quickPlusIv.setImageDrawable(new Plus());
   }
 
@@ -2061,12 +2114,12 @@ def patch_home_java():
     LinearLayout q = new LinearLayout(this);
     q.setOrientation(LinearLayout.VERTICAL);
     q.setGravity(Gravity.CENTER);
-    q.setPadding(dp(4), dp(2), dp(4), dp(2));
+    q.setPadding(dp(4), dp(1), dp(4), dp(1));
     quickPlusIv = new ImageView(this);
     quickPlusIv.setBackground(circleBg(0x33FFFFFF));
     quickPlusIv.setElevation(dp(4));
     refreshQuickPlus();
-    q.addView(quickPlusIv, new LinearLayout.LayoutParams(dp(42), dp(42)));
+    q.addView(quickPlusIv, new LinearLayout.LayoutParams(dp(38), dp(38)));
     press(q);
     q.setOnClickListener(v -> {
       android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
