@@ -10,8 +10,10 @@ except ImportError:
     Image = None
 
 ROOT = Path(".")
+APP_NAME = "ŞAHİN-Launcher"
 
 TR_STRINGS = {
+    "app_name": APP_NAME,
     "car_label": "ARABAM",
     "car_default_name": "Fiat Linea 2012",
     "car_default_details": "16 ALJ 169 • Beyaz",
@@ -154,6 +156,26 @@ PHRASE_REPLACEMENTS = {
 def to_android_xml_text(val: str) -> str:
     cleaned = val.replace("\\", "")
     return escape(cleaned, entities={"'": "\\'", '"': '\\"'})
+
+
+def patch_app_branding():
+    for path in ROOT.rglob("*"):
+        if not path.is_file() or "build" in path.parts or ".git" in path.parts:
+            continue
+        if path.name in {"settings.gradle", "settings.gradle.kts", "AndroidManifest.xml"}:
+            txt = path.read_text(encoding="utf-8", errors="ignore")
+            new_txt = re.sub(
+                r'(rootProject\.name\s*=\s*["\'])([^"\']+)(["\'])',
+                rf'\g<1>{APP_NAME}\g<3>',
+                txt,
+            )
+            new_txt = re.sub(
+                r'(android:label\s*=\s*["\'])(?!@)([^"\']+)(["\'])',
+                rf'\g<1>{APP_NAME}\g<3>',
+                new_txt,
+            )
+            if new_txt != txt:
+                path.write_text(new_txt, encoding="utf-8")
 
 
 def clean_transparent_bg(img_path: Path):
@@ -461,6 +483,7 @@ def inject_trip_reset_hooks(src: str) -> str:
   boolean restoringTripState = false;
   boolean tripRestoredOnce = false;
   boolean tabletLayoutInitialized = false;
+  String lastPanelModeSignature = "";
   long lastTripSaveMs = 0L;
   long lastMediaTuneMs = 0L;
 
@@ -863,6 +886,27 @@ def inject_trip_reset_hooks(src: str) -> str:
     return true;
   }
 
+  String computePanelModeSignature() {
+    android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
+    StringBuilder sb = new StringBuilder();
+    java.util.Map<String, ?> all = sp.getAll();
+    if (all != null) {
+      for (java.util.Map.Entry<String, ?> e : all.entrySet()) {
+        String k = e.getKey().toLowerCase(java.util.Locale.ROOT);
+        if (k.contains("panel") || k.contains("width") || k.contains("size") || k.contains("mode") || k.contains("split")) {
+          sb.append(e.getKey()).append("=").append(String.valueOf(e.getValue())).append(";");
+        }
+      }
+    }
+    if (quick != null) {
+      sb.append("qw=").append(quick.getWidth()).append(";qh=").append(quick.getHeight());
+      if (quick.getParent() instanceof View) {
+        sb.append(";pw=").append(((View) quick.getParent()).getWidth());
+      }
+    }
+    return sb.toString();
+  }
+
   void enforceCompactQuickAndExpandedMedia() {
     int quickH = dp(66);
     if (quick != null) {
@@ -1045,8 +1089,13 @@ def inject_trip_reset_hooks(src: str) -> str:
     restoreWeatherSnapshotIfNeeded();
     refreshIcingAlertStatus();
     saveTripStateToPrefs(false);
-    if (!tabletLayoutInitialized) {
+
+    String curSig = computePanelModeSignature();
+    boolean panelChanged = !curSig.equals(lastPanelModeSignature);
+
+    if (!tabletLayoutInitialized || panelChanged) {
       tabletLayoutInitialized = true;
+      lastPanelModeSignature = curSig;
       enforceCompactQuickAndExpandedMedia();
       View content = findViewById(android.R.id.content);
       if (content instanceof android.view.ViewGroup) {
@@ -1058,6 +1107,11 @@ def inject_trip_reset_hooks(src: str) -> str:
       lastMediaTuneMs = SystemClock.uptimeMillis();
       return;
     }
+
+    if (quick != null && quick.getHeight() > dp(74)) {
+      enforceCompactQuickAndExpandedMedia();
+    }
+
     long now = SystemClock.uptimeMillis();
     if (now - lastMediaTuneMs >= 1500L) {
       lastMediaTuneMs = now;
@@ -2239,6 +2293,7 @@ def patch_remaining_strings(present_keys: set):
 
 
 def main():
+    patch_app_branding()
     sync_car_assets()
     present_keys = patch_strings_xml()
     patch_home_java()
