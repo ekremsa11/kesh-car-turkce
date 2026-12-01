@@ -810,13 +810,53 @@ def inject_trip_reset_hooks(src: str) -> str:
         || s.equals("⏭") || s.equals("⏩") || s.equals("▶▶") || s.equals(">|");
   }
 
+  boolean isInsideSideDock(View v) {
+    View cur = v;
+    while (cur != null) {
+      if (cur == quick || cur == winterCardView) return true;
+      android.view.ViewParent vp = cur.getParent();
+      if (!(vp instanceof View)) break;
+      View pv = (View) vp;
+      if (pv.getWidth() > 0 && cur.getWidth() > 0 && cur.getWidth() < pv.getWidth() * 0.22f && cur.getLeft() < pv.getWidth() * 0.20f) {
+        return true;
+      }
+      cur = pv;
+    }
+    return false;
+  }
+
+  boolean isInsideMusicCardArea(View v) {
+    if (v == null || isInsideSideDock(v)) return false;
+    View cur = v;
+    while (cur != null) {
+      if (cur == musicAppBadgeTv || cur == musicCoverArtIv) return true;
+      if (cur instanceof android.view.ViewGroup) {
+        android.view.ViewGroup vg = (android.view.ViewGroup) cur;
+        for (int i = 0; i < vg.getChildCount(); i++) {
+          View c = vg.getChildAt(i);
+          if (c instanceof TextView) {
+            CharSequence cs = ((TextView) c).getText();
+            String s = cs == null ? "" : cs.toString().trim();
+            if ("MÜZİK".equalsIgnoreCase(s) || isTransportControlText(s)
+                || s.contains("Çalan parça") || s.contains("Bildirim erişimi") || s.contains("Oynatıcıyı açmak")) {
+              return true;
+            }
+          }
+        }
+      }
+      android.view.ViewParent vp = cur.getParent();
+      cur = (vp instanceof View) ? (View) vp : null;
+    }
+    return false;
+  }
+
   boolean bindMusicPickerIfCandidate(View v) {
-    if (v == null) return false;
+    if (v == null || isInsideSideDock(v) || !isInsideMusicCardArea(v)) return false;
     if (v instanceof android.widget.ImageButton || v instanceof android.widget.SeekBar) return false;
     if (v instanceof TextView) {
       CharSequence cs = ((TextView) v).getText();
       String s = cs == null ? "" : cs.toString().trim();
-      if (isTransportControlText(s)) return false;
+      if ("+".equals(s) || isTransportControlText(s)) return false;
     }
     v.setOnClickListener(view -> openSelectedOrPickMusicApp(false));
     v.setOnLongClickListener(view -> { openSelectedOrPickMusicApp(true); return true; });
@@ -890,20 +930,20 @@ def inject_trip_reset_hooks(src: str) -> str:
 
   void tuneTabletMediaControls(android.view.ViewGroup rootGroup) {
     if (rootGroup == null) return;
-    if (rootGroup == quick) {
+    if (rootGroup == quick || isInsideSideDock(rootGroup)) {
       return;
     }
-    rootGroup.setClipChildren(false);
-    rootGroup.setClipToPadding(false);
     hasActiveTrackInfo = false;
     for (int i = 0; i < rootGroup.getChildCount(); i++) {
       View ch = rootGroup.getChildAt(i);
+      if (isInsideSideDock(ch)) continue;
       if (ch instanceof TextView) {
         CharSequence cs = ((TextView) ch).getText();
         String s = cs == null ? "" : cs.toString().trim();
         if (!s.isEmpty() && !s.equalsIgnoreCase("MÜZİK")
             && !s.contains("Çalan parça") && !s.contains("Bildirim erişimi")
-            && !s.contains("Oynatıcıyı açmak") && !isTransportControlText(s)) {
+            && !s.contains("Oynatıcıyı açmak") && !isTransportControlText(s)
+            && isInsideMusicCardArea(ch)) {
           hasActiveTrackInfo = true;
         }
       }
@@ -914,11 +954,10 @@ def inject_trip_reset_hooks(src: str) -> str:
 
     for (int i = 0; i < rootGroup.getChildCount(); i++) {
       View ch = rootGroup.getChildAt(i);
+      if (isInsideSideDock(ch)) continue;
       if (ch instanceof android.view.ViewGroup) {
-        ((android.view.ViewGroup) ch).setClipChildren(false);
-        ((android.view.ViewGroup) ch).setClipToPadding(false);
         android.view.ViewGroup.LayoutParams glp = ch.getLayoutParams();
-        if (glp instanceof LinearLayout.LayoutParams && ch != quick && ch != winterCardView) {
+        if (glp instanceof LinearLayout.LayoutParams && ch != quick && ch != winterCardView && isInsideMusicCardArea(ch)) {
           LinearLayout.LayoutParams llp = (LinearLayout.LayoutParams) glp;
           if ((llp.height == 0 || llp.weight > 0f) && llp.weight != 1f) {
             llp.weight = 1f;
@@ -926,7 +965,7 @@ def inject_trip_reset_hooks(src: str) -> str:
           }
         }
       }
-      if (ch instanceof TextView) {
+      if (ch instanceof TextView && isInsideMusicCardArea(ch)) {
         TextView tv = (TextView) ch;
         CharSequence cs = tv.getText();
         String s = cs == null ? "" : cs.toString().trim();
@@ -956,30 +995,18 @@ def inject_trip_reset_hooks(src: str) -> str:
         } else if (s.contains("Çalan parça") || s.contains("Bildirim erişimi") || s.contains("Oynatıcıyı açmak")) {
           bindMusicPickerIfCandidate(tv);
         }
-      } else if (ch instanceof ImageView) {
+      } else if (ch instanceof ImageView && isInsideMusicCardArea(ch)) {
         ImageView iv = (ImageView) ch;
         android.view.ViewGroup.LayoutParams lp = iv.getLayoutParams();
-        if (lp != null && lp.width > 0 && lp.width <= dp(64) && lp.height > 0 && lp.height <= dp(64)) {
-          if (lp.width < dp(32) || lp.height < dp(32)) {
-            if (lp.width < dp(32)) lp.width = dp(34);
-            if (lp.height < dp(32)) lp.height = dp(34);
-            iv.setLayoutParams(lp);
+        if (lp != null && lp.width >= dp(64) && lp.height >= dp(64)) {
+          musicCoverArtIv = iv;
+          if (hasActiveTrackInfo && iv.getDrawable() != null) {
+            iv.clearColorFilter();
+            iv.setPadding(0, 0, 0, 0);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
           }
-          iv.setColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_ATOP);
-          iv.setVisibility(View.VISIBLE);
-          iv.setAlpha(1f);
-          iv.setOnLongClickListener(view -> { openSelectedOrPickMusicApp(true); return true; });
-        } else {
-          if (lp != null && lp.width >= dp(64) && lp.height >= dp(64)) {
-            musicCoverArtIv = iv;
-            if (hasActiveTrackInfo && iv.getDrawable() != null) {
-              iv.clearColorFilter();
-              iv.setPadding(0, 0, 0, 0);
-              iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            }
-          }
-          bindMusicPickerIfCandidate(iv);
         }
+        bindMusicPickerIfCandidate(iv);
       }
       if (ch instanceof android.view.ViewGroup) {
         tuneTabletMediaControls((android.view.ViewGroup) ch);
