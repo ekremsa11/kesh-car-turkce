@@ -684,11 +684,45 @@ def inject_trip_reset_hooks(src: str) -> str:
     }
   }
 
+  TextView musicModeHeaderTv;
+  TextView musicAppPickerBtnTv;
   TextView musicAppBadgeTv;
   ImageView musicCoverArtIv;
   boolean hasActiveTrackInfo = false;
-  String lastBadgePkg = "";
-  String lastBadgeLabel = "";
+  boolean radioModeActive = false;
+  String lastBadgeKey = "";
+  float swipeStartX = 0f;
+  float swipeStartY = 0f;
+  boolean swipeHandled = false;
+
+  boolean isRadioMode() {
+    return radioModeActive;
+  }
+
+  void setRadioMode(boolean isRadio, boolean showToast) {
+    radioModeActive = isRadio;
+    getSharedPreferences("home", MODE_PRIVATE).edit().putBoolean("media_radio_mode", isRadio).apply();
+    lastBadgeKey = "";
+    if (musicModeHeaderTv != null) {
+      musicModeHeaderTv.setText(isRadio ? "RADYO  ⇄" : "MÜZİK  ⇄");
+    }
+    refreshMusicAppBadge();
+    if (showToast) {
+      Toast.makeText(this, isRadio ? "Radyo modu" : "Müzik modu", Toast.LENGTH_SHORT).show();
+    }
+  }
+
+  String activePkgKey() {
+    return isRadioMode() ? "radio_app_pkg" : "music_app_pkg";
+  }
+
+  String activeActKey() {
+    return isRadioMode() ? "radio_app_act" : "music_app_act";
+  }
+
+  String activeLabelKey() {
+    return isRadioMode() ? "radio_app_label" : "music_app_label";
+  }
 
   void syncMusicAppIntoNativeSlot(String pkg, String act, String label) {
     if (pkg == null || pkg.isEmpty()) return;
@@ -710,8 +744,8 @@ def inject_trip_reset_hooks(src: str) -> str:
 
   void openSelectedOrPickMusicApp(boolean forcePicker) {
     android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
-    String pkg = sp.getString("music_app_pkg", null);
-    String act = sp.getString("music_app_act", null);
+    String pkg = sp.getString(activePkgKey(), null);
+    String act = sp.getString(activeActKey(), null);
     if (!forcePicker && pkg != null && !pkg.isEmpty() && open(pkg, act)) {
       return;
     }
@@ -720,19 +754,37 @@ def inject_trip_reset_hooks(src: str) -> str:
 
   void refreshMusicAppBadge() {
     android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
-    String pkg = sp.getString("music_app_pkg", null);
-    String act = sp.getString("music_app_act", null);
-    String label = sp.getString("music_app_label", null);
-    if (pkg == null || pkg.isEmpty()) return;
-    if (pkg.equals(lastBadgePkg) && ((label == null ? "" : label).equals(lastBadgeLabel))) {
-      if (musicAppBadgeTv != null && !lastBadgeLabel.isEmpty() && musicAppBadgeTv.getVisibility() != View.VISIBLE) {
+    radioModeActive = sp.getBoolean("media_radio_mode", false);
+    if (musicModeHeaderTv != null) {
+      musicModeHeaderTv.setText(radioModeActive ? "RADYO  ⇄" : "MÜZİK  ⇄");
+    }
+    String pkg = sp.getString(activePkgKey(), null);
+    String act = sp.getString(activeActKey(), null);
+    String label = sp.getString(activeLabelKey(), null);
+    String curKey = (radioModeActive ? "R:" : "M:") + (pkg == null ? "" : pkg) + "|" + (label == null ? "" : label);
+
+    if (pkg == null || pkg.isEmpty()) {
+      if (musicAppBadgeTv != null) {
+        musicAppBadgeTv.setText(radioModeActive ? "Radyo seçilmedi" : "Müzik seçilmedi");
+        musicAppBadgeTv.setTextColor(0xFF94A3B8);
+        musicAppBadgeTv.setVisibility(View.VISIBLE);
+      }
+      if (musicAppPickerBtnTv != null) {
+        musicAppPickerBtnTv.setText("Seç");
+      }
+      return;
+    }
+
+    if (curKey.equals(lastBadgeKey)) {
+      if (musicAppBadgeTv != null && musicAppBadgeTv.getVisibility() != View.VISIBLE) {
         musicAppBadgeTv.setVisibility(View.VISIBLE);
       }
       return;
     }
-    lastBadgePkg = pkg;
-    lastBadgeLabel = label != null ? label : "";
-    syncMusicAppIntoNativeSlot(pkg, act, label);
+    lastBadgeKey = curKey;
+    if (!radioModeActive) {
+      syncMusicAppIntoNativeSlot(pkg, act, label);
+    }
     PackageManager pm = getPackageManager();
     String appName = label;
     Drawable ic = null;
@@ -741,13 +793,17 @@ def inject_trip_reset_hooks(src: str) -> str:
       if (appName == null || appName.isEmpty()) appName = String.valueOf(pm.getApplicationLabel(ai));
       ic = pm.getApplicationIcon(ai);
     } catch (Exception ignored) {}
+
     if (musicAppBadgeTv != null && appName != null && !appName.isEmpty()) {
-      lastBadgeLabel = appName;
       musicAppBadgeTv.setText(appName);
-      musicAppBadgeTv.setTextColor(0xFF38BDF8);
+      musicAppBadgeTv.setTextColor(radioModeActive ? 0xFFFBBF24 : 0xFF38BDF8);
       musicAppBadgeTv.setVisibility(View.VISIBLE);
     }
-    if (musicCoverArtIv != null && ic != null && !hasActiveTrackInfo && musicCoverArtIv.getDrawable() == null) {
+    if (musicAppPickerBtnTv != null && appName != null && !appName.isEmpty()) {
+      String shortName = appName.length() > 11 ? appName.substring(0, 10) + "…" : appName;
+      musicAppPickerBtnTv.setText(shortName + " ▾");
+    }
+    if (musicCoverArtIv != null && ic != null && (!hasActiveTrackInfo || radioModeActive) && musicCoverArtIv.getDrawable() == null) {
       musicCoverArtIv.clearColorFilter();
       musicCoverArtIv.setPadding(dp(14), dp(14), dp(14), dp(14));
       musicCoverArtIv.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -761,55 +817,58 @@ def inject_trip_reset_hooks(src: str) -> str:
     PackageManager pm = getPackageManager();
     Intent mainLauncher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
     List<ResolveInfo> all = pm.queryIntentActivities(mainLauncher, 0);
-    final List<ResolveInfo> musicApps = new ArrayList<>();
+    final List<ResolveInfo> filtered = new ArrayList<>();
     final java.util.Set<String> seenPkgs = new java.util.HashSet<>();
-    String[] keywords = new String[]{
-        "music", "müzik", "mp3", "player", "audio", "radio", "radyo",
-        "spotify", "youtube", "newpipe", "soundcloud", "deezer", "tidal", "podcast", "vlc", "poweramp", "jetaudio"
-    };
+    String[] keywords = radioModeActive
+        ? new String[]{"radio", "radyo", "fm", "tunein", "streema", "music", "müzik", "audio", "podcast"}
+        : new String[]{
+            "music", "müzik", "mp3", "player", "audio", "radio", "radyo",
+            "spotify", "youtube", "newpipe", "soundcloud", "deezer", "tidal", "podcast", "vlc", "poweramp", "jetaudio"
+        };
     for (ResolveInfo r : all) {
       String pkg = r.activityInfo.packageName;
       if (pkg.equals(getPackageName()) || seenPkgs.contains(pkg)) continue;
       String labelLow = String.valueOf(r.loadLabel(pm)).toLowerCase(java.util.Locale.ROOT);
       String pkgLow = pkg.toLowerCase(java.util.Locale.ROOT);
-      boolean isMediaApp = false;
+      boolean isMatch = false;
       for (String kw : keywords) {
         if (labelLow.contains(kw) || pkgLow.contains(kw)) {
-          isMediaApp = true;
+          isMatch = true;
           break;
         }
       }
-      if (isMediaApp) {
+      if (isMatch) {
         seenPkgs.add(pkg);
-        musicApps.add(r);
+        filtered.add(r);
       }
     }
-    if (musicApps.isEmpty()) {
+    if (filtered.isEmpty()) {
       for (ResolveInfo r : all) {
         String pkg = r.activityInfo.packageName;
         if (!pkg.equals(getPackageName()) && !pkg.toLowerCase(java.util.Locale.ROOT).contains("chrome") && seenPkgs.add(pkg)) {
-          musicApps.add(r);
+          filtered.add(r);
         }
       }
     }
-    Collections.sort(musicApps, (a, b) ->
+    Collections.sort(filtered, (a, b) ->
         String.valueOf(a.loadLabel(pm)).compareToIgnoreCase(String.valueOf(b.loadLabel(pm))));
 
-    String[] labels = new String[musicApps.size()];
-    for (int i = 0; i < musicApps.size(); i++) {
-      labels[i] = String.valueOf(musicApps.get(i).loadLabel(pm));
+    String[] labels = new String[filtered.size()];
+    for (int i = 0; i < filtered.size(); i++) {
+      labels[i] = String.valueOf(filtered.get(i).loadLabel(pm));
     }
 
+    String dialogTitle = radioModeActive ? "Radyo uygulaması seç" : "Müzik uygulaması seç";
     AlertDialog dlg = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-        .setTitle("Hangi uygulama çalsın?")
+        .setTitle(dialogTitle)
         .setItems(labels, (d, which) -> {
-          ResolveInfo chosen = musicApps.get(which);
+          ResolveInfo chosen = filtered.get(which);
           String chosenLabel = String.valueOf(chosen.loadLabel(pm));
-          lastBadgePkg = "";
+          lastBadgeKey = "";
           getSharedPreferences("home", MODE_PRIVATE).edit()
-              .putString("music_app_pkg", chosen.activityInfo.packageName)
-              .putString("music_app_act", chosen.activityInfo.name)
-              .putString("music_app_label", chosenLabel)
+              .putString(activePkgKey(), chosen.activityInfo.packageName)
+              .putString(activeActKey(), chosen.activityInfo.name)
+              .putString(activeLabelKey(), chosenLabel)
               .apply();
           if (musicCoverArtIv != null) {
             musicCoverArtIv.setImageDrawable(null);
@@ -819,11 +878,14 @@ def inject_trip_reset_hooks(src: str) -> str:
         })
         .setNeutralButton("Tüm Uygulamalar", (d, which) -> {
           Intent pickAll = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-          start(Intent.createChooser(pickAll, "Müzik Uygulaması Seç"));
+          start(Intent.createChooser(pickAll, dialogTitle));
         })
         .setNegativeButton(R.string.cancel, null)
         .create();
-    dlg.setOnDismissListener(x -> immersive());
+    dlg.setOnDismissListener(x -> {
+      immersive();
+      applyTabletLayoutPolish();
+    });
     dlg.show();
   }
 
@@ -852,16 +914,18 @@ def inject_trip_reset_hooks(src: str) -> str:
     if (v == null || isInsideSideDock(v)) return false;
     View cur = v;
     while (cur != null) {
-      if (cur == musicAppBadgeTv || cur == musicCoverArtIv) return true;
+      if (cur == musicAppBadgeTv || cur == musicCoverArtIv || cur == musicModeHeaderTv || cur == musicAppPickerBtnTv) return true;
       if (cur instanceof android.view.ViewGroup) {
         android.view.ViewGroup vg = (android.view.ViewGroup) cur;
         for (int i = 0; i < vg.getChildCount(); i++) {
           View c = vg.getChildAt(i);
           if (c instanceof TextView) {
             CharSequence cs = ((TextView) c).getText();
-            String s = cs == null ? "" : cs.toString().trim();
-            if ("MÜZİK".equalsIgnoreCase(s) || isTransportControlText(s)
-                || s.contains("Çalan parça") || s.contains("Bildirim erişimi") || s.contains("Oynatıcıyı açmak")) {
+            String s = cs == null ? "" : cs.toString().trim().toUpperCase(java.util.Locale.ROOT);
+            if (s.startsWith("MÜZİK") || s.startsWith("RADYO") || isTransportControlText(((TextView) c).getText() == null ? "" : ((TextView) c).getText().toString().trim())
+                || ((TextView) c).getText().toString().contains("Çalan parça")
+                || ((TextView) c).getText().toString().contains("Bildirim erişimi")
+                || ((TextView) c).getText().toString().contains("Oynatıcıyı açmak")) {
               return true;
             }
           }
@@ -873,8 +937,51 @@ def inject_trip_reset_hooks(src: str) -> str:
     return false;
   }
 
+  void attachSwipeAndPickerToCardContainer(View container) {
+    if (container == null || isInsideSideDock(container)) return;
+    if ("swipe_bound".equals(container.getTag())) return;
+    container.setTag("swipe_bound");
+    container.setOnTouchListener((v, ev) -> {
+      switch (ev.getActionMasked()) {
+        case android.view.MotionEvent.ACTION_DOWN:
+          swipeStartX = ev.getX();
+          swipeStartY = ev.getY();
+          swipeHandled = false;
+          return false;
+        case android.view.MotionEvent.ACTION_MOVE:
+          if (!swipeHandled) {
+            float dx = ev.getX() - swipeStartX;
+            float dy = ev.getY() - swipeStartY;
+            if (Math.abs(dx) > dp(44) && Math.abs(dx) > Math.abs(dy) * 1.4f) {
+              swipeHandled = true;
+              setRadioMode(!isRadioMode(), true);
+              return true;
+            }
+          }
+          return false;
+        case android.view.MotionEvent.ACTION_UP:
+        case android.view.MotionEvent.ACTION_CANCEL:
+          boolean wasSwipe = swipeHandled;
+          swipeHandled = false;
+          return wasSwipe;
+        default:
+          return false;
+      }
+    });
+  }
+
   boolean bindMusicPickerIfCandidate(View v) {
     if (v == null || isInsideSideDock(v) || !isInsideMusicCardArea(v)) return false;
+    if (v == musicAppPickerBtnTv) {
+      v.setOnClickListener(view -> openMusicAppPicker());
+      v.setOnLongClickListener(view -> { openMusicAppPicker(); return true; });
+      return true;
+    }
+    if (v == musicModeHeaderTv) {
+      v.setOnClickListener(view -> setRadioMode(!isRadioMode(), true));
+      v.setOnLongClickListener(view -> { openMusicAppPicker(); return true; });
+      return true;
+    }
     if (v instanceof android.widget.ImageButton || v instanceof android.widget.SeekBar) return false;
     if (v instanceof TextView) {
       CharSequence cs = ((TextView) v).getText();
@@ -882,7 +989,7 @@ def inject_trip_reset_hooks(src: str) -> str:
       if ("+".equals(s) || isTransportControlText(s)) return false;
     }
     v.setOnClickListener(view -> openSelectedOrPickMusicApp(false));
-    v.setOnLongClickListener(view -> { openSelectedOrPickMusicApp(true); return true; });
+    v.setOnLongClickListener(view -> { openMusicAppPicker(); return true; });
     return true;
   }
 
@@ -910,6 +1017,7 @@ def inject_trip_reset_hooks(src: str) -> str:
   void enforceCompactQuickAndExpandedMedia() {
     int quickH = dp(66);
     if (quick != null) {
+      quick.setMinimumHeight(quickH);
       android.view.ViewGroup.LayoutParams qlp = quick.getLayoutParams();
       if (qlp instanceof LinearLayout.LayoutParams) {
         LinearLayout.LayoutParams lq = (LinearLayout.LayoutParams) qlp;
@@ -981,10 +1089,10 @@ def inject_trip_reset_hooks(src: str) -> str:
     for (int i = 0; i < rootGroup.getChildCount(); i++) {
       View ch = rootGroup.getChildAt(i);
       if (isInsideSideDock(ch)) continue;
-      if (ch instanceof TextView) {
+      if (ch instanceof TextView && ch != musicAppBadgeTv && ch != musicModeHeaderTv && ch != musicAppPickerBtnTv) {
         CharSequence cs = ((TextView) ch).getText();
         String s = cs == null ? "" : cs.toString().trim();
-        if (!s.isEmpty() && !s.equalsIgnoreCase("MÜZİK")
+        if (!s.isEmpty() && !s.equalsIgnoreCase("MÜZİK") && !s.equalsIgnoreCase("RADYO")
             && !s.contains("Çalan parça") && !s.contains("Bildirim erişimi")
             && !s.contains("Oynatıcıyı açmak") && !isTransportControlText(s)
             && isInsideMusicCardArea(ch)) {
@@ -1009,10 +1117,11 @@ def inject_trip_reset_hooks(src: str) -> str:
           }
         }
       }
-      if (ch instanceof TextView && isInsideMusicCardArea(ch)) {
+      if (ch instanceof TextView && ch != musicAppBadgeTv && ch != musicModeHeaderTv && ch != musicAppPickerBtnTv && isInsideMusicCardArea(ch)) {
         TextView tv = (TextView) ch;
         CharSequence cs = tv.getText();
         String s = cs == null ? "" : cs.toString().trim();
+        String up = s.toUpperCase(java.util.Locale.ROOT);
         if (isTransportControlText(s)) {
           tv.setTextColor(0xFFFFFFFF);
           tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f);
@@ -1022,20 +1131,53 @@ def inject_trip_reset_hooks(src: str) -> str:
           tv.setGravity(Gravity.CENTER);
           tv.setVisibility(View.VISIBLE);
           tv.setAlpha(1f);
-          tv.setOnLongClickListener(view -> { openSelectedOrPickMusicApp(true); return true; });
-        } else if ("MÜZİK".equalsIgnoreCase(s)) {
-          if (musicAppBadgeTv == null && tv.getParent() instanceof ViewGroup) {
+          tv.setOnLongClickListener(view -> { openMusicAppPicker(); return true; });
+        } else if (up.startsWith("MÜZİK") || up.startsWith("RADYO")) {
+          if (tv.getParent() instanceof ViewGroup) {
             ViewGroup p = (ViewGroup) tv.getParent();
-            int idx = p.indexOfChild(tv);
-            musicAppBadgeTv = new TextView(this);
-            musicAppBadgeTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f);
-            musicAppBadgeTv.setTypeface(musicAppBadgeTv.getTypeface(), android.graphics.Typeface.BOLD);
-            musicAppBadgeTv.setGravity(Gravity.CENTER);
-            musicAppBadgeTv.setSingleLine(true);
-            musicAppBadgeTv.setVisibility(View.GONE);
-            p.addView(musicAppBadgeTv, Math.min(p.getChildCount(), idx + 1), new LinearLayout.LayoutParams(-2, -2));
+            attachSwipeAndPickerToCardContainer(p);
+            if (p.getParent() instanceof ViewGroup) {
+              attachSwipeAndPickerToCardContainer((ViewGroup) p.getParent());
+            }
+            if (musicModeHeaderTv == null) {
+              musicModeHeaderTv = tv;
+              musicModeHeaderTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f);
+              musicModeHeaderTv.setTypeface(musicModeHeaderTv.getTypeface(), android.graphics.Typeface.BOLD);
+              musicModeHeaderTv.setTextColor(0xFFE2E8F0);
+            }
+            if (musicAppBadgeTv == null) {
+              int idx = p.indexOfChild(tv);
+              musicAppBadgeTv = new TextView(this);
+              musicAppBadgeTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11.5f);
+              musicAppBadgeTv.setTypeface(musicAppBadgeTv.getTypeface(), android.graphics.Typeface.BOLD);
+              musicAppBadgeTv.setGravity(Gravity.CENTER);
+              musicAppBadgeTv.setSingleLine(true);
+              musicAppBadgeTv.setVisibility(View.VISIBLE);
+              p.addView(musicAppBadgeTv, Math.min(p.getChildCount(), idx + 1), new LinearLayout.LayoutParams(-2, -2));
+            }
+            if (musicAppPickerBtnTv == null) {
+              musicAppPickerBtnTv = new TextView(this);
+              musicAppPickerBtnTv.setText("Seç ▾");
+              musicAppPickerBtnTv.setTextColor(0xFFFFFFFF);
+              musicAppPickerBtnTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f);
+              musicAppPickerBtnTv.setTypeface(musicAppPickerBtnTv.getTypeface(), android.graphics.Typeface.BOLD);
+              musicAppPickerBtnTv.setGravity(Gravity.CENTER);
+              musicAppPickerBtnTv.setSingleLine(true);
+              musicAppPickerBtnTv.setPadding(dp(10), dp(4), dp(10), dp(4));
+              GradientDrawable pbg = new GradientDrawable();
+              pbg.setColor(0x991E293B);
+              pbg.setCornerRadius(dp(10));
+              pbg.setStroke(dp(1), 0x6638BDF8);
+              musicAppPickerBtnTv.setBackground(pbg);
+              press(musicAppPickerBtnTv);
+              LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(-2, -2);
+              btnLp.leftMargin = dp(8);
+              p.addView(musicAppPickerBtnTv, btnLp);
+            }
           }
-          bindMusicPickerIfCandidate(tv);
+          bindMusicPickerIfCandidate(musicModeHeaderTv);
+          bindMusicPickerIfCandidate(musicAppPickerBtnTv);
+          bindMusicPickerIfCandidate(musicAppBadgeTv);
         } else if (s.contains("Çalan parça") || s.contains("Bildirim erişimi") || s.contains("Oynatıcıyı açmak")) {
           bindMusicPickerIfCandidate(tv);
         }
@@ -1044,7 +1186,7 @@ def inject_trip_reset_hooks(src: str) -> str:
         android.view.ViewGroup.LayoutParams lp = iv.getLayoutParams();
         if (lp != null && lp.width >= dp(64) && lp.height >= dp(64)) {
           musicCoverArtIv = iv;
-          if (hasActiveTrackInfo && iv.getDrawable() != null) {
+          if (!radioModeActive && hasActiveTrackInfo && iv.getDrawable() != null) {
             iv.clearColorFilter();
             iv.setPadding(0, 0, 0, 0);
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -1108,7 +1250,7 @@ def inject_trip_reset_hooks(src: str) -> str:
       return;
     }
 
-    if (quick != null && quick.getHeight() > dp(74)) {
+    if (quick != null && (quick.getHeight() > dp(72) || quick.getHeight() < dp(60))) {
       enforceCompactQuickAndExpandedMedia();
     }
 
@@ -1132,6 +1274,13 @@ def inject_trip_reset_hooks(src: str) -> str:
                 indent = re.match(r"^[ \t]*", line).group(0)
                 out.append(f"{indent}applyTabletLayoutPolish();\n")
         src = "".join(out)
+
+    if "protected void onResume()" in src and "enforceCompactQuickAndExpandedMedia();" not in src.split("protected void onResume()")[1].split("}")[0]:
+        src = src.replace(
+            "protected void onResume() {",
+            "protected void onResume() {\n    tabletLayoutInitialized = false;\n    lastBadgeKey = \"\";\n    applyTabletLayoutPolish();",
+            1,
+        )
 
     return src
 
