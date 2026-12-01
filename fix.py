@@ -265,9 +265,7 @@ def patch_strings_xml():
         if new_txt != txt:
             strings_file.write_text(new_txt, encoding="utf-8")
     return present_keys
-
-
-def replace_status_tile_block(src: str) -> str:
+  def replace_status_tile_block(src: str) -> str:
     lines = src.splitlines(keepends=True)
     out = []
     in_build_status = False
@@ -1633,4 +1631,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main()  
