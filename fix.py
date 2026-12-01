@@ -1345,10 +1345,14 @@ def patch_home_java():
     final Paint beamPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint edgeLine = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint centerDash = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint houseBody = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint houseRoof = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint windowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint rainPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint snowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint fogPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Path roadPath = new Path();
+    final Path housePath = new Path();
     final android.graphics.RectF shadowRect = new android.graphics.RectF();
     final java.util.Random rng = new java.util.Random(42L);
     final float[] px = new float[44];
@@ -1356,6 +1360,8 @@ def patch_home_java():
     final float[] pSpeed = new float[44];
     final float[] pSize = new float[44];
     final float[] pPhase = new float[44];
+    final float[] hRatio = new float[6];
+    final float[] hSeed = new float[6];
     float phase = 0f, speedMps = 0f;
     int weatherMode = FX_NONE;
     boolean headlightGlow = false;
@@ -1372,6 +1378,13 @@ def patch_home_java():
       centerDash.setStyle(Paint.Style.STROKE);
       centerDash.setStrokeCap(Paint.Cap.ROUND);
 
+      houseBody.setColor(0x521E293B);
+      houseBody.setStyle(Paint.Style.FILL);
+      houseRoof.setColor(0x64334155);
+      houseRoof.setStyle(Paint.Style.FILL);
+      windowPaint.setColor(0xE6FDE047);
+      windowPaint.setStyle(Paint.Style.FILL);
+
       rainPaint.setColor(0x88BAE6FD);
       rainPaint.setStyle(Paint.Style.STROKE);
       rainPaint.setStrokeCap(Paint.Cap.ROUND);
@@ -1381,12 +1394,75 @@ def patch_home_java():
 
       fogPaint.setStyle(Paint.Style.FILL);
 
+      for (int i = 0; i < hRatio.length; i++) {
+        hRatio[i] = i / (float) hRatio.length;
+        hSeed[i] = rng.nextFloat();
+      }
+
       for (int i = 0; i < px.length; i++) {
         px[i] = rng.nextFloat();
         py[i] = rng.nextFloat();
         pSpeed[i] = 0.65f + rng.nextFloat() * 0.75f;
         pSize[i] = 0.65f + rng.nextFloat() * 0.7f;
         pPhase[i] = rng.nextFloat() * 6.2831853f;
+      }
+    }
+
+    boolean isNightHouseLightsOn() {
+      java.util.Calendar cal = java.util.Calendar.getInstance();
+      int mins = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE);
+      int nightStart = 18 * 60 + 7;
+      int morningEnd = 6 * 60 + 30;
+      return (mins >= nightStart) || (mins <= morningEnd);
+    }
+
+    void drawRoadsideHouses(Canvas cv, float cx, float topY, float botY, float topHalf, float botHalf, float w, boolean lightsOn) {
+      float horizonFloorY = topY + (botY - topY) * 0.14f;
+      for (int side = -1; side <= 1; side += 2) {
+        for (int i = 0; i < hRatio.length; i++) {
+          float t = hRatio[i];
+          float p = t * t * 0.65f + t * 0.35f;
+          float baseY = horizonFloorY + (botY - horizonFloorY) * p;
+          float roadEdgeHalf = topHalf + (botHalf - topHalf) * p;
+          float scale = 0.24f + p * 0.96f;
+
+          float bw = dp(24f) * scale;
+          float bh = dp(20f) * scale;
+          float rh = dp(10f) * scale;
+          float gap = dp(6f + (hSeed[i] * 6f)) * scale;
+
+          float edgeX = cx + side * roadEdgeHalf;
+          float innerX = edgeX + side * gap;
+          float outerX = innerX + side * bw;
+          float leftX = Math.min(innerX, outerX);
+          float rightX = Math.max(innerX, outerX);
+          float topBodyY = baseY - bh;
+          float peakX = (leftX + rightX) * 0.5f;
+          float peakY = topBodyY - rh;
+
+          houseBody.setAlpha(Math.min(130, 52 + (int) (p * 55)));
+          cv.drawRect(leftX, topBodyY, rightX, baseY, houseBody);
+
+          houseRoof.setAlpha(Math.min(155, 68 + (int) (p * 60)));
+          housePath.reset();
+          housePath.moveTo(leftX - dp(1.5f) * scale, topBodyY);
+          housePath.lineTo(peakX, peakY);
+          housePath.lineTo(rightX + dp(1.5f) * scale, topBodyY);
+          housePath.close();
+          cv.drawPath(housePath, houseRoof);
+
+          if (lightsOn && bw > dp(6f) && bh > dp(6f)) {
+            float winW = Math.max(dp(2f), bw * 0.22f);
+            float winH = Math.max(dp(2.5f), bh * 0.24f);
+            float wy = topBodyY + bh * 0.32f;
+            float wx1 = leftX + bw * 0.20f;
+            float wx2 = leftX + bw * 0.58f;
+            cv.drawRect(wx1, wy, wx1 + winW, wy + winH, windowPaint);
+            if (((i + (side > 0 ? 1 : 0)) % 2) == 0 || p > 0.45f) {
+              cv.drawRect(wx2, wy, wx2 + winW, wy + winH, windowPaint);
+            }
+          }
+        }
       }
     }
 
@@ -1421,6 +1497,13 @@ def patch_home_java():
       float botY = h * 0.99f;
       float topHalf = w * 0.12f;
       float botHalf = w * 0.49f;
+
+      long now = SystemClock.uptimeMillis();
+      float dt = lastFrame > 0L ? Math.min(0.05f, (now - lastFrame) / 1000f) : 0.016f;
+      lastFrame = now;
+
+      boolean lightsOn = isNightHouseLightsOn();
+      drawRoadsideHouses(cv, cx, topY, botY, topHalf, botHalf, w, lightsOn);
 
       shadowRect.set(cx - w * 0.16f, 0f, cx + w * 0.16f, dp(12f));
       cv.drawOval(shadowRect, groundShadow);
@@ -1471,10 +1554,6 @@ def patch_home_java():
         }
       }
 
-      long now = SystemClock.uptimeMillis();
-      float dt = lastFrame > 0L ? Math.min(0.05f, (now - lastFrame) / 1000f) : 0.016f;
-      lastFrame = now;
-
       if (weatherMode == FX_FOG) {
         android.graphics.LinearGradient lg = new android.graphics.LinearGradient(
             0f, 0f, 0f, h,
@@ -1519,7 +1598,11 @@ def patch_home_java():
 
       boolean animating = false;
       if (speedMps > 0.6f) {
-        phase = (phase + speedMps * 0.24f * dt) % 1.0f;
+        float stepDelta = speedMps * 0.24f * dt;
+        phase = (phase + stepDelta) % 1.0f;
+        for (int i = 0; i < hRatio.length; i++) {
+          hRatio[i] = (hRatio[i] + stepDelta * 0.85f) % 1.0f;
+        }
         animating = true;
       }
       if (weatherMode == FX_RAIN || weatherMode == FX_SNOW) {
