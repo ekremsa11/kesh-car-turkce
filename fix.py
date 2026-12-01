@@ -312,7 +312,7 @@ def inject_weather_fx_hooks(src: str) -> str:
   Double parseTemperatureCelsius() {
     if (wVal != null && wVal.getText() != null) {
       String raw = wVal.getText().toString().trim();
-      java.util.regex.Matcher m = java.util.regex.Pattern.compile("(-?\d+(?:[\.,]\d+)?)").matcher(raw);
+      java.util.regex.Matcher m = java.util.regex.Pattern.compile("(-?\d+(?:[.,]\d+)?)").matcher(raw);
       if (m.find()) {
         try {
           double v = Double.parseDouble(m.group(1).replace(",", "."));
