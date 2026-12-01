@@ -308,6 +308,7 @@ def inject_weather_fx_hooks(src: str) -> str:
   String cachedWeatherSub = "";
   String cachedWeatherVal = "";
   boolean restoringWeatherCache = false;
+  long lastWeatherPersistMs = 0L;
 
   Double parseTemperatureCelsius() {
     if (wVal != null && wVal.getText() != null) {
@@ -330,54 +331,65 @@ def inject_weather_fx_hooks(src: str) -> str:
     if (weatherAlertView == null) return;
     Double tempC = parseTemperatureCelsius();
     if (tempC != null && tempC < 2.0) {
-      weatherAlertView.setText("DİKKAT BUZLANMA OLABİLİR");
-      weatherAlertView.setTextColor(0xFFFDE047);
-      weatherAlertView.setVisibility(View.VISIBLE);
+      if (!"DİKKAT BUZLANMA OLABİLİR".contentEquals(weatherAlertView.getText())) {
+        weatherAlertView.setText("DİKKAT BUZLANMA OLABİLİR");
+        weatherAlertView.setTextColor(0xFFFDE047);
+      }
+      if (weatherAlertView.getVisibility() != View.VISIBLE) {
+        weatherAlertView.setVisibility(View.VISIBLE);
+      }
     } else {
-      weatherAlertView.setText("");
-      weatherAlertView.setVisibility(View.GONE);
+      if (weatherAlertView.getVisibility() != View.GONE) {
+        weatherAlertView.setText("");
+        weatherAlertView.setVisibility(View.GONE);
+      }
     }
   }
 
   void persistWeatherSnapshot() {
     if (restoringWeatherCache) return;
-    android.content.SharedPreferences sp = getSharedPreferences("weather_cache", MODE_PRIVATE);
-    android.content.SharedPreferences.Editor ed = sp.edit();
-    if (wSub != null) {
-      String s = wSub.getText() == null ? "" : wSub.getText().toString().trim();
-      String low = s.toLowerCase(java.util.Locale.ROOT);
-      if (!s.isEmpty() && !low.contains("aranıyor") && !low.contains("searching") && !low.contains("güncellen")) {
-        cachedWeatherSub = s;
-        ed.putString("sub", s);
-      }
+    long now = SystemClock.uptimeMillis();
+    if (now - lastWeatherPersistMs < 3000L) return;
+    lastWeatherPersistMs = now;
+    String s = (wSub != null && wSub.getText() != null) ? wSub.getText().toString().trim() : "";
+    String v = (wVal != null && wVal.getText() != null) ? wVal.getText().toString().trim() : "";
+    String low = s.toLowerCase(java.util.Locale.ROOT);
+    boolean validSub = !s.isEmpty() && !low.contains("aranıyor") && !low.contains("searching") && !low.contains("güncellen");
+    boolean validVal = !v.isEmpty() && !v.startsWith("--");
+    if (!validSub && !validVal) return;
+    if (s.equals(cachedWeatherSub) && v.equals(cachedWeatherVal)) return;
+    android.content.SharedPreferences.Editor ed = getSharedPreferences("weather_cache", MODE_PRIVATE).edit();
+    if (validSub) {
+      cachedWeatherSub = s;
+      ed.putString("sub", s);
     }
-    if (wVal != null) {
-      String v = wVal.getText() == null ? "" : wVal.getText().toString().trim();
-      if (!v.isEmpty() && !v.startsWith("--")) {
-        cachedWeatherVal = v;
-        ed.putString("val", v);
-      }
+    if (validVal) {
+      cachedWeatherVal = v;
+      ed.putString("val", v);
     }
     ed.apply();
   }
 
   void restoreWeatherSnapshotIfNeeded() {
+    if (!cachedWeatherSub.isEmpty() || !cachedWeatherVal.isEmpty()) return;
     android.content.SharedPreferences sp = getSharedPreferences("weather_cache", MODE_PRIVATE);
     String savedSub = sp.getString("sub", "");
     String savedVal = sp.getString("val", "");
     if ((savedSub == null || savedSub.isEmpty()) && (savedVal == null || savedVal.isEmpty())) return;
+    cachedWeatherSub = savedSub != null ? savedSub : "";
+    cachedWeatherVal = savedVal != null ? savedVal : "";
     restoringWeatherCache = true;
     try {
-      if (wSub != null && savedSub != null && !savedSub.isEmpty()) {
+      if (wSub != null && !cachedWeatherSub.isEmpty()) {
         String curSub = wSub.getText() == null ? "" : wSub.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
         if (curSub.isEmpty() || curSub.contains("aranıyor") || curSub.contains("searching") || curSub.contains("hata") || curSub.contains("yok")) {
-          wSub.setText(savedSub);
+          wSub.setText(cachedWeatherSub);
         }
       }
-      if (wVal != null && savedVal != null && !savedVal.isEmpty()) {
+      if (wVal != null && !cachedWeatherVal.isEmpty()) {
         String curVal = wVal.getText() == null ? "" : wVal.getText().toString().trim();
         if (curVal.isEmpty() || curVal.startsWith("--")) {
-          wVal.setText(savedVal);
+          wVal.setText(cachedWeatherVal);
         }
       }
     } finally {
@@ -393,16 +405,16 @@ def inject_weather_fx_hooks(src: str) -> str:
       else if (s.contains("sis") || s.contains("fog") || s.contains("mist")) badgeBg = 0xFF64748B;
       else if (s.contains("bulut") || s.contains("kapalı") || s.contains("cloud") || s.contains("overcast")) badgeBg = 0xFF475569;
 
-      winterIconView.setBackground(circleBg(badgeBg));
-
       String emoji = "☀️";
       if (s.contains("kar") || s.contains("snow")) emoji = "❄️";
       else if (s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("fırtına") || s.contains("rain") || s.contains("drizzle") || s.contains("shower") || s.contains("thunder")) emoji = "🌧️";
       else if (s.contains("sis") || s.contains("fog") || s.contains("mist")) emoji = "🌫️";
       else if (s.contains("bulut") || s.contains("kapalı") || s.contains("cloud") || s.contains("overcast")) emoji = "☁️";
 
-      winterIconView.setText(emoji);
-      winterIconView.invalidate();
+      if (!emoji.contentEquals(winterIconView.getText())) {
+        winterIconView.setBackground(circleBg(badgeBg));
+        winterIconView.setText(emoji);
+      }
     }
   }
 
@@ -433,12 +445,10 @@ def inject_weather_fx_hooks(src: str) -> str:
         if "wSub.setText(" in line or "wSub.append(" in line:
             indent = re.match(r"^[ \t]*", line).group(0)
             out.append(f"{indent}persistWeatherSnapshot();\n")
-            out.append(f"{indent}restoreWeatherSnapshotIfNeeded();\n")
             out.append(f"{indent}syncWeatherFxFromLabel(wSub != null ? wSub.getText() : null);\n")
         elif "wVal.setText(" in line or "wVal.append(" in line:
             indent = re.match(r"^[ \t]*", line).group(0)
             out.append(f"{indent}persistWeatherSnapshot();\n")
-            out.append(f"{indent}restoreWeatherSnapshotIfNeeded();\n")
             out.append(f"{indent}refreshIcingAlertStatus();\n")
     return "".join(out)
 
@@ -449,9 +459,16 @@ def inject_trip_reset_hooks(src: str) -> str:
 
     reset_helper = """
   boolean restoringTripState = false;
+  boolean tripRestoredOnce = false;
+  boolean tabletLayoutInitialized = false;
+  long lastTripSaveMs = 0L;
+  long lastMediaTuneMs = 0L;
 
   void saveTripStateToPrefs(boolean clearAll) {
     if (restoringTripState) return;
+    long now = SystemClock.uptimeMillis();
+    if (!clearAll && (now - lastTripSaveMs) < 5000L) return;
+    lastTripSaveMs = now;
     android.content.SharedPreferences sp = getSharedPreferences("trip_persist", MODE_PRIVATE);
     android.content.SharedPreferences.Editor ed = sp.edit();
     if (clearAll) {
@@ -496,6 +513,8 @@ def inject_trip_reset_hooks(src: str) -> str:
   }
 
   void restoreTripStateFromPrefs() {
+    if (tripRestoredOnce) return;
+    tripRestoredOnce = true;
     android.content.SharedPreferences sp = getSharedPreferences("trip_persist", MODE_PRIVATE);
     if (sp.getAll().isEmpty()) return;
     restoringTripState = true;
@@ -645,6 +664,8 @@ def inject_trip_reset_hooks(src: str) -> str:
   TextView musicAppBadgeTv;
   ImageView musicCoverArtIv;
   boolean hasActiveTrackInfo = false;
+  String lastBadgePkg = "";
+  String lastBadgeLabel = "";
 
   void syncMusicAppIntoNativeSlot(String pkg, String act, String label) {
     if (pkg == null || pkg.isEmpty()) return;
@@ -680,6 +701,14 @@ def inject_trip_reset_hooks(src: str) -> str:
     String act = sp.getString("music_app_act", null);
     String label = sp.getString("music_app_label", null);
     if (pkg == null || pkg.isEmpty()) return;
+    if (pkg.equals(lastBadgePkg) && ((label == null ? "" : label).equals(lastBadgeLabel))) {
+      if (musicAppBadgeTv != null && !lastBadgeLabel.isEmpty() && musicAppBadgeTv.getVisibility() != View.VISIBLE) {
+        musicAppBadgeTv.setVisibility(View.VISIBLE);
+      }
+      return;
+    }
+    lastBadgePkg = pkg;
+    lastBadgeLabel = label != null ? label : "";
     syncMusicAppIntoNativeSlot(pkg, act, label);
     PackageManager pm = getPackageManager();
     String appName = label;
@@ -690,6 +719,7 @@ def inject_trip_reset_hooks(src: str) -> str:
       ic = pm.getApplicationIcon(ai);
     } catch (Exception ignored) {}
     if (musicAppBadgeTv != null && appName != null && !appName.isEmpty()) {
+      lastBadgeLabel = appName;
       musicAppBadgeTv.setText(appName);
       musicAppBadgeTv.setTextColor(0xFF38BDF8);
       musicAppBadgeTv.setVisibility(View.VISIBLE);
@@ -752,6 +782,7 @@ def inject_trip_reset_hooks(src: str) -> str:
         .setItems(labels, (d, which) -> {
           ResolveInfo chosen = musicApps.get(which);
           String chosenLabel = String.valueOf(chosen.loadLabel(pm));
+          lastBadgePkg = "";
           getSharedPreferences("home", MODE_PRIVATE).edit()
               .putString("music_app_pkg", chosen.activityInfo.packageName)
               .putString("music_app_act", chosen.activityInfo.name)
@@ -798,10 +829,12 @@ def inject_trip_reset_hooks(src: str) -> str:
       android.view.ViewGroup.LayoutParams qlp = quick.getLayoutParams();
       if (qlp instanceof LinearLayout.LayoutParams) {
         LinearLayout.LayoutParams lq = (LinearLayout.LayoutParams) qlp;
-        lq.height = quickH;
-        lq.weight = 0f;
-        quick.setLayoutParams(lq);
-      } else if (qlp != null) {
+        if (lq.height != quickH || lq.weight != 0f) {
+          lq.height = quickH;
+          lq.weight = 0f;
+          quick.setLayoutParams(lq);
+        }
+      } else if (qlp != null && qlp.height != quickH) {
         qlp.height = quickH;
         quick.setLayoutParams(qlp);
       }
@@ -816,7 +849,7 @@ def inject_trip_reset_hooks(src: str) -> str:
             if (sub instanceof ImageView) {
               ImageView ivSub = (ImageView) sub;
               android.view.ViewGroup.LayoutParams ilp = ivSub.getLayoutParams();
-              if (ilp != null) {
+              if (ilp != null && (ilp.width != dp(44) || ilp.height != dp(44))) {
                 ilp.width = dp(44);
                 ilp.height = dp(44);
                 ivSub.setLayoutParams(ilp);
@@ -844,9 +877,11 @@ def inject_trip_reset_hooks(src: str) -> str:
           android.view.ViewGroup.LayoutParams clp = child.getLayoutParams();
           if (clp instanceof LinearLayout.LayoutParams) {
             LinearLayout.LayoutParams lc = (LinearLayout.LayoutParams) clp;
-            lc.height = 0;
-            lc.weight = 1f;
-            child.setLayoutParams(lc);
+            if (lc.height != 0 || lc.weight != 1f) {
+              lc.height = 0;
+              lc.weight = 1f;
+              child.setLayoutParams(lc);
+            }
           }
         }
       }
@@ -855,7 +890,6 @@ def inject_trip_reset_hooks(src: str) -> str:
 
   void tuneTabletMediaControls(android.view.ViewGroup rootGroup) {
     if (rootGroup == null) return;
-    enforceCompactQuickAndExpandedMedia();
     if (rootGroup == quick) {
       return;
     }
@@ -886,7 +920,7 @@ def inject_trip_reset_hooks(src: str) -> str:
         android.view.ViewGroup.LayoutParams glp = ch.getLayoutParams();
         if (glp instanceof LinearLayout.LayoutParams && ch != quick && ch != winterCardView) {
           LinearLayout.LayoutParams llp = (LinearLayout.LayoutParams) glp;
-          if (llp.height == 0 || llp.weight > 0f) {
+          if ((llp.height == 0 || llp.weight > 0f) && llp.weight != 1f) {
             llp.weight = 1f;
             ch.setLayoutParams(llp);
           }
@@ -926,9 +960,11 @@ def inject_trip_reset_hooks(src: str) -> str:
         ImageView iv = (ImageView) ch;
         android.view.ViewGroup.LayoutParams lp = iv.getLayoutParams();
         if (lp != null && lp.width > 0 && lp.width <= dp(64) && lp.height > 0 && lp.height <= dp(64)) {
-          if (lp.width < dp(32)) lp.width = dp(34);
-          if (lp.height < dp(32)) lp.height = dp(34);
-          iv.setLayoutParams(lp);
+          if (lp.width < dp(32) || lp.height < dp(32)) {
+            if (lp.width < dp(32)) lp.width = dp(34);
+            if (lp.height < dp(32)) lp.height = dp(34);
+            iv.setLayoutParams(lp);
+          }
           iv.setColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_ATOP);
           iv.setVisibility(View.VISIBLE);
           iv.setAlpha(1f);
@@ -979,16 +1015,26 @@ def inject_trip_reset_hooks(src: str) -> str:
 
   void applyTabletLayoutPolish() {
     restoreTripStateFromPrefs();
-    saveTripStateToPrefs(false);
     restoreWeatherSnapshotIfNeeded();
     refreshIcingAlertStatus();
-    enforceCompactQuickAndExpandedMedia();
-    View content = findViewById(android.R.id.content);
-    if (content instanceof android.view.ViewGroup) {
-      android.view.ViewGroup vg = (android.view.ViewGroup) content;
-      attachResetNextToEdit(vg);
-      tuneTabletTripTypography(vg);
-      tuneTabletMediaControls(vg);
+    saveTripStateToPrefs(false);
+    if (!tabletLayoutInitialized) {
+      tabletLayoutInitialized = true;
+      enforceCompactQuickAndExpandedMedia();
+      View content = findViewById(android.R.id.content);
+      if (content instanceof android.view.ViewGroup) {
+        android.view.ViewGroup vg = (android.view.ViewGroup) content;
+        attachResetNextToEdit(vg);
+        tuneTabletTripTypography(vg);
+        tuneTabletMediaControls(vg);
+      }
+      lastMediaTuneMs = SystemClock.uptimeMillis();
+      return;
+    }
+    long now = SystemClock.uptimeMillis();
+    if (now - lastMediaTuneMs >= 1500L) {
+      lastMediaTuneMs = now;
+      refreshMusicAppBadge();
     }
   }
 """
