@@ -329,12 +329,8 @@ def inject_weather_fx_hooks(src: str) -> str:
   void refreshIcingAlertStatus() {
     if (weatherAlertView == null) return;
     Double tempC = parseTemperatureCelsius();
-    String subLow = (wSub != null && wSub.getText() != null)
-        ? wSub.getText().toString().toLowerCase(java.util.Locale.ROOT) : "";
-    boolean belowTwo = (tempC != null && tempC < 2.0) || subLow.contains("buz") || subLow.contains("don");
-    if (belowTwo) {
-      String degTxt = (tempC != null) ? String.format(java.util.Locale.getDefault(), "%.0f°", tempC) : "2°";
-      weatherAlertView.setText("2 dereceden altı buzlanma olabilir (" + degTxt + ")");
+    if (tempC != null && tempC < 2.0) {
+      weatherAlertView.setText("Hava dikkat buzlanma olabilir");
       weatherAlertView.setTextColor(0xFFFDE047);
       weatherAlertView.setVisibility(View.VISIBLE);
     } else {
@@ -648,17 +644,24 @@ def inject_trip_reset_hooks(src: str) -> str:
 
   void tuneTabletMediaControls(android.view.ViewGroup rootGroup) {
     if (rootGroup == null) return;
+    rootGroup.setClipChildren(false);
+    rootGroup.setClipToPadding(false);
     for (int i = 0; i < rootGroup.getChildCount(); i++) {
       View ch = rootGroup.getChildAt(i);
+      if (ch instanceof android.view.ViewGroup) {
+        ((android.view.ViewGroup) ch).setClipChildren(false);
+        ((android.view.ViewGroup) ch).setClipToPadding(false);
+      }
       if (ch instanceof TextView) {
         TextView tv = (TextView) ch;
         CharSequence cs = tv.getText();
         String s = cs == null ? "" : cs.toString().trim();
         if (s.equals("⏮") || s.equals("⏪") || s.equals("◀◀") || s.equals("▶") || s.equals("⏸") || s.equals("❚❚") || s.equals("⏭") || s.equals("⏩") || s.equals("▶▶")) {
           tv.setTextColor(0xFFFFFFFF);
-          tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18f);
-          tv.setMinWidth(dp(44));
-          tv.setMinHeight(dp(42));
+          tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f);
+          tv.setMinWidth(dp(36));
+          tv.setMinHeight(dp(34));
+          tv.setPadding(dp(4), dp(2), dp(4), dp(2));
           tv.setGravity(Gravity.CENTER);
           tv.setVisibility(View.VISIBLE);
           tv.setAlpha(1f);
@@ -667,8 +670,8 @@ def inject_trip_reset_hooks(src: str) -> str:
         ImageView iv = (ImageView) ch;
         android.view.ViewGroup.LayoutParams lp = iv.getLayoutParams();
         if (lp != null && lp.width > 0 && lp.width <= dp(64) && lp.height > 0 && lp.height <= dp(64)) {
-          if (lp.width < dp(36)) lp.width = dp(40);
-          if (lp.height < dp(36)) lp.height = dp(40);
+          if (lp.width < dp(32)) lp.width = dp(34);
+          if (lp.height < dp(32)) lp.height = dp(34);
           iv.setLayoutParams(lp);
           iv.setColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_ATOP);
           iv.setVisibility(View.VISIBLE);
@@ -1400,12 +1403,16 @@ def patch_home_java():
       roadView.setSpeedMps(moving ? mps : 0f);
       roadView.setHeadlightGlow(moving);
     }
-    if (moving != carMoving) {
-      carMoving = moving;
-      if (carImg != null && !new File(getFilesDir(), CAR_PHOTO).isFile()) {
-        int resId = getResources().getIdentifier(moving ? "car_on" : "car_off", "drawable", getPackageName());
-        carImg.setImageResource(resId != 0 ? resId : R.drawable.car_generic);
+    if (carImg != null) {
+      carImg.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+      if (moving != carMoving) {
+        carMoving = moving;
+        if (!new File(getFilesDir(), CAR_PHOTO).isFile()) {
+          int resId = getResources().getIdentifier(moving ? "car_on" : "car_off", "drawable", getPackageName());
+          carImg.setImageResource(resId != 0 ? resId : R.drawable.car_generic);
+        }
       }
+      carImg.invalidate();
     }
   }
 
@@ -1440,12 +1447,13 @@ def patch_home_java():
 
     RoadMotionView(Context c) {
       super(c);
+      setLayerType(View.LAYER_TYPE_HARDWARE, null);
       roadFill.setColor(0x58050914);
       curbWhite.setColor(0xFFF8FAFC);
       curbWhite.setStyle(Paint.Style.FILL);
       curbSlate.setColor(0xF2334155);
       curbSlate.setStyle(Paint.Style.FILL);
-      curbBevel.setColor(0x990F172A);
+      curbBevel.setColor(0xCC0F172A);
       curbBevel.setStyle(Paint.Style.STROKE);
       curbBevel.setStrokeCap(Paint.Cap.ROUND);
       centerDash.setColor(0xFCFFFFFF);
@@ -1491,7 +1499,7 @@ def patch_home_java():
     }
 
     void drawCurbSide(Canvas cv, float cx, float topY, float botY, float topHalf, float botHalf, int side, float scrollPhase) {
-      int blocks = 12;
+      int blocks = 10;
       float span = botY - topY;
       for (int i = 0; i < blocks; i++) {
         float t0 = (i + scrollPhase) / (float) blocks;
@@ -1501,33 +1509,37 @@ def patch_home_java():
         float ct1 = Math.max(0f, Math.min(1f, t1));
         if (ct1 <= ct0) continue;
 
-        float p0 = ct0 * ct0 * 0.62f + ct0 * 0.38f;
-        float p1 = ct1 * ct1 * 0.62f + ct1 * 0.38f;
+        float p0 = ct0 * ct0 * 0.65f + ct0 * 0.35f;
+        float p1 = ct1 * ct1 * 0.65f + ct1 * 0.35f;
 
         float y0 = topY + span * p0;
         float y1 = topY + span * p1;
         float edge0 = cx + side * (topHalf + (botHalf - topHalf) * p0);
         float edge1 = cx + side * (topHalf + (botHalf - topHalf) * p1);
 
-        float thick0 = dp(7.5f) + dp(18.5f) * p0;
-        float thick1 = dp(7.5f) + dp(18.5f) * p1;
+        float thick0 = dp(11f) + dp(22f) * p0;
+        float thick1 = dp(11f) + dp(22f) * p1;
+        float rise0 = dp(4f) + dp(8f) * p0;
+        float rise1 = dp(4f) + dp(8f) * p1;
 
         float outer0 = edge0 + side * thick0;
         float outer1 = edge1 + side * thick1;
 
         curbBlockPath.reset();
-        curbBlockPath.moveTo(edge0, y0);
-        curbBlockPath.lineTo(outer0, y0);
-        curbBlockPath.lineTo(outer1, y1);
-        curbBlockPath.lineTo(edge1, y1);
+        curbBlockPath.moveTo(edge0, y0 - rise0);
+        curbBlockPath.lineTo(outer0, y0 - rise0);
+        curbBlockPath.lineTo(outer1, y1 - rise1);
+        curbBlockPath.lineTo(edge1, y1 - rise1);
         curbBlockPath.close();
 
         Paint p = (i % 2 == 0) ? curbWhite : curbSlate;
         cv.drawPath(curbBlockPath, p);
 
-        curbBevel.setStrokeWidth(Math.max(dp(1.2f), dp(2.4f) * p1));
-        cv.drawLine(edge0, y0, edge1, y1, curbBevel);
-        cv.drawLine(edge1, y1, outer1, y1, curbBevel);
+        curbBevel.setStrokeWidth(Math.max(dp(1.8f), dp(3.2f) * p1));
+        cv.drawLine(edge0, y0 - rise0, edge1, y1 - rise1, curbBevel);
+        cv.drawLine(edge0, y0 - rise0, edge0, y0, curbBevel);
+        cv.drawLine(edge1, y1 - rise1, edge1, y1, curbBevel);
+        cv.drawLine(edge1, y1 - rise1, outer1, y1 - rise1, curbBevel);
       }
     }
 
@@ -1558,7 +1570,7 @@ def patch_home_java():
       float w = getWidth(), h = getHeight();
       if (w <= 0 || h <= 0) return;
       float cx = w * 0.5f;
-      float topY = dp(22f);
+      float topY = dp(24f);
       float botY = h * 0.99f;
       float topHalf = w * 0.12f;
       float botHalf = w * 0.49f;
@@ -1680,7 +1692,7 @@ def patch_home_java():
         if "stage.addView(roadView" not in src:
             src = re.sub(
                 r"([ \t]*)stage\.addView\(\s*carImg\b([^\n]*\);)",
-                r"\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));\n\1stage.addView(carImg\2\n\1carImg.setScaleX(1.18f);\n\1carImg.setScaleY(1.18f);\n\1carImg.setTranslationY(dp(24));",
+                r"\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));\n\1stage.addView(carImg\2\n\1carImg.setLayerType(View.LAYER_TYPE_HARDWARE, null);\n\1carImg.setScaleX(1.18f);\n\1carImg.setScaleY(1.18f);\n\1carImg.setTranslationY(dp(24));",
                 src,
                 count=1,
             )
