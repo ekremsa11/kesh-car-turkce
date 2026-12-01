@@ -304,7 +304,7 @@ def inject_weather_fx_hooks(src: str) -> str:
     if "syncWeatherFxFromLabel(" in src:
         return src
 
-    hook_helper = """
+    hook_helper = r"""
   String cachedWeatherSub = "";
   String cachedWeatherVal = "";
   boolean restoringWeatherCache = false;
@@ -312,7 +312,7 @@ def inject_weather_fx_hooks(src: str) -> str:
   Double parseTemperatureCelsius() {
     if (wVal != null && wVal.getText() != null) {
       String raw = wVal.getText().toString().trim();
-      java.util.regex.Matcher m = java.util.regex.Pattern.compile("(-?\\d+(?:[\\.,]\\d+)?)").matcher(raw);
+      java.util.regex.Matcher m = java.util.regex.Pattern.compile("(-?\d+(?:[\.,]\d+)?)").matcher(raw);
       if (m.find()) {
         try {
           double v = Double.parseDouble(m.group(1).replace(",", "."));
@@ -426,8 +426,9 @@ def inject_weather_fx_hooks(src: str) -> str:
     roadView.setWeatherMode(mode);
   }
 """
-    if re.search(r"void\s+showSpeed\s*\(\s*\)\s*\{", src):
-        src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", hook_helper + r"\n  \1", src, count=1)
+    m = re.search(r"void\s+showSpeed\s*\(\s*\)\s*\{", src)
+    if m:
+        src = src[:m.start()] + hook_helper + "\n  " + src[m.start():]
 
     lines = src.splitlines(keepends=True)
     out = []
@@ -719,8 +720,9 @@ def inject_trip_reset_hooks(src: str) -> str:
     }
   }
 """
-    if re.search(r"void\s+showSpeed\s*\(\s*\)\s*\{", src):
-        src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", reset_helper + r"\n  \1", src, count=1)
+    m = re.search(r"void\s+showSpeed\s*\(\s*\)\s*\{", src)
+    if m:
+        src = src[:m.start()] + reset_helper + "\n  " + src[m.start():]
 
     if "applyTabletLayoutPolish();" not in src:
         lines = src.splitlines(keepends=True)
@@ -1671,8 +1673,9 @@ def patch_home_java():
     }
   }
 """
-        if "RoadMotionView roadView;" not in src and re.search(r"void\s+showSpeed\s*\(\s*\)\s*\{", src):
-            src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", road_motion + r"\n  \1", src, count=1)
+        m = re.search(r"void\s+showSpeed\s*\(\s*\)\s*\{", src)
+        if "RoadMotionView roadView;" not in src and m:
+            src = src[:m.start()] + road_motion + "\n  " + src[m.start():]
 
         if "stage.addView(roadView" not in src:
             src = re.sub(
@@ -1738,8 +1741,9 @@ def patch_home_java():
     return card;
   }
 """
-        if "buildWinterWidget()" not in src and re.search(r"void\s+buildStatus\s*\(\s*\)\s*\{", src):
-            src = re.sub(r"(void\s+buildStatus\s*\(\s*\)\s*\{)", winter_widget_method + r"\n  \1", src, count=1)
+        m_bs = re.search(r"void\s+buildStatus\s*\(\s*\)\s*\{", src)
+        if "buildWinterWidget()" not in src and m_bs:
+            src = src[:m_bs.start()] + winter_widget_method + "\n  " + src[m_bs.start():]
             src = src.replace(
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(104)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(130));\n    wlp.topMargin = dp(10);\n    right.addView(buildWinterWidget(), wlp);",
@@ -1817,8 +1821,9 @@ def patch_home_java():
     return q;
   }
 """
-        if "buildQuickPlusTile()" not in src and re.search(r"void\s+buildStatus\s*\(\s*\)\s*\{", src):
-            src = re.sub(r"(void\s+buildStatus\s*\(\s*\)\s*\{)", plus_tile_helper + r"\n  \1", src, count=1)
+        m_bs2 = re.search(r"void\s+buildStatus\s*\(\s*\)\s*\{", src)
+        if "buildQuickPlusTile()" not in src and m_bs2:
+            src = src[:m_bs2.start()] + plus_tile_helper + "\n  " + src[m_bs2.start():]
             src = replace_status_tile_block(src)
 
         src = inject_weather_fx_hooks(src)
