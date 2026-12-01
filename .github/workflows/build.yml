@@ -7,8 +7,7 @@ on:
       - main
 
 env:
-  # Buraya temel Android projesinin GitHub repo URL'sini yaz:
-  BASE_REPO_URL: "https://github.com/KULLANICI_ADI/TEMEL_PROJE_ADI.git"
+  BASE_REPO: "Kesh-2k/kesh-car-launcher"
   BASE_REPO_BRANCH: "main"
 
 jobs:
@@ -23,7 +22,7 @@ jobs:
       - name: Clone base Android project
         uses: actions/checkout@v4
         with:
-          repository: ${{ env.BASE_REPO_URL }}
+          repository: ${{ env.BASE_REPO }}
           ref: ${{ env.BASE_REPO_BRANCH }}
           path: work
 
