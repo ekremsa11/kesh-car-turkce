@@ -792,8 +792,40 @@ def inject_trip_reset_hooks(src: str) -> str:
     return true;
   }
 
+  void tuneCompactQuickTiles(android.view.ViewGroup quickGroup) {
+    if (quickGroup == null) return;
+    quickGroup.setPadding(dp(8), dp(2), dp(8), dp(2));
+    for (int i = 0; i < quickGroup.getChildCount(); i++) {
+      View tile = quickGroup.getChildAt(i);
+      tile.setPadding(dp(4), dp(2), dp(4), dp(2));
+      if (tile instanceof android.view.ViewGroup) {
+        android.view.ViewGroup tg = (android.view.ViewGroup) tile;
+        for (int j = 0; j < tg.getChildCount(); j++) {
+          View sub = tg.getChildAt(j);
+          if (sub instanceof ImageView) {
+            android.view.ViewGroup.LayoutParams lp = sub.getLayoutParams();
+            if (lp != null) {
+              lp.width = dp(42);
+              lp.height = dp(42);
+              sub.setLayoutParams(lp);
+            }
+          } else if (sub instanceof TextView) {
+            TextView tv = (TextView) sub;
+            tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10.5f);
+            tv.setSingleLine(true);
+            tv.setPadding(0, dp(1), 0, 0);
+          }
+        }
+      }
+    }
+  }
+
   void tuneTabletMediaControls(android.view.ViewGroup rootGroup) {
     if (rootGroup == null) return;
+    if (rootGroup == quick) {
+      tuneCompactQuickTiles(rootGroup);
+      return;
+    }
     rootGroup.setClipChildren(false);
     rootGroup.setClipToPadding(false);
     hasActiveTrackInfo = false;
@@ -1607,7 +1639,7 @@ def patch_home_java():
       roadView.setHeadlightGlow(moving);
     }
     if (carImg != null) {
-      carImg.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+      carImg.setLayerType(View.LAYER_TYPE_NONE, null);
       if (moving != carMoving) {
         carMoving = moving;
         if (!new File(getFilesDir(), CAR_PHOTO).isFile()) {
@@ -1650,7 +1682,7 @@ def patch_home_java():
 
     RoadMotionView(Context c) {
       super(c);
-      setLayerType(View.LAYER_TYPE_HARDWARE, null);
+      setLayerType(View.LAYER_TYPE_NONE, null);
       roadFill.setColor(0x58050914);
       curbWhite.setColor(0xFFF8FAFC);
       curbWhite.setStyle(Paint.Style.FILL);
@@ -1723,10 +1755,10 @@ def patch_home_java():
         float edge0 = cx + side * (topHalf + (botHalf - topHalf) * p0);
         float edge1 = cx + side * (topHalf + (botHalf - topHalf) * p1);
 
-        float thick0 = dp(11f) + dp(22f) * p0;
-        float thick1 = dp(11f) + dp(22f) * p1;
-        float rise0 = dp(4f) + dp(8f) * p0;
-        float rise1 = dp(4f) + dp(8f) * p1;
+        float thick0 = dp(11f) + dp(20f) * p0;
+        float thick1 = dp(11f) + dp(20f) * p1;
+        float rise0 = dp(4f) + dp(7f) * p0;
+        float rise1 = dp(4f) + dp(7f) * p1;
 
         float outer0 = edge0 + side * thick0;
         float outer1 = edge1 + side * thick1;
@@ -1741,7 +1773,7 @@ def patch_home_java():
         Paint p = (((i % 2) + 2) % 2 == 0) ? curbWhite : curbSlate;
         cv.drawPath(curbBlockPath, p);
 
-        curbBevel.setStrokeWidth(Math.max(dp(1.8f), dp(3.2f) * p1));
+        curbBevel.setStrokeWidth(Math.max(dp(1.8f), dp(3.0f) * p1));
         cv.drawLine(edge0, y0 - rise0, edge1, y1 - rise1, curbBevel);
         cv.drawLine(edge0, y0 - rise0, edge0, y0, curbBevel);
         cv.drawLine(edge1, y1 - rise1, edge1, y1, curbBevel);
@@ -1777,9 +1809,9 @@ def patch_home_java():
       if (w <= 0 || h <= 0) return;
       float cx = w * 0.5f;
       float topY = dp(24f);
-      float botY = h * 0.99f;
+      float botY = h * 0.90f;
       float topHalf = w * 0.12f;
-      float botHalf = w * 0.49f;
+      float botHalf = w * 0.48f;
 
       long now = SystemClock.uptimeMillis();
       float dt = lastFrame > 0L ? Math.min(0.05f, (now - lastFrame) / 1000f) : 0.016f;
@@ -1795,7 +1827,7 @@ def patch_home_java():
 
       if (headlightGlow || speedMps > 0.6f) {
         float beamTop = topY + dp(2f);
-        float beamBot = h * 0.74f;
+        float beamBot = h * 0.72f;
         float beamRadius = w * 0.36f;
         android.graphics.RadialGradient rg = new android.graphics.RadialGradient(
             cx, beamTop + (beamBot - beamTop) * 0.22f, beamRadius,
@@ -1898,14 +1930,17 @@ def patch_home_java():
         if "stage.addView(roadView" not in src:
             src = re.sub(
                 r"([ \t]*)stage\.addView\(\s*carImg\b([^\n]*\);)",
-                r"\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));\n\1stage.addView(carImg\2\n\1carImg.setLayerType(View.LAYER_TYPE_HARDWARE, null);\n\1carImg.setScaleX(1.18f);\n\1carImg.setScaleY(1.18f);\n\1carImg.setTranslationY(dp(24));",
+                r"\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));\n\1stage.addView(carImg\2\n\1carImg.setLayerType(View.LAYER_TYPE_NONE, null);\n\1carImg.setScaleX(1.06f);\n\1carImg.setScaleY(1.06f);\n\1carImg.setTranslationY(dp(10));",
                 src,
                 count=1,
             )
         else:
-            src = src.replace("carImg.setScaleX(1.35f);", "carImg.setScaleX(1.18f);")
-            src = src.replace("carImg.setScaleY(1.35f);", "carImg.setScaleY(1.18f);")
-            src = src.replace("carImg.setTranslationY(dp(55));", "carImg.setTranslationY(dp(24));")
+            src = src.replace("carImg.setScaleX(1.35f);", "carImg.setScaleX(1.06f);")
+            src = src.replace("carImg.setScaleX(1.18f);", "carImg.setScaleX(1.06f);")
+            src = src.replace("carImg.setScaleY(1.35f);", "carImg.setScaleY(1.06f);")
+            src = src.replace("carImg.setScaleY(1.18f);", "carImg.setScaleY(1.06f);")
+            src = src.replace("carImg.setTranslationY(dp(55));", "carImg.setTranslationY(dp(10));")
+            src = src.replace("carImg.setTranslationY(dp(24));", "carImg.setTranslationY(dp(10));")
 
         if "updateCarMotion(lastMps);" not in src:
             src = re.sub(
@@ -1964,7 +1999,12 @@ def patch_home_java():
             src = src[:m_bs.start()] + winter_widget_method + "\n  " + src[m_bs.start():]
             src = src.replace(
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(96)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(92));\n    wlp.topMargin = dp(8);\n    right.addView(buildWinterWidget(), wlp);",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(92)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(92));\n    wlp.topMargin = dp(8);\n    right.addView(buildWinterWidget(), wlp);",
+                1,
+            )
+            src = src.replace(
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(96)));",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(92)));",
                 1,
             )
 
@@ -1979,13 +2019,13 @@ def patch_home_java():
     Intent i = pkg != null ? launchIntent(pkg, act) : null;
     if (i != null) {
       try {
-        quickPlusIv.setPadding(dp(10), dp(10), dp(10), dp(10));
+        quickPlusIv.setPadding(dp(8), dp(8), dp(8), dp(8));
         Drawable appIc = getPackageManager().getApplicationIcon(pkg);
         quickPlusIv.setImageDrawable(appIc);
         return;
       } catch (Exception ignored) {}
     }
-    quickPlusIv.setPadding(dp(14), dp(14), dp(14), dp(14));
+    quickPlusIv.setPadding(dp(11), dp(11), dp(11), dp(11));
     quickPlusIv.setImageDrawable(new Plus());
   }
 
@@ -2021,12 +2061,12 @@ def patch_home_java():
     LinearLayout q = new LinearLayout(this);
     q.setOrientation(LinearLayout.VERTICAL);
     q.setGravity(Gravity.CENTER);
-    q.setPadding(dp(6), 0, dp(6), 0);
+    q.setPadding(dp(4), dp(2), dp(4), dp(2));
     quickPlusIv = new ImageView(this);
     quickPlusIv.setBackground(circleBg(0x33FFFFFF));
-    quickPlusIv.setElevation(dp(6));
+    quickPlusIv.setElevation(dp(4));
     refreshQuickPlus();
-    q.addView(quickPlusIv, new LinearLayout.LayoutParams(dp(56), dp(56)));
+    q.addView(quickPlusIv, new LinearLayout.LayoutParams(dp(42), dp(42)));
     press(q);
     q.setOnClickListener(v -> {
       android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
