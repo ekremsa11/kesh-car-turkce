@@ -309,6 +309,40 @@ def inject_weather_fx_hooks(src: str) -> str:
   String cachedWeatherVal = "";
   boolean restoringWeatherCache = false;
 
+  Double parseTemperatureCelsius() {
+    if (wVal != null && wVal.getText() != null) {
+      String raw = wVal.getText().toString().trim();
+      java.util.regex.Matcher m = java.util.regex.Pattern.compile("(-?\\d+(?:[\\.,]\\d+)?)").matcher(raw);
+      if (m.find()) {
+        try {
+          double v = Double.parseDouble(m.group(1).replace(",", "."));
+          if (raw.toLowerCase(java.util.Locale.ROOT).contains("f")) {
+            v = (v - 32.0) * 5.0 / 9.0;
+          }
+          return v;
+        } catch (Exception ignored) {}
+      }
+    }
+    return null;
+  }
+
+  void refreshIcingAlertStatus() {
+    if (weatherAlertView == null) return;
+    Double tempC = parseTemperatureCelsius();
+    String subLow = (wSub != null && wSub.getText() != null)
+        ? wSub.getText().toString().toLowerCase(java.util.Locale.ROOT) : "";
+    boolean belowTwo = (tempC != null && tempC < 2.0) || subLow.contains("buz") || subLow.contains("don");
+    if (belowTwo) {
+      String degTxt = (tempC != null) ? String.format(java.util.Locale.getDefault(), "%.0f°", tempC) : "2°";
+      weatherAlertView.setText("2 dereceden altı buzlanma olabilir (" + degTxt + ")");
+      weatherAlertView.setTextColor(0xFFFDE047);
+      weatherAlertView.setVisibility(View.VISIBLE);
+    } else {
+      weatherAlertView.setText("");
+      weatherAlertView.setVisibility(View.GONE);
+    }
+  }
+
   void persistWeatherSnapshot() {
     if (restoringWeatherCache) return;
     android.content.SharedPreferences sp = getSharedPreferences("weather_cache", MODE_PRIVATE);
@@ -379,6 +413,7 @@ def inject_weather_fx_hooks(src: str) -> str:
   void syncWeatherFxFromLabel(CharSequence label) {
     String s = label == null ? "" : label.toString().toLowerCase(java.util.Locale.ROOT);
     syncWeatherIconKind(s);
+    refreshIcingAlertStatus();
     if (roadView == null) return;
     int mode = RoadMotionView.FX_NONE;
     if (s.contains("kar") || s.contains("snow")) {
@@ -407,6 +442,7 @@ def inject_weather_fx_hooks(src: str) -> str:
             indent = re.match(r"^[ \t]*", line).group(0)
             out.append(f"{indent}persistWeatherSnapshot();\n")
             out.append(f"{indent}restoreWeatherSnapshotIfNeeded();\n")
+            out.append(f"{indent}refreshIcingAlertStatus();\n")
     return "".join(out)
 
 
@@ -673,6 +709,7 @@ def inject_trip_reset_hooks(src: str) -> str:
     restoreTripStateFromPrefs();
     saveTripStateToPrefs(false);
     restoreWeatherSnapshotIfNeeded();
+    refreshIcingAlertStatus();
     View content = findViewById(android.R.id.content);
     if (content instanceof android.view.ViewGroup) {
       android.view.ViewGroup vg = (android.view.ViewGroup) content;
@@ -1380,6 +1417,7 @@ def patch_home_java():
     final Paint beamPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint curbWhite = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint curbSlate = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint curbBevel = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint centerDash = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint horizonSpeedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint rainPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1401,10 +1439,13 @@ def patch_home_java():
     RoadMotionView(Context c) {
       super(c);
       roadFill.setColor(0x58050914);
-      curbWhite.setColor(0xF5F8FAFC);
+      curbWhite.setColor(0xFFF8FAFC);
       curbWhite.setStyle(Paint.Style.FILL);
-      curbSlate.setColor(0xE6334155);
+      curbSlate.setColor(0xF2334155);
       curbSlate.setStyle(Paint.Style.FILL);
+      curbBevel.setColor(0x990F172A);
+      curbBevel.setStyle(Paint.Style.STROKE);
+      curbBevel.setStrokeCap(Paint.Cap.ROUND);
       centerDash.setColor(0xFCFFFFFF);
       centerDash.setStyle(Paint.Style.STROKE);
       centerDash.setStrokeCap(Paint.Cap.ROUND);
@@ -1448,7 +1489,7 @@ def patch_home_java():
     }
 
     void drawCurbSide(Canvas cv, float cx, float topY, float botY, float topHalf, float botHalf, int side, float scrollPhase) {
-      int blocks = 14;
+      int blocks = 12;
       float span = botY - topY;
       for (int i = 0; i < blocks; i++) {
         float t0 = (i + scrollPhase) / (float) blocks;
@@ -1466,8 +1507,8 @@ def patch_home_java():
         float edge0 = cx + side * (topHalf + (botHalf - topHalf) * p0);
         float edge1 = cx + side * (topHalf + (botHalf - topHalf) * p1);
 
-        float thick0 = dp(2.4f) + dp(8.5f) * p0;
-        float thick1 = dp(2.4f) + dp(8.5f) * p1;
+        float thick0 = dp(7.5f) + dp(18.5f) * p0;
+        float thick1 = dp(7.5f) + dp(18.5f) * p1;
 
         float outer0 = edge0 + side * thick0;
         float outer1 = edge1 + side * thick1;
@@ -1481,6 +1522,10 @@ def patch_home_java():
 
         Paint p = (i % 2 == 0) ? curbWhite : curbSlate;
         cv.drawPath(curbBlockPath, p);
+
+        curbBevel.setStrokeWidth(Math.max(dp(1.2f), dp(2.4f) * p1));
+        cv.drawLine(edge0, y0, edge1, y1, curbBevel);
+        cv.drawLine(edge1, y1, outer1, y1, curbBevel);
       }
     }
 
@@ -1651,6 +1696,7 @@ def patch_home_java():
 
         winter_widget_method = """
   TextView winterIconView;
+  TextView weatherAlertView;
 
   View buildWinterWidget() {
     LinearLayout card = new LinearLayout(this);
@@ -1675,9 +1721,10 @@ def patch_home_java():
     wSub = text(17, TXT, "sans-serif-bold");
     wSub.setText(R.string.weather_searching);
     texts.addView(wSub);
-    TextView winterSub = text(13, 0xFFFBBF24, "sans-serif-medium");
-    winterSub.setText("Kış Lastiği Uyarısı • 15 Kasım - 15 Nisan arası kış lastiği zorunludur");
-    texts.addView(winterSub);
+    weatherAlertView = text(13, 0xFFFDE047, "sans-serif-medium");
+    weatherAlertView.setText("");
+    weatherAlertView.setVisibility(View.GONE);
+    texts.addView(weatherAlertView);
     card.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
 
     wVal = text(26, TXT, "sans-serif-black");
