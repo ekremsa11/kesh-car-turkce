@@ -644,6 +644,7 @@ def inject_trip_reset_hooks(src: str) -> str:
 
   TextView musicAppBadgeTv;
   ImageView musicCoverArtIv;
+  boolean hasActiveTrackInfo = false;
 
   void syncMusicAppIntoNativeSlot(String pkg, String act, String label) {
     if (pkg == null || pkg.isEmpty()) return;
@@ -661,13 +662,16 @@ def inject_trip_reset_hooks(src: str) -> str:
         if (f.getType() == String.class && act != null) f.set(this, act);
       } catch (Exception ignored) {}
     }
-    for (String mname : new String[]{"showMedia", "refreshMedia", "updateMedia", "bindMedia"}) {
-      try {
-        java.lang.reflect.Method m = Home.class.getDeclaredMethod(mname);
-        m.setAccessible(true);
-        m.invoke(this);
-      } catch (Exception ignored) {}
+  }
+
+  void openSelectedOrPickMusicApp(boolean forcePicker) {
+    android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
+    String pkg = sp.getString("music_app_pkg", null);
+    String act = sp.getString("music_app_act", null);
+    if (!forcePicker && pkg != null && !pkg.isEmpty() && open(pkg, act)) {
+      return;
     }
+    openMusicAppPicker();
   }
 
   void refreshMusicAppBadge() {
@@ -690,7 +694,7 @@ def inject_trip_reset_hooks(src: str) -> str:
       musicAppBadgeTv.setTextColor(0xFF38BDF8);
       musicAppBadgeTv.setVisibility(View.VISIBLE);
     }
-    if (musicCoverArtIv != null && ic != null) {
+    if (musicCoverArtIv != null && ic != null && !hasActiveTrackInfo && musicCoverArtIv.getDrawable() == null) {
       musicCoverArtIv.clearColorFilter();
       musicCoverArtIv.setPadding(dp(14), dp(14), dp(14), dp(14));
       musicCoverArtIv.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -753,6 +757,9 @@ def inject_trip_reset_hooks(src: str) -> str:
               .putString("music_app_act", chosen.activityInfo.name)
               .putString("music_app_label", chosenLabel)
               .apply();
+          if (musicCoverArtIv != null) {
+            musicCoverArtIv.setImageDrawable(null);
+          }
           refreshMusicAppBadge();
           open(chosen.activityInfo.packageName, chosen.activityInfo.name);
         })
@@ -766,18 +773,22 @@ def inject_trip_reset_hooks(src: str) -> str:
     dlg.show();
   }
 
+  boolean isTransportControlText(String s) {
+    return s.equals("⏮") || s.equals("⏪") || s.equals("◀◀") || s.equals("◀") || s.equals("|<")
+        || s.equals("▶") || s.equals("⏸") || s.equals("❚❚") || s.equals("||")
+        || s.equals("⏭") || s.equals("⏩") || s.equals("▶▶") || s.equals(">|");
+  }
+
   boolean bindMusicPickerIfCandidate(View v) {
     if (v == null) return false;
     if (v instanceof android.widget.ImageButton || v instanceof android.widget.SeekBar) return false;
     if (v instanceof TextView) {
       CharSequence cs = ((TextView) v).getText();
       String s = cs == null ? "" : cs.toString().trim();
-      if (s.equals("⏮") || s.equals("⏪") || s.equals("◀◀") || s.equals("▶") || s.equals("⏸") || s.equals("❚❚") || s.equals("⏭") || s.equals("⏩") || s.equals("▶▶")) {
-        return false;
-      }
+      if (isTransportControlText(s)) return false;
     }
-    v.setOnClickListener(view -> openMusicAppPicker());
-    v.setOnLongClickListener(view -> { openMusicAppPicker(); return true; });
+    v.setOnClickListener(view -> openSelectedOrPickMusicApp(false));
+    v.setOnLongClickListener(view -> { openSelectedOrPickMusicApp(true); return true; });
     return true;
   }
 
@@ -785,6 +796,23 @@ def inject_trip_reset_hooks(src: str) -> str:
     if (rootGroup == null) return;
     rootGroup.setClipChildren(false);
     rootGroup.setClipToPadding(false);
+    hasActiveTrackInfo = false;
+    for (int i = 0; i < rootGroup.getChildCount(); i++) {
+      View ch = rootGroup.getChildAt(i);
+      if (ch instanceof TextView) {
+        CharSequence cs = ((TextView) ch).getText();
+        String s = cs == null ? "" : cs.toString().trim();
+        if (!s.isEmpty() && !s.equalsIgnoreCase("MÜZİK")
+            && !s.contains("Çalan parça") && !s.contains("Bildirim erişimi")
+            && !s.contains("Oynatıcıyı açmak") && !isTransportControlText(s)) {
+          hasActiveTrackInfo = true;
+        }
+      }
+      if (ch instanceof android.view.ViewGroup) {
+        tuneTabletMediaControls((android.view.ViewGroup) ch);
+      }
+    }
+
     for (int i = 0; i < rootGroup.getChildCount(); i++) {
       View ch = rootGroup.getChildAt(i);
       if (ch instanceof android.view.ViewGroup) {
@@ -803,7 +831,7 @@ def inject_trip_reset_hooks(src: str) -> str:
         TextView tv = (TextView) ch;
         CharSequence cs = tv.getText();
         String s = cs == null ? "" : cs.toString().trim();
-        if (s.equals("⏮") || s.equals("⏪") || s.equals("◀◀") || s.equals("▶") || s.equals("⏸") || s.equals("❚❚") || s.equals("⏭") || s.equals("⏩") || s.equals("▶▶")) {
+        if (isTransportControlText(s)) {
           tv.setTextColor(0xFFFFFFFF);
           tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f);
           tv.setMinWidth(dp(36));
@@ -812,6 +840,7 @@ def inject_trip_reset_hooks(src: str) -> str:
           tv.setGravity(Gravity.CENTER);
           tv.setVisibility(View.VISIBLE);
           tv.setAlpha(1f);
+          tv.setOnLongClickListener(view -> { openSelectedOrPickMusicApp(true); return true; });
         } else if ("MÜZİK".equalsIgnoreCase(s)) {
           if (musicAppBadgeTv == null && tv.getParent() instanceof ViewGroup) {
             ViewGroup p = (ViewGroup) tv.getParent();
@@ -838,9 +867,15 @@ def inject_trip_reset_hooks(src: str) -> str:
           iv.setColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_ATOP);
           iv.setVisibility(View.VISIBLE);
           iv.setAlpha(1f);
+          iv.setOnLongClickListener(view -> { openSelectedOrPickMusicApp(true); return true; });
         } else {
           if (lp != null && lp.width >= dp(64) && lp.height >= dp(64)) {
             musicCoverArtIv = iv;
+            if (hasActiveTrackInfo && iv.getDrawable() != null) {
+              iv.clearColorFilter();
+              iv.setPadding(0, 0, 0, 0);
+              iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            }
           }
           bindMusicPickerIfCandidate(iv);
         }
