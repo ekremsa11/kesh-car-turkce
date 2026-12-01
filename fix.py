@@ -864,7 +864,7 @@ def inject_trip_reset_hooks(src: str) -> str:
   }
 
   void enforceCompactQuickAndExpandedMedia() {
-    int quickH = dp(84);
+    int quickH = dp(66);
     if (quick != null) {
       android.view.ViewGroup.LayoutParams qlp = quick.getLayoutParams();
       if (qlp instanceof LinearLayout.LayoutParams) {
@@ -878,10 +878,10 @@ def inject_trip_reset_hooks(src: str) -> str:
         qlp.height = quickH;
         quick.setLayoutParams(qlp);
       }
-      quick.setPadding(dp(8), dp(2), dp(8), dp(2));
+      quick.setPadding(dp(8), dp(1), dp(8), dp(1));
       for (int i = 0; i < quick.getChildCount(); i++) {
         View tile = quick.getChildAt(i);
-        tile.setPadding(dp(4), dp(1), dp(4), dp(1));
+        tile.setPadding(dp(4), dp(0), dp(4), dp(0));
         if (tile instanceof android.view.ViewGroup) {
           android.view.ViewGroup tg = (android.view.ViewGroup) tile;
           for (int j = 0; j < tg.getChildCount(); j++) {
@@ -889,19 +889,19 @@ def inject_trip_reset_hooks(src: str) -> str:
             if (sub instanceof ImageView) {
               ImageView ivSub = (ImageView) sub;
               android.view.ViewGroup.LayoutParams ilp = ivSub.getLayoutParams();
-              if (ilp != null && (ilp.width != dp(44) || ilp.height != dp(44))) {
-                ilp.width = dp(44);
-                ilp.height = dp(44);
+              if (ilp != null && (ilp.width != dp(38) || ilp.height != dp(38))) {
+                ilp.width = dp(38);
+                ilp.height = dp(38);
                 ivSub.setLayoutParams(ilp);
               }
               ivSub.setScaleType(ImageView.ScaleType.FIT_CENTER);
               ivSub.setAdjustViewBounds(true);
               if (ivSub != quickPlusIv) {
-                ivSub.setPadding(dp(5), dp(5), dp(5), dp(5));
+                ivSub.setPadding(dp(4), dp(4), dp(4), dp(4));
               }
             } else if (sub instanceof TextView) {
               TextView tv = (TextView) sub;
-              tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10.5f);
+              tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10f);
               tv.setSingleLine(true);
               tv.setPadding(0, 0, 0, 0);
             }
@@ -2108,12 +2108,12 @@ def patch_home_java():
             src = src[:m_bs.start()] + winter_widget_method + "\n  " + src[m_bs.start():]
             src = src.replace(
                 "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(170)));",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(84)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(76));\n    wlp.topMargin = dp(8);\n    right.addView(buildWinterWidget(), wlp);",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(66)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(76));\n    wlp.topMargin = dp(8);\n    right.addView(buildWinterWidget(), wlp);",
                 1,
             )
             src = re.sub(
                 r"right\.addView\(quick,\s*new LinearLayout\.LayoutParams\(-1,\s*dp\(\d+\)\)\);",
-                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(84)));",
+                "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(66)));",
                 src,
                 count=1,
             )
@@ -2171,12 +2171,12 @@ def patch_home_java():
     LinearLayout q = new LinearLayout(this);
     q.setOrientation(LinearLayout.VERTICAL);
     q.setGravity(Gravity.CENTER);
-    q.setPadding(dp(4), dp(1), dp(4), dp(1));
+    q.setPadding(dp(4), dp(0), dp(4), dp(0));
     quickPlusIv = new ImageView(this);
     quickPlusIv.setBackground(circleBg(0x33FFFFFF));
     quickPlusIv.setElevation(dp(4));
     refreshQuickPlus();
-    q.addView(quickPlusIv, new LinearLayout.LayoutParams(dp(44), dp(44)));
+    q.addView(quickPlusIv, new LinearLayout.LayoutParams(dp(38), dp(38)));
     press(q);
     q.setOnClickListener(v -> {
       android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
