@@ -1341,33 +1341,23 @@ def patch_home_java():
     static final int FX_FOG = 3;
 
     final Paint roadFill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint groundShadow = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint beamPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint edgeLine = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint curbWhite = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint curbSlate = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint centerDash = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint treeTrunk = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint treeCrownA = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint treeCrownB = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint postPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint flasherCore = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint flasherGlow = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint horizonSpeedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint rainPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint snowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint fogPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Path roadPath = new Path();
-    final Path pinePath = new Path();
-    final android.graphics.RectF shadowRect = new android.graphics.RectF();
-    final android.graphics.RectF crownRect = new android.graphics.RectF();
-    final android.graphics.RectF stickRect = new android.graphics.RectF();
+    final Path curbBlockPath = new Path();
     final java.util.Random rng = new java.util.Random(42L);
     final float[] px = new float[44];
     final float[] py = new float[44];
     final float[] pSpeed = new float[44];
     final float[] pSize = new float[44];
     final float[] pPhase = new float[44];
-    final float[] sideRatio = new float[6];
-    final int[] sideKind = new int[6];
-    float phase = 0f, speedMps = 0f, blinkClock = 0f;
+    float phase = 0f, speedMps = 0f;
     int weatherMode = FX_NONE;
     boolean headlightGlow = false;
     long lastFrame = 0L;
@@ -1375,26 +1365,17 @@ def patch_home_java():
     RoadMotionView(Context c) {
       super(c);
       roadFill.setColor(0x58050914);
-      groundShadow.setColor(0x7802040A);
-      edgeLine.setColor(0xF5FFFFFF);
-      edgeLine.setStyle(Paint.Style.STROKE);
-      edgeLine.setStrokeCap(Paint.Cap.ROUND);
+      curbWhite.setColor(0xF5F8FAFC);
+      curbWhite.setStyle(Paint.Style.FILL);
+      curbSlate.setColor(0xE6334155);
+      curbSlate.setStyle(Paint.Style.FILL);
       centerDash.setColor(0xFCFFFFFF);
       centerDash.setStyle(Paint.Style.STROKE);
       centerDash.setStrokeCap(Paint.Cap.ROUND);
 
-      treeTrunk.setColor(0x993F2A1D);
-      treeTrunk.setStyle(Paint.Style.FILL);
-      treeCrownA.setColor(0xAA166534);
-      treeCrownA.setStyle(Paint.Style.FILL);
-      treeCrownB.setColor(0xAA15803D);
-      treeCrownB.setStyle(Paint.Style.FILL);
-
-      postPaint.setColor(0xCC94A3B8);
-      postPaint.setStyle(Paint.Style.FILL);
-      flasherCore.setColor(0xFFFF2A2A);
-      flasherCore.setStyle(Paint.Style.FILL);
-      flasherGlow.setStyle(Paint.Style.FILL);
+      horizonSpeedPaint.setColor(0xE8E2E8F0);
+      horizonSpeedPaint.setTextAlign(Paint.Align.CENTER);
+      horizonSpeedPaint.setTypeface(android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD));
 
       rainPaint.setColor(0x88BAE6FD);
       rainPaint.setStyle(Paint.Style.STROKE);
@@ -1405,11 +1386,6 @@ def patch_home_java():
 
       fogPaint.setStyle(Paint.Style.FILL);
 
-      for (int i = 0; i < sideRatio.length; i++) {
-        sideRatio[i] = i / (float) sideRatio.length;
-        sideKind[i] = i % 3;
-      }
-
       for (int i = 0; i < px.length; i++) {
         px[i] = rng.nextFloat();
         py[i] = rng.nextFloat();
@@ -1419,78 +1395,54 @@ def patch_home_java():
       }
     }
 
-    void drawTreeItem(Canvas cv, float baseX, float baseY, float scale, int variant) {
-      float trunkW = Math.max(dp(2f), dp(3.5f) * scale);
-      float trunkH = dp(8f) * scale;
-      cv.drawRect(baseX - trunkW * 0.5f, baseY - trunkH, baseX + trunkW * 0.5f, baseY, treeTrunk);
-
-      float crownBottom = baseY - trunkH * 0.75f;
-      if (variant == 0) {
-        float halfW = dp(11f) * scale;
-        float height = dp(24f) * scale;
-        pinePath.reset();
-        pinePath.moveTo(baseX - halfW, crownBottom);
-        pinePath.lineTo(baseX, crownBottom - height);
-        pinePath.lineTo(baseX + halfW, crownBottom);
-        pinePath.close();
-        cv.drawPath(pinePath, treeCrownA);
-      } else {
-        float rx = dp(11f) * scale;
-        float ry = dp(12f) * scale;
-        crownRect.set(baseX - rx, crownBottom - ry * 1.85f, baseX + rx, crownBottom + ry * 0.15f);
-        cv.drawOval(crownRect, treeCrownB);
-        crownRect.set(baseX - rx * 0.72f, crownBottom - ry * 2.15f, baseX + rx * 0.55f, crownBottom - ry * 0.35f);
-        cv.drawOval(crownRect, treeCrownA);
-      }
-    }
-
-    void drawRedFlasherStick(Canvas cv, float baseX, float baseY, float scale, float pulse) {
-      float poleW = Math.max(dp(1.8f), dp(2.6f) * scale);
-      float poleH = dp(18f) * scale;
-      cv.drawRect(baseX - poleW * 0.5f, baseY - poleH, baseX + poleW * 0.5f, baseY, postPaint);
-
-      float barW = Math.max(dp(3.4f), dp(5.2f) * scale);
-      float barH = dp(11f) * scale;
-      float barTop = baseY - poleH - barH * 0.5f;
-      stickRect.set(baseX - barW * 0.5f, barTop, baseX + barW * 0.5f, barTop + barH);
-
-      int glowAlpha = (int) (35 + pulse * 145);
-      flasherGlow.setColor((glowAlpha << 24) | 0x00FF1E1E);
-      cv.drawRoundRect(
-          stickRect.left - dp(3.5f) * scale,
-          stickRect.top - dp(2.5f) * scale,
-          stickRect.right + dp(3.5f) * scale,
-          stickRect.bottom + dp(2.5f) * scale,
-          dp(5f) * scale,
-          dp(5f) * scale,
-          flasherGlow
-      );
-
-      int coreAlpha = (int) (135 + pulse * 120);
-      flasherCore.setColor((coreAlpha << 24) | 0x00FF2A2A);
-      cv.drawRoundRect(stickRect, dp(2.5f) * scale, dp(2.5f) * scale, flasherCore);
-    }
-
-    void drawRoadsideProps(Canvas cv, float cx, float topY, float botY, float topHalf, float botHalf) {
-      float horizonY = topY + (botY - topY) * 0.16f;
-      float pulse = 0.5f + 0.5f * (float) Math.sin(blinkClock * 7.5f);
-
-      for (int side = -1; side <= 1; side += 2) {
-        for (int i = 0; i < sideRatio.length; i++) {
-          float t = sideRatio[i];
-          float p = t * t * 0.65f + t * 0.35f;
-          float baseY = horizonY + (botY - horizonY) * p;
-          float roadEdgeX = cx + side * (topHalf + (botHalf - topHalf) * p);
-          float scale = 0.28f + p * 0.92f;
-
-          float flashOffset = dp(7f) * scale;
-          float flashX = roadEdgeX + side * flashOffset;
-          drawRedFlasherStick(cv, flashX, baseY, scale, pulse);
-
-          float treeOffset = dp(22f) * scale;
-          float treeX = roadEdgeX + side * treeOffset;
-          drawTreeItem(cv, treeX, baseY, scale, (sideKind[i] + (side > 0 ? 1 : 0)) % 2);
+    int getGpsSpeedNumber() {
+      float mps = Math.max(0f, lastMps);
+      boolean useMph = false;
+      try {
+        android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
+        String u = sp.getString("units", "");
+        if ("imperial".equalsIgnoreCase(u) || (u != null && u.toLowerCase(java.util.Locale.ROOT).contains("mph"))) {
+          useMph = true;
         }
+      } catch (Exception ignored) {}
+      float val = useMph ? (mps * 2.23694f) : (mps * 3.6f);
+      return Math.round(val);
+    }
+
+    void drawCurbSide(Canvas cv, float cx, float topY, float botY, float topHalf, float botHalf, int side, float scrollPhase) {
+      int blocks = 14;
+      float span = botY - topY;
+      for (int i = 0; i < blocks; i++) {
+        float t0 = (i + scrollPhase) / (float) blocks;
+        float t1 = (i + 1f + scrollPhase) / (float) blocks;
+        if (t1 <= 0f || t0 >= 1f) continue;
+        float ct0 = Math.max(0f, Math.min(1f, t0));
+        float ct1 = Math.max(0f, Math.min(1f, t1));
+        if (ct1 <= ct0) continue;
+
+        float p0 = ct0 * ct0 * 0.62f + ct0 * 0.38f;
+        float p1 = ct1 * ct1 * 0.62f + ct1 * 0.38f;
+
+        float y0 = topY + span * p0;
+        float y1 = topY + span * p1;
+        float edge0 = cx + side * (topHalf + (botHalf - topHalf) * p0);
+        float edge1 = cx + side * (topHalf + (botHalf - topHalf) * p1);
+
+        float thick0 = dp(2.4f) + dp(8.5f) * p0;
+        float thick1 = dp(2.4f) + dp(8.5f) * p1;
+
+        float outer0 = edge0 + side * thick0;
+        float outer1 = edge1 + side * thick1;
+
+        curbBlockPath.reset();
+        curbBlockPath.moveTo(edge0, y0);
+        curbBlockPath.lineTo(outer0, y0);
+        curbBlockPath.lineTo(outer1, y1);
+        curbBlockPath.lineTo(edge1, y1);
+        curbBlockPath.close();
+
+        Paint p = (i % 2 == 0) ? curbWhite : curbSlate;
+        cv.drawPath(curbBlockPath, p);
       }
     }
 
@@ -1521,7 +1473,7 @@ def patch_home_java():
       float w = getWidth(), h = getHeight();
       if (w <= 0 || h <= 0) return;
       float cx = w * 0.5f;
-      float topY = 0f;
+      float topY = dp(18f);
       float botY = h * 0.99f;
       float topHalf = w * 0.12f;
       float botHalf = w * 0.49f;
@@ -1529,12 +1481,6 @@ def patch_home_java():
       long now = SystemClock.uptimeMillis();
       float dt = lastFrame > 0L ? Math.min(0.05f, (now - lastFrame) / 1000f) : 0.016f;
       lastFrame = now;
-      blinkClock += dt;
-
-      shadowRect.set(cx - w * 0.11f, 0f, cx + w * 0.11f, dp(5f));
-      cv.drawOval(shadowRect, groundShadow);
-
-      drawRoadsideProps(cv, cx, topY, botY, topHalf, botHalf);
 
       roadPath.reset();
       roadPath.moveTo(cx - topHalf, topY);
@@ -1545,7 +1491,7 @@ def patch_home_java():
       cv.drawPath(roadPath, roadFill);
 
       if (headlightGlow || speedMps > 0.6f) {
-        float beamTop = dp(2f);
+        float beamTop = topY + dp(2f);
         float beamBot = h * 0.74f;
         float beamRadius = w * 0.36f;
         android.graphics.RadialGradient rg = new android.graphics.RadialGradient(
@@ -1561,9 +1507,8 @@ def patch_home_java():
         cv.restore();
       }
 
-      edgeLine.setStrokeWidth(dp(3.5f));
-      cv.drawLine(cx - topHalf, topY, cx - botHalf, botY, edgeLine);
-      cv.drawLine(cx + topHalf, topY, cx + botHalf, botY, edgeLine);
+      drawCurbSide(cv, cx, topY, botY, topHalf, botHalf, -1, phase);
+      drawCurbSide(cv, cx, topY, botY, topHalf, botHalf, 1, phase);
 
       float span = botY - topY;
       int segs = 5;
@@ -1581,6 +1526,10 @@ def patch_home_java():
           cv.drawLine(cx, y0, cx, y1, centerDash);
         }
       }
+
+      String speedStr = String.valueOf(getGpsSpeedNumber());
+      horizonSpeedPaint.setTextSize(dp(13f));
+      cv.drawText(speedStr, cx, dp(13f), horizonSpeedPaint);
 
       if (weatherMode == FX_FOG) {
         android.graphics.LinearGradient lg = new android.graphics.LinearGradient(
@@ -1624,13 +1573,14 @@ def patch_home_java():
         }
       }
 
-      boolean animating = true;
+      boolean animating = false;
       if (speedMps > 0.6f) {
         float stepDelta = speedMps * 0.24f * dt;
         phase = (phase + stepDelta) % 1.0f;
-        for (int i = 0; i < sideRatio.length; i++) {
-          sideRatio[i] = (sideRatio[i] + stepDelta * 0.85f) % 1.0f;
-        }
+        animating = true;
+      }
+      if (weatherMode == FX_RAIN || weatherMode == FX_SNOW) {
+        animating = true;
       }
       if (animating) {
         postInvalidateOnAnimation();
