@@ -330,7 +330,7 @@ def inject_weather_fx_hooks(src: str) -> str:
     if (weatherAlertView == null) return;
     Double tempC = parseTemperatureCelsius();
     if (tempC != null && tempC < 2.0) {
-      weatherAlertView.setText("Hava dikkat buzlanma olabilir");
+      weatherAlertView.setText("DİKKAT BUZLANMA OLABİLİR");
       weatherAlertView.setTextColor(0xFFFDE047);
       weatherAlertView.setVisibility(View.VISIBLE);
     } else {
@@ -643,14 +643,40 @@ def inject_trip_reset_hooks(src: str) -> str:
   }
 
   TextView musicAppBadgeTv;
-  ImageView musicAppBadgeIv;
-  ViewGroup musicCardContainer;
+  ImageView musicCoverArtIv;
+
+  void syncMusicAppIntoNativeSlot(String pkg, String act, String label) {
+    if (pkg == null || pkg.isEmpty()) return;
+    for (String fname : new String[]{"musicPkg", "mediaPkg", "selectedMusicPkg", "playerPkg", "lastMusicPkg"}) {
+      try {
+        java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
+        f.setAccessible(true);
+        if (f.getType() == String.class) f.set(this, pkg);
+      } catch (Exception ignored) {}
+    }
+    for (String fname : new String[]{"musicAct", "mediaAct", "selectedMusicAct", "playerAct"}) {
+      try {
+        java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
+        f.setAccessible(true);
+        if (f.getType() == String.class && act != null) f.set(this, act);
+      } catch (Exception ignored) {}
+    }
+    for (String mname : new String[]{"showMedia", "refreshMedia", "updateMedia", "bindMedia"}) {
+      try {
+        java.lang.reflect.Method m = Home.class.getDeclaredMethod(mname);
+        m.setAccessible(true);
+        m.invoke(this);
+      } catch (Exception ignored) {}
+    }
+  }
 
   void refreshMusicAppBadge() {
     android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
     String pkg = sp.getString("music_app_pkg", null);
+    String act = sp.getString("music_app_act", null);
     String label = sp.getString("music_app_label", null);
     if (pkg == null || pkg.isEmpty()) return;
+    syncMusicAppIntoNativeSlot(pkg, act, label);
     PackageManager pm = getPackageManager();
     String appName = label;
     Drawable ic = null;
@@ -664,37 +690,14 @@ def inject_trip_reset_hooks(src: str) -> str:
       musicAppBadgeTv.setTextColor(0xFF38BDF8);
       musicAppBadgeTv.setVisibility(View.VISIBLE);
     }
-    if (musicAppBadgeIv != null && ic != null) {
-      musicAppBadgeIv.setImageDrawable(ic);
-      musicAppBadgeIv.setVisibility(View.VISIBLE);
+    if (musicCoverArtIv != null && ic != null) {
+      musicCoverArtIv.clearColorFilter();
+      musicCoverArtIv.setPadding(dp(14), dp(14), dp(14), dp(14));
+      musicCoverArtIv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+      musicCoverArtIv.setImageDrawable(ic);
+      musicCoverArtIv.setVisibility(View.VISIBLE);
+      musicCoverArtIv.setAlpha(1f);
     }
-  }
-
-  void ensureMusicAppBadge(ViewGroup container) {
-    if (container == null) return;
-    musicCardContainer = container;
-    if (musicAppBadgeTv == null || musicAppBadgeIv == null) {
-      LinearLayout badgeRow = new LinearLayout(this);
-      badgeRow.setOrientation(LinearLayout.HORIZONTAL);
-      badgeRow.setGravity(Gravity.CENTER_VERTICAL);
-      badgeRow.setPadding(0, dp(2), 0, dp(2));
-
-      musicAppBadgeIv = new ImageView(this);
-      musicAppBadgeIv.setVisibility(View.GONE);
-      LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(20), dp(20));
-      ilp.rightMargin = dp(6);
-      badgeRow.addView(musicAppBadgeIv, ilp);
-
-      musicAppBadgeTv = new TextView(this);
-      musicAppBadgeTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f);
-      musicAppBadgeTv.setTypeface(musicAppBadgeTv.getTypeface(), android.graphics.Typeface.BOLD);
-      musicAppBadgeTv.setSingleLine(true);
-      musicAppBadgeTv.setVisibility(View.GONE);
-      badgeRow.addView(musicAppBadgeTv, new LinearLayout.LayoutParams(-2, -2));
-
-      container.addView(badgeRow, 0);
-    }
-    refreshMusicAppBadge();
   }
 
   void openMusicAppPicker() {
@@ -809,15 +812,24 @@ def inject_trip_reset_hooks(src: str) -> str:
           tv.setGravity(Gravity.CENTER);
           tv.setVisibility(View.VISIBLE);
           tv.setAlpha(1f);
-        } else if (s.contains("MÜZİK") || s.contains("Çalan parça") || s.contains("Bildirim erişimi") || s.contains("Oynatıcıyı açmak")) {
-          if (tv.getParent() instanceof ViewGroup) {
-            ensureMusicAppBadge((ViewGroup) tv.getParent());
+        } else if ("MÜZİK".equalsIgnoreCase(s)) {
+          if (musicAppBadgeTv == null && tv.getParent() instanceof ViewGroup) {
+            ViewGroup p = (ViewGroup) tv.getParent();
+            int idx = p.indexOfChild(tv);
+            musicAppBadgeTv = new TextView(this);
+            musicAppBadgeTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f);
+            musicAppBadgeTv.setTypeface(musicAppBadgeTv.getTypeface(), android.graphics.Typeface.BOLD);
+            musicAppBadgeTv.setGravity(Gravity.CENTER);
+            musicAppBadgeTv.setSingleLine(true);
+            musicAppBadgeTv.setVisibility(View.GONE);
+            p.addView(musicAppBadgeTv, Math.min(p.getChildCount(), idx + 1), new LinearLayout.LayoutParams(-2, -2));
           }
+          bindMusicPickerIfCandidate(tv);
+        } else if (s.contains("Çalan parça") || s.contains("Bildirim erişimi") || s.contains("Oynatıcıyı açmak")) {
           bindMusicPickerIfCandidate(tv);
         }
       } else if (ch instanceof ImageView) {
         ImageView iv = (ImageView) ch;
-        if (iv == musicAppBadgeIv) continue;
         android.view.ViewGroup.LayoutParams lp = iv.getLayoutParams();
         if (lp != null && lp.width > 0 && lp.width <= dp(64) && lp.height > 0 && lp.height <= dp(64)) {
           if (lp.width < dp(32)) lp.width = dp(34);
@@ -827,6 +839,9 @@ def inject_trip_reset_hooks(src: str) -> str:
           iv.setVisibility(View.VISIBLE);
           iv.setAlpha(1f);
         } else {
+          if (lp != null && lp.width >= dp(64) && lp.height >= dp(64)) {
+            musicCoverArtIv = iv;
+          }
           bindMusicPickerIfCandidate(iv);
         }
       }
