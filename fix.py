@@ -305,6 +305,56 @@ def inject_weather_fx_hooks(src: str) -> str:
         return src
 
     hook_helper = """
+  String cachedWeatherSub = "";
+  String cachedWeatherVal = "";
+  boolean restoringWeatherCache = false;
+
+  void persistWeatherSnapshot() {
+    if (restoringWeatherCache) return;
+    android.content.SharedPreferences sp = getSharedPreferences("weather_cache", MODE_PRIVATE);
+    android.content.SharedPreferences.Editor ed = sp.edit();
+    if (wSub != null) {
+      String s = wSub.getText() == null ? "" : wSub.getText().toString().trim();
+      String low = s.toLowerCase(java.util.Locale.ROOT);
+      if (!s.isEmpty() && !low.contains("aranıyor") && !low.contains("searching") && !low.contains("güncellen")) {
+        cachedWeatherSub = s;
+        ed.putString("sub", s);
+      }
+    }
+    if (wVal != null) {
+      String v = wVal.getText() == null ? "" : wVal.getText().toString().trim();
+      if (!v.isEmpty() && !v.startsWith("--")) {
+        cachedWeatherVal = v;
+        ed.putString("val", v);
+      }
+    }
+    ed.apply();
+  }
+
+  void restoreWeatherSnapshotIfNeeded() {
+    android.content.SharedPreferences sp = getSharedPreferences("weather_cache", MODE_PRIVATE);
+    String savedSub = sp.getString("sub", "");
+    String savedVal = sp.getString("val", "");
+    if ((savedSub == null || savedSub.isEmpty()) && (savedVal == null || savedVal.isEmpty())) return;
+    restoringWeatherCache = true;
+    try {
+      if (wSub != null && savedSub != null && !savedSub.isEmpty()) {
+        String curSub = wSub.getText() == null ? "" : wSub.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+        if (curSub.isEmpty() || curSub.contains("aranıyor") || curSub.contains("searching") || curSub.contains("hata") || curSub.contains("yok")) {
+          wSub.setText(savedSub);
+        }
+      }
+      if (wVal != null && savedVal != null && !savedVal.isEmpty()) {
+        String curVal = wVal.getText() == null ? "" : wVal.getText().toString().trim();
+        if (curVal.isEmpty() || curVal.startsWith("--")) {
+          wVal.setText(savedVal);
+        }
+      }
+    } finally {
+      restoringWeatherCache = false;
+    }
+  }
+
   void syncWeatherIconKind(String s) {
     if (winterIconView != null) {
       int badgeBg = 0xFFF59E0B;
@@ -350,7 +400,13 @@ def inject_weather_fx_hooks(src: str) -> str:
         out.append(line)
         if "wSub.setText(" in line or "wSub.append(" in line:
             indent = re.match(r"^[ \t]*", line).group(0)
+            out.append(f"{indent}persistWeatherSnapshot();\n")
+            out.append(f"{indent}restoreWeatherSnapshotIfNeeded();\n")
             out.append(f"{indent}syncWeatherFxFromLabel(wSub != null ? wSub.getText() : null);\n")
+        elif "wVal.setText(" in line or "wVal.append(" in line:
+            indent = re.match(r"^[ \t]*", line).group(0)
+            out.append(f"{indent}persistWeatherSnapshot();\n")
+            out.append(f"{indent}restoreWeatherSnapshotIfNeeded();\n")
     return "".join(out)
 
 
@@ -359,11 +415,111 @@ def inject_trip_reset_hooks(src: str) -> str:
         return src
 
     reset_helper = """
+  boolean restoringTripState = false;
+
+  void saveTripStateToPrefs(boolean clearAll) {
+    if (restoringTripState) return;
+    android.content.SharedPreferences sp = getSharedPreferences("trip_persist", MODE_PRIVATE);
+    android.content.SharedPreferences.Editor ed = sp.edit();
+    if (clearAll) {
+      ed.clear().apply();
+      return;
+    }
+    for (String fname : new String[]{"tripDist", "tripMeters"}) {
+      try {
+        java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
+        f.setAccessible(true);
+        double d = (f.getType() == double.class) ? f.getDouble(this)
+            : (f.getType() == float.class) ? f.getFloat(this) : 0.0;
+        if (d > 0.0) ed.putString("f_" + fname, String.valueOf(d));
+      } catch (Exception ignored) {}
+    }
+    for (String fname : new String[]{"maxSpeedMps", "topSpeedMps"}) {
+      try {
+        java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
+        f.setAccessible(true);
+        float fl = (f.getType() == float.class) ? f.getFloat(this)
+            : (f.getType() == double.class) ? (float) f.getDouble(this) : 0f;
+        if (fl > 0f) ed.putString("f_" + fname, String.valueOf(fl));
+      } catch (Exception ignored) {}
+    }
+    for (String fname : new String[]{"driveMs", "movingMs"}) {
+      try {
+        java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
+        f.setAccessible(true);
+        long lv = (f.getType() == long.class) ? f.getLong(this) : 0L;
+        if (lv > 0L) ed.putLong("f_" + fname, lv);
+      } catch (Exception ignored) {}
+    }
+    try {
+      java.lang.reflect.Field fStart = Home.class.getDeclaredField("tripStartMs");
+      fStart.setAccessible(true);
+      if (fStart.getType() == long.class) {
+        long st = fStart.getLong(this);
+        if (st > 0L) ed.putLong("f_tripStartMs", st);
+      }
+    } catch (Exception ignored) {}
+    ed.apply();
+  }
+
+  void restoreTripStateFromPrefs() {
+    android.content.SharedPreferences sp = getSharedPreferences("trip_persist", MODE_PRIVATE);
+    if (sp.getAll().isEmpty()) return;
+    restoringTripState = true;
+    try {
+      for (String fname : new String[]{"tripDist", "tripMeters"}) {
+        String raw = sp.getString("f_" + fname, null);
+        if (raw != null) {
+          try {
+            double saved = Double.parseDouble(raw);
+            java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
+            f.setAccessible(true);
+            if (f.getType() == double.class && f.getDouble(this) < saved) f.setDouble(this, saved);
+            else if (f.getType() == float.class && f.getFloat(this) < (float) saved) f.setFloat(this, (float) saved);
+          } catch (Exception ignored) {}
+        }
+      }
+      for (String fname : new String[]{"maxSpeedMps", "topSpeedMps"}) {
+        String raw = sp.getString("f_" + fname, null);
+        if (raw != null) {
+          try {
+            float saved = Float.parseFloat(raw);
+            java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
+            f.setAccessible(true);
+            if (f.getType() == float.class && f.getFloat(this) < saved) f.setFloat(this, saved);
+            else if (f.getType() == double.class && f.getDouble(this) < (double) saved) f.setDouble(this, (double) saved);
+          } catch (Exception ignored) {}
+        }
+      }
+      for (String fname : new String[]{"driveMs", "movingMs"}) {
+        long saved = sp.getLong("f_" + fname, 0L);
+        if (saved > 0L) {
+          try {
+            java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
+            f.setAccessible(true);
+            if (f.getType() == long.class && f.getLong(this) < saved) f.setLong(this, saved);
+          } catch (Exception ignored) {}
+        }
+      }
+      long savedStart = sp.getLong("f_tripStartMs", 0L);
+      if (savedStart > 0L) {
+        try {
+          java.lang.reflect.Field fStart = Home.class.getDeclaredField("tripStartMs");
+          fStart.setAccessible(true);
+          if (fStart.getType() == long.class) fStart.setLong(this, savedStart);
+        } catch (Exception ignored) {}
+      }
+    } finally {
+      restoringTripState = false;
+    }
+  }
+
   void confirmResetTripStats() {
     AlertDialog d = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
         .setTitle(R.string.vehicle_data)
         .setMessage("Yolculuk, sürüş ve en yüksek hız verileri sıfırlansın mı?")
         .setPositiveButton(R.string.save, (dlg, which) -> {
+          saveTripStateToPrefs(true);
           for (String fname : new String[]{"tripDist", "tripMeters"}) {
             try {
               java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
@@ -410,56 +566,100 @@ def inject_trip_reset_hooks(src: str) -> str:
     TextView btn = new TextView(this);
     btn.setText("↺ Sıfırla");
     btn.setTextColor(0xFFFFFFFF);
-    btn.setTextSize(14);
+    btn.setTextSize(12);
     btn.setTypeface(btn.getTypeface(), android.graphics.Typeface.BOLD);
     btn.setGravity(Gravity.CENTER);
-    btn.setMinHeight(dp(48));
-    btn.setPadding(dp(14), dp(8), dp(14), dp(8));
+    btn.setMinHeight(dp(36));
+    btn.setPadding(dp(12), dp(6), dp(12), dp(6));
     GradientDrawable bg = new GradientDrawable();
-    bg.setColor(0x88334155);
-    bg.setCornerRadius(dp(14));
+    bg.setColor(0x99334155);
+    bg.setCornerRadius(dp(12));
     btn.setBackground(bg);
     press(btn);
     btn.setOnClickListener(v -> confirmResetTripStats());
     return btn;
   }
 
-  void bindTripRowReset(View child) {
-    if (child == null) return;
-    child.setOnLongClickListener(v -> { confirmResetTripStats(); return true; });
-    if (child.getParent() instanceof android.view.ViewGroup) {
-      android.view.ViewGroup row = (android.view.ViewGroup) child.getParent();
-      row.setOnLongClickListener(v -> { confirmResetTripStats(); return true; });
-      for (int i = 0; i < row.getChildCount(); i++) {
-        if ("reset_trip_btn".equals(row.getChildAt(i).getTag())) return;
+  void attachResetNextToEdit(android.view.ViewGroup rootGroup) {
+    if (rootGroup == null) return;
+    for (int i = 0; i < rootGroup.getChildCount(); i++) {
+      View ch = rootGroup.getChildAt(i);
+      if ("reset_trip_next_edit".equals(ch.getTag())) return;
+      if (ch instanceof TextView) {
+        CharSequence tx = ((TextView) ch).getText();
+        if (tx != null && "Düzenle".contentEquals(tx)) {
+          android.view.ViewGroup parent = (ch.getParent() instanceof android.view.ViewGroup)
+              ? (android.view.ViewGroup) ch.getParent() : null;
+          if (parent != null) {
+            View b = buildResetTripBtn();
+            b.setTag("reset_trip_next_edit");
+            if (parent instanceof LinearLayout) {
+              LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+              lp.rightMargin = dp(8);
+              int idx = parent.indexOfChild(ch);
+              parent.addView(b, Math.max(0, idx), lp);
+              return;
+            }
+          }
+        }
       }
-      View b = buildResetTripBtn();
-      b.setTag("reset_trip_btn");
-      if (row instanceof LinearLayout) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.leftMargin = dp(8);
-        row.addView(b, lp);
-      } else {
-        row.addView(b);
+      if (ch instanceof android.view.ViewGroup) {
+        attachResetNextToEdit((android.view.ViewGroup) ch);
       }
+    }
+  }
+
+  void tuneTabletTripTypography(android.view.ViewGroup rootGroup) {
+    if (rootGroup == null) return;
+    for (int i = 0; i < rootGroup.getChildCount(); i++) {
+      View ch = rootGroup.getChildAt(i);
+      if (ch instanceof TextView) {
+        TextView tv = (TextView) ch;
+        CharSequence cs = tv.getText();
+        String s = cs == null ? "" : cs.toString();
+        float curPx = tv.getTextSize();
+        float density = getResources().getDisplayMetrics().density;
+        float spApprox = density > 0 ? (curPx / density) : curPx;
+        if (s.contains("km/h") || s.contains("km") || s.contains("min") || s.contains("mph")) {
+          if (spApprox > 17f) {
+            tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f);
+          }
+        } else if ("YOLCULUK".equals(s) || "SÜRÜŞ".equals(s) || "EN YÜKSEK HIZ".equals(s) || "TOPLAM".equals(s)) {
+          tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10f);
+        }
+      }
+      if (ch instanceof android.view.ViewGroup) {
+        tuneTabletTripTypography((android.view.ViewGroup) ch);
+      }
+    }
+  }
+
+  void applyTabletLayoutPolish() {
+    restoreTripStateFromPrefs();
+    saveTripStateToPrefs(false);
+    restoreWeatherSnapshotIfNeeded();
+    View content = findViewById(android.R.id.content);
+    if (content instanceof android.view.ViewGroup) {
+      android.view.ViewGroup vg = (android.view.ViewGroup) content;
+      attachResetNextToEdit(vg);
+      tuneTabletTripTypography(vg);
     }
   }
 """
     if re.search(r"void\s+showSpeed\s*\(\s*\)\s*\{", src):
         src = re.sub(r"(void\s+showSpeed\s*\(\s*\)\s*\{)", reset_helper + r"\n  \1", src, count=1)
 
-    lines = src.splitlines(keepends=True)
-    out = []
-    attached = False
-    for line in lines:
-        out.append(line)
-        if not attached and "addView(" in line and any(k in line for k in ("top_speed", "trip", "driving", "total", "stat", "km", "min")):
-            m = re.match(r"^([ \t]*)([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*addView\s*\(\s*([^,;\)]+)", line)
-            if m:
-                indent, _parent, child_expr = m.group(1), m.group(2), m.group(3).strip()
-                out.append(f"{indent}bindTripRowReset({child_expr});\n")
-                attached = True
-    return "".join(out)
+    if "applyTabletLayoutPolish();" not in src:
+        lines = src.splitlines(keepends=True)
+        out = []
+        for line in lines:
+            out.append(line)
+            if "updateCarMotion(lastMps);" in line:
+                indent = re.match(r"^[ \t]*", line).group(0)
+                out.append(f"{indent}applyTabletLayoutPolish();\n")
+        src = "".join(out)
+
+    return src
 
 
 def inject_hybrid_nav(src: str) -> str:
@@ -1337,10 +1537,14 @@ def patch_home_java():
         if "stage.addView(roadView" not in src:
             src = re.sub(
                 r"([ \t]*)stage\.addView\(\s*carImg\b([^\n]*\);)",
-                r"\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));\n\1stage.addView(carImg\2\n\1carImg.setScaleX(1.35f);\n\1carImg.setScaleY(1.35f);\n\1carImg.setTranslationY(dp(55));",
+                r"\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));\n\1stage.addView(carImg\2\n\1carImg.setScaleX(1.18f);\n\1carImg.setScaleY(1.18f);\n\1carImg.setTranslationY(dp(24));",
                 src,
                 count=1,
             )
+        else:
+            src = src.replace("carImg.setScaleX(1.35f);", "carImg.setScaleX(1.18f);")
+            src = src.replace("carImg.setScaleY(1.35f);", "carImg.setScaleY(1.18f);")
+            src = src.replace("carImg.setTranslationY(dp(55));", "carImg.setTranslationY(dp(24));")
 
         if "updateCarMotion(lastMps);" not in src:
             src = re.sub(
