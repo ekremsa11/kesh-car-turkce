@@ -2159,11 +2159,11 @@ def patch_home_java():
     final Path frostLeftPath = new Path();
     final Path frostRightPath = new Path();
     final java.util.Random rng = new java.util.Random(42L);
-    final float[] px = new float[52];
-    final float[] py = new float[52];
-    final float[] pSpeed = new float[52];
-    final float[] pSize = new float[52];
-    final float[] pPhase = new float[52];
+    final float[] px = new float[56];
+    final float[] py = new float[56];
+    final float[] pSpeed = new float[56];
+    final float[] pSize = new float[56];
+    final float[] pPhase = new float[56];
     float phase = 0f, speedMps = 0f;
     int weatherMode = FX_NONE;
     boolean headlightGlow = false;
@@ -2186,11 +2186,11 @@ def patch_home_java():
       horizonSpeedPaint.setTextAlign(Paint.Align.CENTER);
       horizonSpeedPaint.setTypeface(android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD));
 
-      rainPaint.setColor(0x9CBFE9FF);
+      rainPaint.setColor(0xB8CFEFFF);
       rainPaint.setStyle(Paint.Style.STROKE);
       rainPaint.setStrokeCap(Paint.Cap.ROUND);
 
-      snowPaint.setColor(0xEBFFFFFF);
+      snowPaint.setColor(0xF2FFFFFF);
       snowPaint.setStyle(Paint.Style.FILL);
 
       fogPaint.setStyle(Paint.Style.FILL);
@@ -2198,8 +2198,8 @@ def patch_home_java():
       for (int i = 0; i < px.length; i++) {
         px[i] = rng.nextFloat();
         py[i] = rng.nextFloat();
-        pSpeed[i] = 0.68f + rng.nextFloat() * 0.72f;
-        pSize[i] = 0.65f + rng.nextFloat() * 0.7f;
+        pSpeed[i] = 0.72f + rng.nextFloat() * 0.76f;
+        pSize[i] = 0.70f + rng.nextFloat() * 0.75f;
         pPhase[i] = rng.nextFloat() * 6.2831853f;
       }
     }
@@ -2211,6 +2211,10 @@ def patch_home_java():
 
     float effectiveMotionSpeed() {
       return speedMps > 0.6f ? speedMps : 0f;
+    }
+
+    boolean hasContinuousWeatherFx() {
+      return weatherMode == FX_RAIN || weatherMode == FX_SNOW;
     }
 
     String getHorizonSpeedText() {
@@ -2343,11 +2347,9 @@ def patch_home_java():
     }
 
     void setWeatherMode(int mode) {
-      if (weatherMode != mode) {
-        weatherMode = mode;
-        lastFrame = SystemClock.uptimeMillis();
-        invalidate();
-      }
+      weatherMode = mode;
+      lastFrame = SystemClock.uptimeMillis();
+      invalidate();
     }
 
     @Override protected void onDraw(Canvas cv) {
@@ -2365,6 +2367,7 @@ def patch_home_java():
 
       float effSpeed = effectiveMotionSpeed();
       boolean drivingFast = effSpeed > 0.6f;
+      boolean weatherAnim = hasContinuousWeatherFx();
 
       roadPath.reset();
       roadPath.moveTo(cx - topHalf, topY);
@@ -2409,45 +2412,44 @@ def patch_home_java():
       cv.drawRect(0f, 0f, w, h, fogPaint);
 
       if (weatherMode == FX_RAIN) {
-        rainPaint.setStrokeWidth(dp(1.5f));
-        float tilt = dp(5.0f) + Math.min(dp(6f), effSpeed * 0.35f);
-        int count = 34;
+        rainPaint.setStrokeWidth(dp(1.6f));
+        float tilt = dp(4.5f) + Math.min(dp(7f), effSpeed * 0.35f);
+        int count = 38;
         for (int i = 0; i < count; i++) {
           float x = px[i] * w;
           float y = py[i] * h;
-          float len = dp(13f) * pSize[i];
+          float len = dp(14f) * pSize[i];
           cv.drawLine(x, y, x - tilt, y + len, rainPaint);
-          if (drivingFast) {
-            py[i] += dt * (1.05f + pSpeed[i] * 0.85f);
-            px[i] -= dt * (0.06f + effSpeed * 0.004f);
-            if (py[i] > 1.05f) {
-              py[i] = -0.05f;
-              px[i] = rng.nextFloat();
-            }
-            if (px[i] < -0.05f) px[i] = 1.05f;
+          py[i] += dt * (1.15f + pSpeed[i] * 0.90f + effSpeed * 0.03f);
+          px[i] -= dt * (0.07f + effSpeed * 0.005f);
+          if (py[i] > 1.05f) {
+            py[i] = -0.05f;
+            px[i] = rng.nextFloat();
           }
+          if (px[i] < -0.05f) px[i] = 1.05f;
         }
       } else if (weatherMode == FX_SNOW) {
-        int count = 28;
+        int count = 32;
         for (int i = 0; i < count; i++) {
           float x = px[i] * w;
           float y = py[i] * h;
-          if (drivingFast) {
-            pPhase[i] += dt * (1.8f + pSpeed[i]);
-            x += (float) Math.sin(pPhase[i]) * dp(9f);
-            py[i] += dt * (0.24f + pSpeed[i] * 0.22f);
-            if (py[i] > 1.05f) {
-              py[i] = -0.05f;
-              px[i] = rng.nextFloat();
-            }
+          pPhase[i] += dt * (1.9f + pSpeed[i]);
+          float sway = (float) Math.sin(pPhase[i]) * dp(9f);
+          cv.drawCircle(x + sway, y, dp(2.6f) * pSize[i], snowPaint);
+          py[i] += dt * (0.30f + pSpeed[i] * 0.24f + effSpeed * 0.01f);
+          if (py[i] > 1.05f) {
+            py[i] = -0.05f;
+            px[i] = rng.nextFloat();
           }
-          cv.drawCircle(x, y, dp(2.5f) * pSize[i], snowPaint);
         }
       }
 
       if (drivingFast) {
         float activeRate = Math.max(effSpeed * 0.30f, 0.35f);
         phase = (phase + activeRate * dt) % 1.0f;
+      }
+
+      if (drivingFast || weatherAnim) {
         postInvalidateOnAnimation();
       }
     }
