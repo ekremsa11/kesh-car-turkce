@@ -528,7 +528,7 @@ def inject_trip_reset_hooks(src: str) -> str:
     if "confirmResetTripStats(" in src:
         return src
 
-    reset_helper = """
+    reset_helper = r"""
   boolean restoringTripState = false;
   boolean tripRestoredOnce = false;
   boolean tabletLayoutInitialized = false;
@@ -1419,7 +1419,7 @@ def inject_trip_reset_hooks(src: str) -> str:
 
 def inject_hybrid_nav(src: str) -> str:
     if "void openWhereToDialog()" not in src:
-        nav_block = """
+        nav_block = r"""
   static class NavStep {
     final GeoPoint loc;
     final String instruction;
@@ -1623,7 +1623,7 @@ def inject_hybrid_nav(src: str) -> str:
       java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(u).openConnection();
       c.setRequestProperty("User-Agent", USER_AGENT); c.setConnectTimeout(7000); c.setReadTimeout(7000);
       String body;
-      try (InputStream in = c.getInputStream(); Scanner sc = new Scanner(in, "UTF-8").useDelimiter("\\\\A")) { body = sc.hasNext() ? sc.next() : "[]"; }
+      try (InputStream in = c.getInputStream(); Scanner sc = new Scanner(in, "UTF-8").useDelimiter("\\A")) { body = sc.hasNext() ? sc.next() : "[]"; }
       org.json.JSONArray arr = new org.json.JSONArray(body);
       for (int i = 0; i < arr.length(); i++) {
         JSONObject o = arr.getJSONObject(i);
@@ -1656,7 +1656,7 @@ def inject_hybrid_nav(src: str) -> str:
         java.net.HttpURLConnection conn = (java.net.HttpURLConnection) new java.net.URL(urlStr).openConnection();
         conn.setRequestProperty("User-Agent", USER_AGENT); conn.setConnectTimeout(7500); conn.setReadTimeout(7500);
         String body;
-        try (InputStream in = conn.getInputStream(); Scanner sc = new Scanner(in, "UTF-8").useDelimiter("\\\\A")) { body = sc.hasNext() ? sc.next() : ""; }
+        try (InputStream in = conn.getInputStream(); Scanner sc = new Scanner(in, "UTF-8").useDelimiter("\\A")) { body = sc.hasNext() ? sc.next() : ""; }
         org.json.JSONArray routes = new JSONObject(body).optJSONArray("routes");
         if (routes != null && routes.length() > 0) {
           JSONObject r0 = routes.getJSONObject(0);
@@ -1792,7 +1792,7 @@ def inject_hybrid_nav(src: str) -> str:
             src = src[:last_brace] + nav_block + "\n" + src[last_brace:]
 
     if "protected void onActivityResult(int requestCode, int resultCode, Intent data)" not in src and "protected void onDestroy()" in src:
-        act_hooks = """
+        act_hooks = r"""
   @Override
   protected void onActivityResult(int requestCode, int resultCode, Intent data) {
     super.onActivityResult(requestCode, resultCode, data);
@@ -1843,7 +1843,7 @@ def patch_home_java():
     for hf in home_files:
         src = hf.read_text(encoding="utf-8", errors="ignore")
 
-        road_motion = """
+        road_motion = r"""
   RoadMotionView roadView;
   boolean carMoving;
 
@@ -2161,7 +2161,7 @@ def patch_home_java():
                 count=1,
             )
 
-        winter_widget_method = """
+        winter_widget_method = r"""
   TextView winterIconView;
   TextView weatherAlertView;
   View winterCardView;
@@ -2222,7 +2222,7 @@ def patch_home_java():
                 count=1,
             )
 
-        plus_tile_helper = """
+        plus_tile_helper = r"""
   ImageView quickPlusIv;
 
   void refreshQuickPlus() {
