@@ -1030,9 +1030,6 @@ def inject_home_features(src: str) -> str:
 
   void lockRightColumnBoxes(LinearLayout rightCol) {
     if (rightCol == null) return;
-    int childCount = rightCol.getChildCount();
-    if (childCount == 0) return;
-
     int fixedQuickH = dp(104);
     int fixedWeatherH = dp(76);
 
@@ -1061,37 +1058,6 @@ def inject_home_features(src: str) -> str:
           winterCardView.setLayoutParams(lw);
         }
       }
-    }
-
-    int availH = rightCol.getHeight();
-    int totalMargins = 0;
-    for (int i = 0; i < childCount; i++) {
-      View ch = rightCol.getChildAt(i);
-      ViewGroup.LayoutParams lp = ch.getLayoutParams();
-      if (lp instanceof ViewGroup.MarginLayoutParams) {
-        ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) lp;
-        if (i > 0) totalMargins += mlp.topMargin;
-        if (i < childCount - 1) totalMargins += mlp.bottomMargin;
-      }
-    }
-
-    for (int i = 0; i < childCount; i++) {
-      View ch = rightCol.getChildAt(i);
-      if (ch == quick || ch == winterCardView) continue;
-      ViewGroup.LayoutParams lp = ch.getLayoutParams();
-      if (lp instanceof LinearLayout.LayoutParams) {
-        LinearLayout.LayoutParams llp = (LinearLayout.LayoutParams) lp;
-        int targetH = (availH > dp(240))
-            ? Math.max(dp(140), availH - fixedQuickH - fixedWeatherH - totalMargins)
-            : 0;
-        float targetW = (targetH > 0) ? 0f : 1f;
-        if (llp.height != targetH || llp.weight != targetW) {
-          llp.height = targetH;
-          llp.weight = targetW;
-          ch.setLayoutParams(llp);
-        }
-      }
-      lockSingleLineTexts(ch);
     }
   }
 
@@ -1839,12 +1805,12 @@ def inject_home_features(src: str) -> str:
 
     void drawCurbStonesWithShadow(Canvas cv, float cx, float topY, float botY, float topHalf, float botHalf, float scrollPhase, boolean icy) {
       float span = botY - topY;
-      int stoneCount = 12;
+      int stoneCount = 11;
 
       for (int side : new int[]{-1, 1}) {
         for (int i = -1; i <= stoneCount + 1; i++) {
           float t0 = (i + scrollPhase) / (float) stoneCount;
-          float t1 = (i + 0.88f + scrollPhase) / (float) stoneCount;
+          float t1 = (i + 0.86f + scrollPhase) / (float) stoneCount;
           float ct0 = Math.max(0f, Math.min(1f, t0));
           float ct1 = Math.max(0f, Math.min(1f, t1));
           if (ct1 <= ct0) continue;
@@ -1856,20 +1822,15 @@ def inject_home_features(src: str) -> str:
 
           float edgeX0 = cx + side * (topHalf + (botHalf - topHalf) * p0);
           float edgeX1 = cx + side * (topHalf + (botHalf - topHalf) * p1);
-          float w0 = dp(5.5f) + dp(14.5f) * p0;
-          float w1 = dp(5.5f) + dp(14.5f) * p1;
+          float w0 = dp(7.0f) + dp(18.0f) * p0;
+          float w1 = dp(7.0f) + dp(18.0f) * p1;
 
           float outerX0 = edgeX0 + side * w0;
           float outerX1 = edgeX1 + side * w1;
 
           int idxMod = Math.floorMod(i, 2);
-          int alpha = Math.min(242, (int) (110f + p1 * 132f));
-          int baseRgb;
-          if (icy) {
-            baseRgb = (idxMod == 0) ? 0xE0F2FE : 0xFDE047;
-          } else {
-            baseRgb = (idxMod == 0) ? 0xF8FAFC : 0xFACC15;
-          }
+          int alpha = Math.min(248, (int) (135f + p1 * 113f));
+          int baseRgb = (idxMod == 0) ? (icy ? 0xF0F9FF : 0xFFFFFF) : 0xFACC15;
           curbStonePaint.setColor((alpha << 24) | baseRgb);
 
           curbBlockPath.reset();
@@ -1880,17 +1841,19 @@ def inject_home_features(src: str) -> str:
           curbBlockPath.close();
           cv.drawPath(curbBlockPath, curbStonePaint);
 
-          float liftY0 = y0 - (dp(2.5f) + dp(5.5f) * p0);
-          float liftY1 = y1 - (dp(2.5f) + dp(5.5f) * p1);
-          int shadowAlpha = Math.min(195, (int) (75f + p1 * 120f));
-          int shadowRgb = (idxMod == 0) ? 0x0F172A : 0x422006;
+          float shDx0 = side * (dp(3.0f) + dp(7.0f) * p0);
+          float shDx1 = side * (dp(3.0f) + dp(7.0f) * p1);
+          float shDy0 = -(dp(3.0f) + dp(7.0f) * p0);
+          float shDy1 = -(dp(3.0f) + dp(7.0f) * p1);
+          int shadowAlpha = Math.min(215, (int) (95f + p1 * 120f));
+          int shadowRgb = (idxMod == 0) ? 0x090D16 : 0x451A03;
           curbShadowPaint.setColor((shadowAlpha << 24) | shadowRgb);
 
           curbShadowPath.reset();
-          curbShadowPath.moveTo(edgeX0, liftY0);
-          curbShadowPath.lineTo(outerX0, liftY0);
-          curbShadowPath.lineTo(outerX1, liftY1);
-          curbShadowPath.lineTo(edgeX1, liftY1);
+          curbShadowPath.moveTo(outerX0, y0);
+          curbShadowPath.lineTo(outerX0 + shDx0, y0 + shDy0);
+          curbShadowPath.lineTo(outerX1 + shDx1, y1 + shDy1);
+          curbShadowPath.lineTo(outerX1, y1);
           curbShadowPath.close();
           cv.drawPath(curbShadowPath, curbShadowPaint);
         }
@@ -1983,7 +1946,7 @@ def inject_home_features(src: str) -> str:
       float topY = dp(24f);
       float botY = h * 0.92f;
       float topHalf = w * 0.14f;
-      float botHalf = w * 0.49f;
+      float botHalf = w * 0.45f;
 
       long now = SystemClock.uptimeMillis();
       float dt = lastFrame > 0L ? Math.min(0.05f, (now - lastFrame) / 1000f) : 0.016f;
@@ -2009,12 +1972,13 @@ def inject_home_features(src: str) -> str:
       roadFill.setShader(asphaltGrad);
       cv.drawPath(roadPath, roadFill);
 
+      drawCurbStonesWithShadow(cv, cx, topY, botY, topHalf, botHalf, phase, frostyRoad || weatherMode == FX_SNOW);
+
       cv.save();
       cv.clipPath(roadPath);
 
       drawBackwardTaillightStreaks(cv, cx, topY, botY, h * 0.65f, w * 0.22f, effSpeed, phase);
       drawCenterDashedLane(cv, cx, topY, botY, phase, frostyRoad || weatherMode == FX_SNOW);
-      drawCurbStonesWithShadow(cv, cx, topY, botY, topHalf, botHalf, phase, frostyRoad || weatherMode == FX_SNOW);
       drawStraightYellowSideLines(cv, cx, topY, botY, topHalf, botHalf, effSpeed, phase);
 
       cv.restore();
