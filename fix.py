@@ -538,9 +538,197 @@ def inject_trip_reset_hooks(src: str) -> str:
   boolean tabletLayoutInitialized = false;
   boolean layoutListenerAttached = false;
   boolean notifPromptShownThisSession = false;
+  boolean simMotionActive = false;
+  float simSpeedMps = 0f;
+  android.os.Handler simMotionHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+  final Runnable simMotionTickRunnable = new Runnable() {
+    @Override
+    public void run() {
+      if (!simMotionActive) return;
+      float spd = Math.max(0.5f, simSpeedMps);
+      lastMps = spd;
+      double stepM = spd * 0.5;
+      for (String fname : new String[]{"tripDist", "tripMeters", "distanceM", "distMeters"}) {
+        try {
+          java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
+          f.setAccessible(true);
+          if (f.getType() == double.class) f.setDouble(Home.this, f.getDouble(Home.this) + stepM);
+          else if (f.getType() == float.class) f.setFloat(Home.this, f.getFloat(Home.this) + (float) stepM);
+        } catch (Exception ignored) {}
+      }
+      for (String fname : new String[]{"maxSpeedMps", "topSpeedMps"}) {
+        try {
+          java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
+          f.setAccessible(true);
+          if (f.getType() == float.class && f.getFloat(Home.this) < spd) f.setFloat(Home.this, spd);
+          else if (f.getType() == double.class && f.getDouble(Home.this) < (double) spd) f.setDouble(Home.this, (double) spd);
+        } catch (Exception ignored) {}
+      }
+      for (String fname : new String[]{"driveMs", "movingMs", "tripMs", "elapsedMs"}) {
+        try {
+          java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
+          f.setAccessible(true);
+          if (f.getType() == long.class) f.setLong(Home.this, f.getLong(Home.this) + 500L);
+        } catch (Exception ignored) {}
+      }
+      updateCarMotion(spd);
+      if (speedNum != null) {
+        int disp = Math.round(spd * 3.6f);
+        if (!String.valueOf(disp).contentEquals(speedNum.getText())) {
+          speedNum.setText(String.valueOf(disp));
+        }
+      }
+      simMotionHandler.postDelayed(this, 500L);
+    }
+  };
   String lastPanelModeSignature = "";
   long lastTripSaveMs = 0L;
   long lastMediaTuneMs = 0L;
+
+  void applyTestCarSpeed(float mps, boolean enableMotion) {
+    simMotionActive = enableMotion && mps > 0.2f;
+    simSpeedMps = simMotionActive ? mps : 0f;
+    simMotionHandler.removeCallbacks(simMotionTickRunnable);
+    lastMps = simMotionActive ? mps : 0f;
+    updateCarMotion(lastMps);
+    if (speedNum != null) {
+      speedNum.setText(String.valueOf(Math.round(lastMps * 3.6f)));
+    }
+    if (simMotionActive) {
+      simMotionHandler.postDelayed(simMotionTickRunnable, 500L);
+    }
+  }
+
+  void applyTestWeather(String condLabel, String tempText, int fxMode, boolean icy) {
+    normalizingWeatherText = true;
+    try {
+      if (wSub != null) wSub.setText(condLabel);
+      if (wVal != null) wVal.setText(tempText);
+    } finally {
+      normalizingWeatherText = false;
+    }
+    syncWeatherIconKind(condLabel.toLowerCase(java.util.Locale.ROOT));
+    if (roadView != null) {
+      roadView.setFrostyRoad(icy);
+      roadView.setWeatherMode(fxMode);
+      roadView.invalidate();
+    }
+    if (weatherAlertView != null) {
+      if (icy) {
+        weatherAlertView.setText("DİKKAT BUZLANMA OLABİLİR");
+        weatherAlertView.setTextColor(0xFFFDE047);
+        weatherAlertView.setVisibility(View.VISIBLE);
+      } else {
+        weatherAlertView.setText("");
+        weatherAlertView.setVisibility(View.GONE);
+      }
+    }
+    if (winterCardView != null) {
+      winterCardView.invalidate();
+    }
+  }
+
+  void openSimulationTestMenu() {
+    android.widget.ScrollView scroller = new android.widget.ScrollView(this);
+    scroller.setFillViewport(true);
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setPadding(dp(20), dp(14), dp(20), dp(14));
+    scroller.addView(box, new android.widget.FrameLayout.LayoutParams(-1, -2));
+
+    final AlertDialog[] dlgRef = new AlertDialog[1];
+
+    TextView hSpeed = new TextView(this);
+    hSpeed.setText("🚗 ARAÇ HAREKET TESTİ");
+    hSpeed.setTextColor(0xFF38BDF8);
+    hSpeed.setTextSize(13);
+    hSpeed.setTypeface(hSpeed.getTypeface(), android.graphics.Typeface.BOLD);
+    box.addView(hSpeed);
+
+    LinearLayout rowSpeed = new LinearLayout(this);
+    rowSpeed.setOrientation(LinearLayout.HORIZONTAL);
+    LinearLayout.LayoutParams rsLp = new LinearLayout.LayoutParams(-1, -2);
+    rsLp.topMargin = dp(8);
+    rowSpeed.addView(makeNavChipBtn("🛑 Dur (0)", 0xFF334155, v -> {
+      applyTestCarSpeed(0f, false);
+      Toast.makeText(this, "Araç durduruldu (0 km/h)", Toast.LENGTH_SHORT).show();
+    }), new LinearLayout.LayoutParams(0, dp(48), 1));
+
+    TextView b45 = makeNavChipBtn("▶ 45 km/h", 0xFF0369A1, v -> {
+      applyTestCarSpeed(12.5f, true);
+      Toast.makeText(this, "45 km/h hareket başlatıldı", Toast.LENGTH_SHORT).show();
+    });
+    LinearLayout.LayoutParams b45Lp = new LinearLayout.LayoutParams(0, dp(48), 1);
+    b45Lp.leftMargin = dp(8);
+    rowSpeed.addView(b45, b45Lp);
+
+    TextView b110 = makeNavChipBtn("⚡ 110 km/h", 0xFF1D4ED8, v -> {
+      applyTestCarSpeed(30.5f, true);
+      Toast.makeText(this, "110 km/h hız simülasyonu aktif", Toast.LENGTH_SHORT).show();
+    });
+    LinearLayout.LayoutParams b110Lp = new LinearLayout.LayoutParams(0, dp(48), 1);
+    b110Lp.leftMargin = dp(8);
+    rowSpeed.addView(b110, b110Lp);
+    box.addView(rowSpeed, rsLp);
+
+    TextView hWeather = new TextView(this);
+    hWeather.setText("⛅ HAVA DURUMU SEÇİMİ");
+    hWeather.setTextColor(0xFFFDE047);
+    hWeather.setTextSize(13);
+    hWeather.setTypeface(hWeather.getTypeface(), android.graphics.Typeface.BOLD);
+    LinearLayout.LayoutParams hwLp = new LinearLayout.LayoutParams(-2, -2);
+    hwLp.topMargin = dp(16);
+    box.addView(hWeather, hwLp);
+
+    LinearLayout rowW1 = new LinearLayout(this);
+    rowW1.setOrientation(LinearLayout.HORIZONTAL);
+    LinearLayout.LayoutParams rw1Lp = new LinearLayout.LayoutParams(-1, -2);
+    rw1Lp.topMargin = dp(8);
+    rowW1.addView(makeNavChipBtn("❄️ Karlı (-1°)", 0xFF0284C7, v ->
+        applyTestWeather("Karlı", "-1°", RoadMotionView.FX_SNOW, true)), new LinearLayout.LayoutParams(0, dp(48), 1));
+
+    TextView bRain = makeNavChipBtn("🌧️ Yağmurlu (2°)", 0xFF1E3A8A, v ->
+        applyTestWeather("Yağmurlu", "2°", RoadMotionView.FX_RAIN, false));
+    LinearLayout.LayoutParams brLp = new LinearLayout.LayoutParams(0, dp(48), 1);
+    brLp.leftMargin = dp(8);
+    rowW1.addView(bRain, brLp);
+
+    TextView bFog = makeNavChipBtn("🌫️ Sisli (0°)", 0xFF475569, v ->
+        applyTestWeather("Sisli", "0°", RoadMotionView.FX_FOG, true));
+    LinearLayout.LayoutParams bfLp = new LinearLayout.LayoutParams(0, dp(48), 1);
+    bfLp.leftMargin = dp(8);
+    rowW1.addView(bFog, bfLp);
+    box.addView(rowW1, rw1Lp);
+
+    LinearLayout rowW2 = new LinearLayout(this);
+    rowW2.setOrientation(LinearLayout.HORIZONTAL);
+    LinearLayout.LayoutParams rw2Lp = new LinearLayout.LayoutParams(-1, -2);
+    rw2Lp.topMargin = dp(8);
+    rowW2.addView(makeNavChipBtn("⛅ Parçalı (6°)", 0xFF334155, v ->
+        applyTestWeather("Parçalı Bulutlu", "6°", RoadMotionView.FX_NONE, false)), new LinearLayout.LayoutParams(0, dp(48), 1));
+
+    TextView bSun = makeNavChipBtn("☀️ Açık (12°)", 0xFFB45309, v ->
+        applyTestWeather("Açık", "12°", RoadMotionView.FX_NONE, false));
+    LinearLayout.LayoutParams bsLp = new LinearLayout.LayoutParams(0, dp(48), 1);
+    bsLp.leftMargin = dp(8);
+    rowW2.addView(bSun, bsLp);
+
+    TextView bClose = makeNavChipBtn("✕ Kapat", 0xFF991B1B, v -> {
+      if (dlgRef[0] != null) dlgRef[0].dismiss();
+    });
+    LinearLayout.LayoutParams bcLp = new LinearLayout.LayoutParams(0, dp(48), 1);
+    bcLp.leftMargin = dp(8);
+    rowW2.addView(bClose, bcLp);
+    box.addView(rowW2, rw2Lp);
+
+    AlertDialog dlg = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        .setTitle("Sürüş & Hava Test Menüsü")
+        .setView(scroller)
+        .create();
+    dlgRef[0] = dlg;
+    dlg.setOnDismissListener(x -> immersive());
+    dlg.show();
+  }
 
   boolean isNotificationListenerEnabledNow() {
     try {
@@ -696,6 +884,7 @@ def inject_trip_reset_hooks(src: str) -> str:
   }
 
   void zeroTripFieldsAndViews(ViewGroup rootGroup) {
+    applyTestCarSpeed(0f, false);
     saveTripStateToPrefs(true);
     try {
       getSharedPreferences("home", MODE_PRIVATE).edit()
@@ -796,6 +985,24 @@ def inject_trip_reset_hooks(src: str) -> str:
     return btn;
   }
 
+  View buildTestMenuBtn() {
+    TextView btn = new TextView(this);
+    btn.setText("🧪 Test");
+    btn.setTextColor(0xFFFFFFFF);
+    btn.setTextSize(12);
+    btn.setTypeface(btn.getTypeface(), android.graphics.Typeface.BOLD);
+    btn.setGravity(Gravity.CENTER);
+    btn.setMinHeight(dp(36));
+    btn.setPadding(dp(12), dp(6), dp(12), dp(6));
+    GradientDrawable bg = new GradientDrawable();
+    bg.setColor(0xAA0369A1);
+    bg.setCornerRadius(dp(12));
+    btn.setBackground(bg);
+    press(btn);
+    btn.setOnClickListener(v -> openSimulationTestMenu());
+    return btn;
+  }
+
   void attachResetNextToEdit(android.view.ViewGroup rootGroup) {
     if (rootGroup == null) return;
     for (int i = 0; i < rootGroup.getChildCount(); i++) {
@@ -809,11 +1016,16 @@ def inject_trip_reset_hooks(src: str) -> str:
           if (parent != null) {
             View b = buildResetTripBtn();
             b.setTag("reset_trip_next_edit");
+            View tb = buildTestMenuBtn();
+            tb.setTag("test_menu_next_reset");
             if (parent instanceof LinearLayout) {
+              int idx = parent.indexOfChild(ch);
               LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
               lp.rightMargin = dp(8);
-              int idx = parent.indexOfChild(ch);
               parent.addView(b, Math.max(0, idx), lp);
+              LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-2, -2);
+              tlp.rightMargin = dp(8);
+              parent.addView(tb, Math.max(0, idx + 1), tlp);
               return;
             }
           }
@@ -1880,7 +2092,7 @@ def patch_home_java():
     final Paint tailWakePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint centerDashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint frostEdgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint outerReflectorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint sideYellowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint horizonSpeedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint rainPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint snowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1908,8 +2120,9 @@ def patch_home_java():
       centerDashPaint.setStyle(Paint.Style.STROKE);
       centerDashPaint.setStrokeCap(Paint.Cap.ROUND);
       frostEdgePaint.setStyle(Paint.Style.FILL);
-      outerReflectorPaint.setStyle(Paint.Style.STROKE);
-      outerReflectorPaint.setStrokeCap(Paint.Cap.ROUND);
+      sideYellowPaint.setStyle(Paint.Style.STROKE);
+      sideYellowPaint.setStrokeCap(Paint.Cap.ROUND);
+      sideYellowPaint.setColor(0xFFFACC15);
 
       horizonSpeedPaint.setColor(0xFFF8FAFC);
       horizonSpeedPaint.setTextAlign(Paint.Align.CENTER);
@@ -1939,7 +2152,7 @@ def patch_home_java():
     }
 
     float effectiveMotionSpeed() {
-      return Math.max(speedMps, Math.max(0f, lastMps));
+      return speedMps > 0.6f ? speedMps : 0f;
     }
 
     String getHorizonSpeedText() {
@@ -2007,40 +2220,15 @@ def patch_home_java():
       cv.drawPath(frostRightPath, frostEdgePaint);
     }
 
-    void drawOuterEdgeReflectorTrails(Canvas cv, float cx, float topY, float botY, float topHalf, float botHalf, int side, float scrollPhase) {
-      float span = botY - topY;
-      int streakCount = 7;
-      for (int s = 0; s < streakCount; s++) {
-        float rawT = ((s / (float) streakCount) + scrollPhase) % 1.0f;
-        float tailT = Math.max(0f, rawT - (0.14f + 0.05f * (s % 2)));
-        float p0 = roadPerspective(tailT);
-        float p1 = roadPerspective(rawT);
-
-        float y0 = topY + span * p0;
-        float y1 = topY + span * p1;
-
-        float edgeOffset = (s % 2 == 0) ? 0.99f : 0.965f;
-        float x0 = cx + side * (topHalf * edgeOffset + (botHalf * edgeOffset - topHalf * edgeOffset) * p0);
-        float x1 = cx + side * (topHalf * edgeOffset + (botHalf * edgeOffset - topHalf * edgeOffset) * p1);
-
-        int alphaHead = (int) (Math.min(220f, 52f + p1 * 168f));
-        int rgb = (s % 2 == 0) ? 0xFFF8FAFC : 0xFFFACC15;
-        int colorHead = (alphaHead << 24) | rgb;
-        int colorTail = 0x00FACC15;
-
-        android.graphics.LinearGradient lg = new android.graphics.LinearGradient(
-            x0, y0, x1, y1,
-            new int[]{colorTail, colorHead},
-            new float[]{0f, 1f},
-            android.graphics.Shader.TileMode.CLAMP
-        );
-        outerReflectorPaint.setShader(lg);
-        outerReflectorPaint.setStrokeWidth(Math.max(dp(1.8f), dp(2.2f) + dp(4.0f) * p1));
-        cv.drawLine(x0, y0, x1, y1, outerReflectorPaint);
-      }
+    void drawStraightYellowSideLines(Canvas cv, float cx, float topY, float botY, float topHalf, float botHalf) {
+      sideYellowPaint.setShader(null);
+      sideYellowPaint.setStrokeWidth(dp(3.4f));
+      cv.drawLine(cx - topHalf * 0.96f, topY, cx - botHalf * 0.96f, botY, sideYellowPaint);
+      cv.drawLine(cx + topHalf * 0.96f, topY, cx + botHalf * 0.96f, botY, sideYellowPaint);
     }
 
     void drawBackwardTaillightStreaks(Canvas cv, float cx, float topY, float botY, float tailStartY, float tailSpread, float effSpeed, float scrollPhase) {
+      if (effSpeed <= 0.6f) return;
       float stretchLen = dp(78f) + Math.min(dp(110f), effSpeed * dp(4.2f));
       float endY = Math.min(botY, tailStartY + stretchLen);
 
@@ -2067,19 +2255,19 @@ def patch_home_java():
               new float[]{0f, 1f},
               android.graphics.Shader.TileMode.CLAMP
           );
-          outerReflectorPaint.setShader(streakLg);
-          outerReflectorPaint.setStrokeWidth(dp(3.0f) - k * dp(0.5f));
-          cv.drawLine(sx, sy0, sx, sy1, outerReflectorPaint);
+          sideYellowPaint.setShader(streakLg);
+          sideYellowPaint.setStrokeWidth(dp(3.0f) - k * dp(0.5f));
+          cv.drawLine(sx, sy0, sx, sy1, sideYellowPaint);
         }
       }
+      sideYellowPaint.setShader(null);
+      sideYellowPaint.setColor(0xFFFACC15);
     }
 
     void setSpeedMps(float mps) {
       speedMps = mps;
-      if (mps > 0.6f || weatherMode != FX_NONE) {
-        lastFrame = SystemClock.uptimeMillis();
-        invalidate();
-      }
+      lastFrame = SystemClock.uptimeMillis();
+      invalidate();
     }
 
     void setHeadlightGlow(boolean active) {
@@ -2118,7 +2306,7 @@ def patch_home_java():
       lastFrame = now;
 
       float effSpeed = effectiveMotionSpeed();
-      boolean drivingFast = effSpeed > 0.6f || headlightGlow;
+      boolean drivingFast = effSpeed > 0.6f;
 
       roadPath.reset();
       roadPath.moveTo(cx - topHalf, topY);
@@ -2139,11 +2327,10 @@ def patch_home_java():
       cv.save();
       cv.clipPath(roadPath);
 
-      drawBackwardTaillightStreaks(cv, cx, topY, botY, h * 0.65f, w * 0.22f, drivingFast ? Math.max(effSpeed, 14f) : 8f, phase);
+      drawBackwardTaillightStreaks(cv, cx, topY, botY, h * 0.65f, w * 0.22f, effSpeed, phase);
       drawCenterDashedLane(cv, cx, topY, botY, phase, frostyRoad || weatherMode == FX_SNOW);
       drawFrostAndSnowEdges(cv, cx, topY, botY, topHalf, botHalf);
-      drawOuterEdgeReflectorTrails(cv, cx, topY, botY, topHalf, botHalf, -1, phase);
-      drawOuterEdgeReflectorTrails(cv, cx, topY, botY, topHalf, botHalf, 1, (phase + 0.42f) % 1.0f);
+      drawStraightYellowSideLines(cv, cx, topY, botY, topHalf, botHalf);
 
       cv.restore();
 
@@ -2163,42 +2350,48 @@ def patch_home_java():
       fogPaint.setShader(lg);
       cv.drawRect(0f, 0f, w, h, fogPaint);
 
-      if (weatherMode == FX_RAIN || frostyRoad) {
+      if (weatherMode == FX_RAIN) {
         rainPaint.setStrokeWidth(dp(1.5f));
         float tilt = dp(5.0f) + Math.min(dp(6f), effSpeed * 0.35f);
-        int count = (weatherMode == FX_RAIN) ? 34 : 18;
+        int count = 34;
         for (int i = 0; i < count; i++) {
           float x = px[i] * w;
           float y = py[i] * h;
           float len = dp(13f) * pSize[i];
           cv.drawLine(x, y, x - tilt, y + len, rainPaint);
-          py[i] += dt * (1.05f + pSpeed[i] * 0.85f);
-          px[i] -= dt * (0.06f + effSpeed * 0.004f);
-          if (py[i] > 1.05f) {
-            py[i] = -0.05f;
-            px[i] = rng.nextFloat();
+          if (drivingFast) {
+            py[i] += dt * (1.05f + pSpeed[i] * 0.85f);
+            px[i] -= dt * (0.06f + effSpeed * 0.004f);
+            if (py[i] > 1.05f) {
+              py[i] = -0.05f;
+              px[i] = rng.nextFloat();
+            }
+            if (px[i] < -0.05f) px[i] = 1.05f;
           }
-          if (px[i] < -0.05f) px[i] = 1.05f;
         }
       } else if (weatherMode == FX_SNOW) {
         int count = 28;
         for (int i = 0; i < count; i++) {
-          pPhase[i] += dt * (1.8f + pSpeed[i]);
-          float sway = (float) Math.sin(pPhase[i]) * dp(9f);
-          float x = px[i] * w + sway;
+          float x = px[i] * w;
           float y = py[i] * h;
-          cv.drawCircle(x, y, dp(2.5f) * pSize[i], snowPaint);
-          py[i] += dt * (0.24f + pSpeed[i] * 0.22f);
-          if (py[i] > 1.05f) {
-            py[i] = -0.05f;
-            px[i] = rng.nextFloat();
+          if (drivingFast) {
+            pPhase[i] += dt * (1.8f + pSpeed[i]);
+            x += (float) Math.sin(pPhase[i]) * dp(9f);
+            py[i] += dt * (0.24f + pSpeed[i] * 0.22f);
+            if (py[i] > 1.05f) {
+              py[i] = -0.05f;
+              px[i] = rng.nextFloat();
+            }
           }
+          cv.drawCircle(x, y, dp(2.5f) * pSize[i], snowPaint);
         }
       }
 
-      float activeRate = drivingFast ? Math.max(effSpeed * 0.30f, 0.35f) : 0.14f;
-      phase = (phase + activeRate * dt) % 1.0f;
-      postInvalidateOnAnimation();
+      if (drivingFast) {
+        float activeRate = Math.max(effSpeed * 0.30f, 0.35f);
+        phase = (phase + activeRate * dt) % 1.0f;
+        postInvalidateOnAnimation();
+      }
     }
   }
 """
