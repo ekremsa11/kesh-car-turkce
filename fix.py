@@ -333,6 +333,8 @@ def inject_weather_fx_hooks(src: str) -> str:
   String cachedWeatherVal = "";
   boolean restoringWeatherCache = false;
   boolean normalizingWeatherText = false;
+  boolean testWeatherOverride = false;
+  long testWeatherSetMs = 0L;
   long lastWeatherPersistMs = 0L;
 
   Double parseTemperatureCelsius() {
@@ -411,7 +413,7 @@ def inject_weather_fx_hooks(src: str) -> str:
   }
 
   void persistWeatherSnapshot() {
-    if (restoringWeatherCache || normalizingWeatherText) return;
+    if (restoringWeatherCache || normalizingWeatherText || testWeatherOverride) return;
     long now = SystemClock.uptimeMillis();
     if (now - lastWeatherPersistMs < 2000L) return;
     lastWeatherPersistMs = now;
@@ -435,6 +437,7 @@ def inject_weather_fx_hooks(src: str) -> str:
   }
 
   void restoreWeatherSnapshotIfNeeded() {
+    if (testWeatherOverride) return;
     if (!cachedWeatherSub.isEmpty() || !cachedWeatherVal.isEmpty()) return;
     android.content.SharedPreferences sp = getSharedPreferences("weather_cache", MODE_PRIVATE);
     String savedSub = sp.getString("sub", "");
@@ -519,12 +522,17 @@ def inject_weather_fx_hooks(src: str) -> str:
         out.append(line)
         if "wSub.setText(" in line or "wSub.append(" in line:
             indent = re.match(r"^[ \t]*", line).group(0)
-            out.append(f"{indent}persistWeatherSnapshot();\n")
-            out.append(f"{indent}syncWeatherFxFromLabel(wSub != null ? wSub.getText() : null);\n")
+            out.append(f"{indent}if (testWeatherOverride && !normalizingWeatherText && (SystemClock.uptimeMillis() - testWeatherSetMs) > 6000L) {{ testWeatherOverride = false; }}\n")
+            out.append(f"{indent}if (!testWeatherOverride || normalizingWeatherText) {{\n")
+            out.append(f"{indent}  persistWeatherSnapshot();\n")
+            out.append(f"{indent}  syncWeatherFxFromLabel(wSub != null ? wSub.getText() : null);\n")
+            out.append(f"{indent}}}\n")
         elif "wVal.setText(" in line or "wVal.append(" in line:
             indent = re.match(r"^[ \t]*", line).group(0)
-            out.append(f"{indent}persistWeatherSnapshot();\n")
-            out.append(f"{indent}refreshIcingAlertStatus();\n")
+            out.append(f"{indent}if (!testWeatherOverride || normalizingWeatherText) {{\n")
+            out.append(f"{indent}  persistWeatherSnapshot();\n")
+            out.append(f"{indent}  refreshIcingAlertStatus();\n")
+            out.append(f"{indent}}}\n")
     return "".join(out)
 
 
@@ -599,7 +607,21 @@ def inject_trip_reset_hooks(src: str) -> str:
     }
   }
 
+  void releaseTestWeatherToLive() {
+    testWeatherOverride = false;
+    testWeatherSetMs = 0L;
+    cachedWeatherSub = "";
+    cachedWeatherVal = "";
+    try {
+      getSharedPreferences("weather_cache", MODE_PRIVATE).edit().clear().apply();
+    } catch (Exception ignored) {}
+    lastWeatherAt = 0;
+    maybeWeather();
+  }
+
   void applyTestWeather(String condLabel, String tempText, int fxMode, boolean icy) {
+    testWeatherOverride = true;
+    testWeatherSetMs = SystemClock.uptimeMillis();
     normalizingWeatherText = true;
     try {
       if (wSub != null) wSub.setText(condLabel);
@@ -713,13 +735,21 @@ def inject_trip_reset_hooks(src: str) -> str:
     bsLp.leftMargin = dp(8);
     rowW2.addView(bSun, bsLp);
 
+    TextView bLive = makeNavChipBtn("🌐 Gerçek Hava", 0xFF065F46, v -> {
+      releaseTestWeatherToLive();
+      Toast.makeText(this, "Gerçek hava durumu yenileniyor", Toast.LENGTH_SHORT).show();
+    });
+    LinearLayout.LayoutParams blLp = new LinearLayout.LayoutParams(0, dp(48), 1);
+    blLp.leftMargin = dp(8);
+    rowW2.addView(bLive, blLp);
+    box.addView(rowW2, rw2Lp);
+
     TextView bClose = makeNavChipBtn("✕ Kapat", 0xFF991B1B, v -> {
       if (dlgRef[0] != null) dlgRef[0].dismiss();
     });
-    LinearLayout.LayoutParams bcLp = new LinearLayout.LayoutParams(0, dp(48), 1);
-    bcLp.leftMargin = dp(8);
-    rowW2.addView(bClose, bcLp);
-    box.addView(rowW2, rw2Lp);
+    LinearLayout.LayoutParams bcLp = new LinearLayout.LayoutParams(-1, dp(44));
+    bcLp.topMargin = dp(10);
+    box.addView(bClose, bcLp);
 
     AlertDialog dlg = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
         .setTitle("Sürüş & Hava Test Menüsü")
@@ -2089,6 +2119,7 @@ def patch_home_java():
     static final int FX_FOG = 3;
 
     final Paint roadFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint buildingSilhouettePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint tailWakePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint centerDashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint frostEdgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -2116,6 +2147,8 @@ def patch_home_java():
       super(c);
       setLayerType(View.LAYER_TYPE_NONE, null);
       roadFill.setStyle(Paint.Style.FILL);
+      buildingSilhouettePaint.setStyle(Paint.Style.FILL);
+      buildingSilhouettePaint.setColor(0x9E14132B);
       tailWakePaint.setStyle(Paint.Style.FILL);
       centerDashPaint.setStyle(Paint.Style.STROKE);
       centerDashPaint.setStrokeCap(Paint.Cap.ROUND);
@@ -2169,6 +2202,45 @@ def patch_home_java():
         return Math.round(mps * 2.23694f) + " mph";
       }
       return Math.round(mps * 3.6f) + " km";
+    }
+
+    void drawSubtleSideBuildings(Canvas cv, float cx, float topY, float botY, float topHalf, float botHalf, float scrollPhase) {
+      float span = botY - topY;
+      int slots = 5;
+      for (int side : new int[]{-1, 1}) {
+        for (int i = 0; i < slots; i++) {
+          float t0 = ((i + scrollPhase) / (float) slots) % 1.0f;
+          float t1 = Math.min(1.0f, t0 + 0.14f);
+          float p0 = roadPerspective(t0);
+          float p1 = roadPerspective(t1);
+          if (p1 <= p0) continue;
+
+          float yTop = topY + span * p0;
+          float yBot = topY + span * p1;
+          float edgeTop = cx + side * (topHalf * 0.96f + (botHalf * 0.96f - topHalf * 0.96f) * p0);
+          float edgeBot = cx + side * (topHalf * 0.96f + (botHalf * 0.96f - topHalf * 0.96f) * p1);
+
+          float depthScale = 0.25f + p1 * 0.75f;
+          float blockW = dp(18f + (i % 3) * 9f) * depthScale;
+          int alpha = (int) (Math.min(185f, 55f + p1 * 125f));
+          buildingSilhouettePaint.setColor((alpha << 24) | 0x15142C);
+
+          Path bPath = new Path();
+          if (side < 0) {
+            bPath.moveTo(edgeTop, yTop);
+            bPath.lineTo(edgeTop - blockW, yTop + (yBot - yTop) * 0.12f);
+            bPath.lineTo(edgeBot - blockW * 1.18f, yBot);
+            bPath.lineTo(edgeBot, yBot);
+          } else {
+            bPath.moveTo(edgeTop, yTop);
+            bPath.lineTo(edgeTop + blockW, yTop + (yBot - yTop) * 0.12f);
+            bPath.lineTo(edgeBot + blockW * 1.18f, yBot);
+            bPath.lineTo(edgeBot, yBot);
+          }
+          bPath.close();
+          cv.drawPath(bPath, buildingSilhouettePaint);
+        }
+      }
     }
 
     void drawCenterDashedLane(Canvas cv, float cx, float topY, float botY, float scrollPhase, boolean icy) {
@@ -2307,6 +2379,8 @@ def patch_home_java():
 
       float effSpeed = effectiveMotionSpeed();
       boolean drivingFast = effSpeed > 0.6f;
+
+      drawSubtleSideBuildings(cv, cx, topY, botY, topHalf, botHalf, phase);
 
       roadPath.reset();
       roadPath.moveTo(cx - topHalf, topY);
@@ -2462,8 +2536,7 @@ def patch_home_java():
     card.addView(wVal, new LinearLayout.LayoutParams(-2, -2));
 
     card.setOnClickListener(v -> {
-      lastWeatherAt = 0;
-      maybeWeather();
+      releaseTestWeatherToLive();
     });
     return card;
   }
