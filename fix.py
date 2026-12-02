@@ -484,9 +484,61 @@ def inject_trip_reset_hooks(src: str) -> str:
   boolean tripRestoredOnce = false;
   boolean tabletLayoutInitialized = false;
   boolean layoutListenerAttached = false;
+  boolean notifPromptShownThisSession = false;
   String lastPanelModeSignature = "";
   long lastTripSaveMs = 0L;
   long lastMediaTuneMs = 0L;
+
+  boolean isNotificationListenerEnabledNow() {
+    try {
+      String flat = android.provider.Settings.Secure.getString(
+          getContentResolver(), "enabled_notification_listeners");
+      if (flat == null || flat.isEmpty()) return false;
+      String pkg = getPackageName();
+      for (String name : flat.split(":")) {
+        android.content.ComponentName cn = android.content.ComponentName.unflattenFromString(name);
+        if (cn != null && cn.getPackageName().equals(pkg)) {
+          return true;
+        }
+        if (name != null && name.contains(pkg)) {
+          return true;
+        }
+      }
+    } catch (Exception ignored) {}
+    return false;
+  }
+
+  void openNotificationListenerSettingsSafe() {
+    try {
+      Intent i = new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      startActivity(i);
+    } catch (Exception e) {
+      try {
+        Intent fallback = new Intent(android.provider.Settings.ACTION_SETTINGS);
+        fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(fallback);
+      } catch (Exception ignored) {}
+    }
+  }
+
+  void promptNotificationAccessOnFirstLaunchIfNeeded() {
+    if (notifPromptShownThisSession) return;
+    if (isNotificationListenerEnabledNow()) return;
+    android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
+    if (sp.getBoolean("notif_access_prompted_v1", false)) return;
+    notifPromptShownThisSession = true;
+    sp.edit().putBoolean("notif_access_prompted_v1", true).apply();
+
+    AlertDialog d = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        .setTitle("Bildirim Erişimi İzni")
+        .setMessage("Çalan şarkı bilgisini ve medya kontrollerini ekranda gösterebilmek için Bildirim Erişimi izni gereklidir. Şimdi açmak ister misin?")
+        .setPositiveButton("İzni Aç", (dlg, which) -> openNotificationListenerSettingsSafe())
+        .setNegativeButton("Sonra", null)
+        .create();
+    d.setOnDismissListener(x -> immersive());
+    d.show();
+  }
 
   void saveTripStateToPrefs(boolean clearAll) {
     if (restoringTripState) return;
@@ -893,7 +945,13 @@ def inject_trip_reset_hooks(src: str) -> str:
       return true;
     }
     if (v instanceof android.widget.SeekBar) return false;
-    v.setOnClickListener(view -> openSelectedOrPickMusicApp(false));
+    v.setOnClickListener(view -> {
+      if (!isNotificationListenerEnabledNow() && !hasActiveTrackInfo) {
+        openNotificationListenerSettingsSafe();
+        return;
+      }
+      openSelectedOrPickMusicApp(false);
+    });
     v.setOnLongClickListener(view -> { openMusicAppPicker(); return true; });
     return true;
   }
@@ -1213,6 +1271,7 @@ def inject_trip_reset_hooks(src: str) -> str:
         tuneTabletMediaControls(vg);
       }
       lastMediaTuneMs = SystemClock.uptimeMillis();
+      ui.postDelayed(this::promptNotificationAccessOnFirstLaunchIfNeeded, 900L);
       return;
     }
 
