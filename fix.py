@@ -1014,23 +1014,9 @@ def inject_home_features(src: str) -> str:
     }
   }
 
-  void lockSingleLineTexts(View v) {
-    if (v instanceof TextView && !(v instanceof EditText)) {
-      TextView tv = (TextView) v;
-      tv.setSingleLine(true);
-      tv.setMaxLines(1);
-      tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
-    } else if (v instanceof ViewGroup) {
-      ViewGroup vg = (ViewGroup) v;
-      for (int i = 0; i < vg.getChildCount(); i++) {
-        lockSingleLineTexts(vg.getChildAt(i));
-      }
-    }
-  }
-
   void lockRightColumnBoxes(LinearLayout rightCol) {
     if (rightCol == null) return;
-    int fixedQuickH = dp(104);
+    int fixedQuickH = dp(94);
     int fixedWeatherH = dp(76);
 
     if (quick != null) {
@@ -1044,7 +1030,6 @@ def inject_home_features(src: str) -> str:
           quick.setLayoutParams(lq);
         }
       }
-      lockSingleLineTexts(quick);
     }
 
     if (winterCardView != null) {
@@ -1696,7 +1681,7 @@ def inject_home_features(src: str) -> str:
     final Paint centerDashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint curbStonePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint curbShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint sideYellowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint sideWhitePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint horizonSpeedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint rainPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint snowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1725,9 +1710,9 @@ def inject_home_features(src: str) -> str:
       centerDashPaint.setStrokeCap(Paint.Cap.ROUND);
       curbStonePaint.setStyle(Paint.Style.FILL);
       curbShadowPaint.setStyle(Paint.Style.FILL);
-      sideYellowPaint.setStyle(Paint.Style.STROKE);
-      sideYellowPaint.setStrokeCap(Paint.Cap.ROUND);
-      sideYellowPaint.setColor(0xFFFACC15);
+      sideWhitePaint.setStyle(Paint.Style.STROKE);
+      sideWhitePaint.setStrokeCap(Paint.Cap.ROUND);
+      sideWhitePaint.setColor(0xFFF8FAFC);
 
       horizonSpeedPaint.setColor(0xFFF8FAFC);
       horizonSpeedPaint.setTextAlign(Paint.Align.CENTER);
@@ -1860,19 +1845,19 @@ def inject_home_features(src: str) -> str:
       }
     }
 
-    void drawStraightYellowSideLines(Canvas cv, float cx, float topY, float botY, float topHalf, float botHalf, float effSpeed, float scrollPhase) {
-      sideYellowPaint.setShader(null);
-      sideYellowPaint.setStrokeWidth(dp(3.4f));
-      cv.drawLine(cx - topHalf * 0.98f, topY, cx - botHalf * 0.98f, botY, sideYellowPaint);
-      cv.drawLine(cx + topHalf * 0.98f, topY, cx + botHalf * 0.98f, botY, sideYellowPaint);
+    void drawStraightWhiteSideLines(Canvas cv, float cx, float topY, float botY, float topHalf, float botHalf, float effSpeed, float scrollPhase) {
+      sideWhitePaint.setShader(null);
+      sideWhitePaint.setStrokeWidth(dp(3.4f));
+      cv.drawLine(cx - topHalf * 0.98f, topY, cx - botHalf * 0.98f, botY, sideWhitePaint);
+      cv.drawLine(cx + topHalf * 0.98f, topY, cx + botHalf * 0.98f, botY, sideWhitePaint);
       if (effSpeed > 0.5f) {
         int pulseAlpha = Math.min(180, (int) (60f + Math.min(100f, effSpeed * 3.5f)));
-        sideYellowPaint.setColor((pulseAlpha << 24) | 0xFEF08A);
-        sideYellowPaint.setStrokeWidth(dp(2.0f));
+        sideWhitePaint.setColor((pulseAlpha << 24) | 0xFFFFFF);
+        sideWhitePaint.setStrokeWidth(dp(2.0f));
         float pY = topY + (botY - topY) * roadPerspective(scrollPhase);
-        cv.drawCircle(cx - (topHalf + (botHalf - topHalf) * roadPerspective(scrollPhase)) * 0.98f, pY, dp(2.4f), sideYellowPaint);
-        cv.drawCircle(cx + (topHalf + (botHalf - topHalf) * roadPerspective(scrollPhase)) * 0.98f, pY, dp(2.4f), sideYellowPaint);
-        sideYellowPaint.setColor(0xFFFACC15);
+        cv.drawCircle(cx - (topHalf + (botHalf - topHalf) * roadPerspective(scrollPhase)) * 0.98f, pY, dp(2.4f), sideWhitePaint);
+        cv.drawCircle(cx + (topHalf + (botHalf - topHalf) * roadPerspective(scrollPhase)) * 0.98f, pY, dp(2.4f), sideWhitePaint);
+        sideWhitePaint.setColor(0xFFF8FAFC);
       }
     }
 
@@ -1904,13 +1889,13 @@ def inject_home_features(src: str) -> str:
               new float[]{0f, 1f},
               android.graphics.Shader.TileMode.CLAMP
           );
-          sideYellowPaint.setShader(streakLg);
-          sideYellowPaint.setStrokeWidth(dp(3.2f) - k * dp(0.45f));
-          cv.drawLine(sx, sy0, sx, sy1, sideYellowPaint);
+          sideWhitePaint.setShader(streakLg);
+          sideWhitePaint.setStrokeWidth(dp(3.2f) - k * dp(0.45f));
+          cv.drawLine(sx, sy0, sx, sy1, sideWhitePaint);
         }
       }
-      sideYellowPaint.setShader(null);
-      sideYellowPaint.setColor(0xFFFACC15);
+      sideWhitePaint.setShader(null);
+      sideWhitePaint.setColor(0xFFF8FAFC);
     }
 
     void setSpeedMps(float mps) {
@@ -1979,7 +1964,7 @@ def inject_home_features(src: str) -> str:
 
       drawBackwardTaillightStreaks(cv, cx, topY, botY, h * 0.65f, w * 0.22f, effSpeed, phase);
       drawCenterDashedLane(cv, cx, topY, botY, phase, frostyRoad || weatherMode == FX_SNOW);
-      drawStraightYellowSideLines(cv, cx, topY, botY, topHalf, botHalf, effSpeed, phase);
+      drawStraightWhiteSideLines(cv, cx, topY, botY, topHalf, botHalf, effSpeed, phase);
 
       cv.restore();
 
@@ -2109,7 +2094,7 @@ def inject_home_features(src: str) -> str:
         src = src[:m_bs.start()] + winter_widget_method + "\n  " + src[m_bs.start():]
         src = re.sub(
             r"right\.addView\(quick,\s*new LinearLayout\.LayoutParams\(-1,\s*dp\(\d+\)\)\);",
-            "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(104)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(76));\n    wlp.topMargin = dp(8);\n    right.addView(buildWinterWidget(), wlp);",
+            "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(94)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(76));\n    wlp.topMargin = dp(8);\n    right.addView(buildWinterWidget(), wlp);",
             src,
             count=1,
         )
