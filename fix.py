@@ -615,8 +615,36 @@ def inject_trip_reset_hooks(src: str) -> str:
     try {
       getSharedPreferences("weather_cache", MODE_PRIVATE).edit().clear().apply();
     } catch (Exception ignored) {}
-    lastWeatherAt = 0;
-    maybeWeather();
+    normalizingWeatherText = true;
+    try {
+      if (wSub != null) wSub.setText(R.string.weather_searching);
+      if (wVal != null) wVal.setText("--°");
+      if (weatherAlertView != null) {
+        weatherAlertView.setText("");
+        weatherAlertView.setVisibility(View.GONE);
+      }
+    } finally {
+      normalizingWeatherText = false;
+    }
+    if (roadView != null) {
+      roadView.setFrostyRoad(false);
+      roadView.setWeatherMode(RoadMotionView.FX_NONE);
+      roadView.invalidate();
+    }
+    try {
+      java.lang.reflect.Field fLast = Home.class.getDeclaredField("lastWeatherAt");
+      fLast.setAccessible(true);
+      if (fLast.getType() == long.class) fLast.setLong(this, 0L);
+      else if (fLast.getType() == double.class) fLast.setDouble(this, 0.0);
+    } catch (Exception ignored) {}
+    for (String mname : new String[]{"maybeWeather", "fetchWeather", "updateWeather", "refreshWeather"}) {
+      try {
+        java.lang.reflect.Method m = Home.class.getDeclaredMethod(mname);
+        m.setAccessible(true);
+        m.invoke(this);
+        break;
+      } catch (Exception ignored) {}
+    }
   }
 
   void applyTestWeather(String condLabel, String tempText, int fxMode, boolean icy) {
@@ -2120,6 +2148,7 @@ def patch_home_java():
 
     final Paint roadFill = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint buildingSilhouettePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint buildingWindowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint tailWakePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint centerDashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint frostEdgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -2148,7 +2177,9 @@ def patch_home_java():
       setLayerType(View.LAYER_TYPE_NONE, null);
       roadFill.setStyle(Paint.Style.FILL);
       buildingSilhouettePaint.setStyle(Paint.Style.FILL);
-      buildingSilhouettePaint.setColor(0x9E14132B);
+      buildingSilhouettePaint.setColor(0xD8121126);
+      buildingWindowPaint.setStyle(Paint.Style.FILL);
+      buildingWindowPaint.setColor(0x38282552);
       tailWakePaint.setStyle(Paint.Style.FILL);
       centerDashPaint.setStyle(Paint.Style.STROKE);
       centerDashPaint.setStrokeCap(Paint.Cap.ROUND);
@@ -2207,38 +2238,72 @@ def patch_home_java():
     void drawSubtleSideBuildings(Canvas cv, float cx, float topY, float botY, float topHalf, float botHalf, float scrollPhase) {
       float span = botY - topY;
       int slots = 5;
+      float[] hRatio = {0.72f, 1.00f, 0.56f, 0.88f, 0.64f};
+      float[] wRatio = {0.75f, 1.18f, 0.65f, 1.05f, 0.80f};
       for (int side : new int[]{-1, 1}) {
         for (int i = 0; i < slots; i++) {
-          float t0 = ((i + scrollPhase) / (float) slots) % 1.0f;
-          float t1 = Math.min(1.0f, t0 + 0.14f);
-          float p0 = roadPerspective(t0);
-          float p1 = roadPerspective(t1);
-          if (p1 <= p0) continue;
+          int kindIdx = (i + (side > 0 ? 2 : 0)) % 5;
+          float tBase = ((i + scrollPhase) / (float) slots) % 1.0f;
+          float p = roadPerspective(tBase);
+          float yBase = topY + span * p;
+          float roadEdgeX = cx + side * (topHalf * 0.96f + (botHalf * 0.96f - topHalf * 0.96f) * p);
+          float outerLimitX = (side < 0) ? dp(6f) : (cv.getWidth() - dp(6f));
+          float availW = Math.abs(roadEdgeX - outerLimitX);
+          if (availW < dp(12f)) continue;
 
-          float yTop = topY + span * p0;
-          float yBot = topY + span * p1;
-          float edgeTop = cx + side * (topHalf * 0.96f + (botHalf * 0.96f - topHalf * 0.96f) * p0);
-          float edgeBot = cx + side * (topHalf * 0.96f + (botHalf * 0.96f - topHalf * 0.96f) * p1);
+          float depth = 0.38f + p * 0.62f;
+          float rawW = dp(24f + (kindIdx % 3) * 11f) * wRatio[kindIdx] * depth;
+          float bW = Math.min(availW, Math.max(dp(12f), rawW));
+          float bH = dp(26f + (kindIdx % 2) * 12f) * hRatio[kindIdx] * depth;
+          float yTop = Math.max(topY - dp(10f), yBase - bH);
+          float yBot = Math.min(botY, yBase);
+          if (yBot <= yTop + dp(4f)) continue;
 
-          float depthScale = 0.25f + p1 * 0.75f;
-          float blockW = dp(18f + (i % 3) * 9f) * depthScale;
-          int alpha = (int) (Math.min(185f, 55f + p1 * 125f));
-          buildingSilhouettePaint.setColor((alpha << 24) | 0x15142C);
+          int alpha = (int) Math.min(235f, 145f + p * 85f);
+          int tone = (kindIdx % 2 == 0) ? 0x121126 : 0x0E0D1F;
+          buildingSilhouettePaint.setColor((alpha << 24) | tone);
 
-          Path bPath = new Path();
-          if (side < 0) {
-            bPath.moveTo(edgeTop, yTop);
-            bPath.lineTo(edgeTop - blockW, yTop + (yBot - yTop) * 0.12f);
-            bPath.lineTo(edgeBot - blockW * 1.18f, yBot);
-            bPath.lineTo(edgeBot, yBot);
+          float xInner = roadEdgeX - side * dp(2f);
+          float xOuter = roadEdgeX + side * bW;
+          float xLeft = Math.min(xInner, xOuter);
+          float xRight = Math.max(xInner, xOuter);
+
+          Path housePath = new Path();
+          boolean hasGableRoof = (kindIdx % 2 == 0);
+          if (hasGableRoof) {
+            float wallTop = yTop + (yBot - yTop) * 0.36f;
+            float midX = (xLeft + xRight) * 0.5f;
+            housePath.moveTo(xLeft, yBot);
+            housePath.lineTo(xLeft, wallTop);
+            housePath.lineTo(midX, yTop);
+            housePath.lineTo(xRight, wallTop);
+            housePath.lineTo(xRight, yBot);
           } else {
-            bPath.moveTo(edgeTop, yTop);
-            bPath.lineTo(edgeTop + blockW, yTop + (yBot - yTop) * 0.12f);
-            bPath.lineTo(edgeBot + blockW * 1.18f, yBot);
-            bPath.lineTo(edgeBot, yBot);
+            float stepIn = (xRight - xLeft) * 0.16f;
+            housePath.moveTo(xLeft, yBot);
+            housePath.lineTo(xLeft, yTop + (yBot - yTop) * 0.22f);
+            housePath.lineTo(xLeft + stepIn, yTop + (yBot - yTop) * 0.22f);
+            housePath.lineTo(xLeft + stepIn, yTop);
+            housePath.lineTo(xRight, yTop);
+            housePath.lineTo(xRight, yBot);
           }
-          bPath.close();
-          cv.drawPath(bPath, buildingSilhouettePaint);
+          housePath.close();
+          cv.drawPath(housePath, buildingSilhouettePaint);
+
+          if ((xRight - xLeft) > dp(16f) && (yBot - yTop) > dp(16f)) {
+            float winW = Math.max(dp(3.5f), (xRight - xLeft) * 0.16f);
+            float winH = Math.max(dp(3.5f), (yBot - yTop) * 0.15f);
+            float wy1 = yTop + (yBot - yTop) * 0.46f;
+            float wy2 = yTop + (yBot - yTop) * 0.70f;
+            float wx1 = xLeft + (xRight - xLeft) * 0.22f;
+            float wx2 = xLeft + (xRight - xLeft) * 0.58f;
+            cv.drawRect(wx1, wy1, wx1 + winW, wy1 + winH, buildingWindowPaint);
+            cv.drawRect(wx2, wy1, wx2 + winW, wy1 + winH, buildingWindowPaint);
+            if (kindIdx == 1 || kindIdx == 3) {
+              cv.drawRect(wx1, wy2, wx1 + winW, wy2 + winH, buildingWindowPaint);
+              cv.drawRect(wx2, wy2, wx2 + winW, wy2 + winH, buildingWindowPaint);
+            }
+          }
         }
       }
     }
