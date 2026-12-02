@@ -365,8 +365,7 @@ def inject_home_features(src: str) -> str:
   boolean tripRestoredOnce = false;
   boolean restoringTripState = false;
   boolean permissionsRequestedOnce = false;
-  boolean uiPolishAppliedOnce = false;
-  String lastLayoutSig = "";
+  boolean rightColumnLockedOnce = false;
 
   TextView winterIconView;
   TextView weatherAlertView;
@@ -1014,13 +1013,11 @@ def inject_home_features(src: str) -> str:
     }
   }
 
-  void compactQuickBoxTexts(View v) {
+  void styleQuickTextsOnce(View v) {
     if (v instanceof ViewGroup) {
       ViewGroup vg = (ViewGroup) v;
-      vg.setClipChildren(false);
-      vg.setClipToPadding(false);
       for (int i = 0; i < vg.getChildCount(); i++) {
-        compactQuickBoxTexts(vg.getChildAt(i));
+        styleQuickTextsOnce(vg.getChildAt(i));
       }
     } else if (v instanceof TextView && !(v instanceof EditText)) {
       TextView tv = (TextView) v;
@@ -1029,67 +1026,44 @@ def inject_home_features(src: str) -> str:
       tv.setIncludeFontPadding(false);
       tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
       float spSize = tv.getTextSize() / getResources().getDisplayMetrics().scaledDensity;
-      if (spSize > 11.5f) {
-        tv.setTextSize(10.5f);
-      }
-      tv.setPadding(dp(1), 0, dp(1), 0);
-    }
-  }
-
-  void lockRightColumnBoxes(LinearLayout rightCol) {
-    if (rightCol == null) return;
-    int fixedQuickH = dp(78);
-    int fixedWeatherH = dp(74);
-
-    if (quick != null) {
-      quick.setMinimumHeight(fixedQuickH);
-      quick.setPadding(dp(6), dp(3), dp(6), dp(3));
-      compactQuickBoxTexts(quick);
-      ViewGroup.LayoutParams qlp = quick.getLayoutParams();
-      if (qlp instanceof LinearLayout.LayoutParams) {
-        LinearLayout.LayoutParams lq = (LinearLayout.LayoutParams) qlp;
-        if (lq.height != fixedQuickH || lq.weight != 0f) {
-          lq.height = fixedQuickH;
-          lq.weight = 0f;
-          quick.setLayoutParams(lq);
-        }
-      }
-    }
-
-    if (winterCardView != null) {
-      winterCardView.setMinimumHeight(fixedWeatherH);
-      ViewGroup.LayoutParams wlp = winterCardView.getLayoutParams();
-      if (wlp instanceof LinearLayout.LayoutParams) {
-        LinearLayout.LayoutParams lw = (LinearLayout.LayoutParams) wlp;
-        if (lw.height != fixedWeatherH || lw.weight != 0f) {
-          lw.height = fixedWeatherH;
-          lw.weight = 0f;
-          winterCardView.setLayoutParams(lw);
-        }
+      if (spSize > 11.0f) {
+        tv.setTextSize(10.0f);
       }
     }
   }
 
   void applyLightweightLayoutOnce(boolean force) {
-    LinearLayout rightCol = (quick != null && quick.getParent() instanceof LinearLayout)
-        ? (LinearLayout) quick.getParent() : null;
-    String sig = (rightCol != null ? (rightCol.getWidth() + "x" + rightCol.getHeight()) : "0x0")
-        + "|" + (quick != null ? (quick.getWidth() + "x" + quick.getHeight()) : "0x0")
-        + "|" + getSharedPreferences("home", MODE_PRIVATE).getString("panel_width", "auto");
-    if (!force && uiPolishAppliedOnce && sig.equals(lastLayoutSig)) {
-      if (quick != null) compactQuickBoxTexts(quick);
-      return;
-    }
-    uiPolishAppliedOnce = true;
-    lastLayoutSig = sig;
-
-    if (rightCol != null) {
-      lockRightColumnBoxes(rightCol);
-    }
-
     View content = findViewById(android.R.id.content);
     if (content instanceof ViewGroup) {
       attachResetNextToEdit((ViewGroup) content);
+    }
+    if (rightColumnLockedOnce && !force) {
+      return;
+    }
+    if (quick != null) {
+      rightColumnLockedOnce = true;
+      int fixedQuickH = dp(82);
+      quick.setMinimumHeight(fixedQuickH);
+      quick.setPadding(dp(4), dp(2), dp(4), dp(2));
+      styleQuickTextsOnce(quick);
+      ViewGroup.LayoutParams qlp = quick.getLayoutParams();
+      if (qlp instanceof LinearLayout.LayoutParams) {
+        LinearLayout.LayoutParams lq = (LinearLayout.LayoutParams) qlp;
+        lq.height = fixedQuickH;
+        lq.weight = 0f;
+        quick.setLayoutParams(lq);
+      }
+    }
+    if (winterCardView != null) {
+      int fixedWeatherH = dp(74);
+      winterCardView.setMinimumHeight(fixedWeatherH);
+      ViewGroup.LayoutParams wlp = winterCardView.getLayoutParams();
+      if (wlp instanceof LinearLayout.LayoutParams) {
+        LinearLayout.LayoutParams lw = (LinearLayout.LayoutParams) wlp;
+        lw.height = fixedWeatherH;
+        lw.weight = 0f;
+        winterCardView.setLayoutParams(lw);
+      }
     }
   }
 
@@ -1666,6 +1640,7 @@ def inject_home_features(src: str) -> str:
 
     road_motion = r"""
   RoadMotionView roadView;
+  CarLightsOverlayView carLightsView;
   boolean carMoving;
 
   void updateCarMotion(float mps) {
@@ -1676,6 +1651,9 @@ def inject_home_features(src: str) -> str:
     if (roadView != null) {
       roadView.setSpeedMps(driveSpd);
       roadView.setHeadlightGlow(moving);
+    }
+    if (carLightsView != null) {
+      carLightsView.setLightsActive(moving, driveSpd);
     }
     if (carImg != null) {
       carImg.setLayerType(View.LAYER_TYPE_NONE, null);
@@ -1693,6 +1671,61 @@ def inject_home_features(src: str) -> str:
       carImg.setScaleX(targetScale);
       carImg.setScaleY(targetScale);
       carImg.setTranslationY(targetTy);
+      if (carLightsView != null) {
+        carLightsView.setScaleX(targetScale);
+        carLightsView.setScaleY(targetScale);
+        carLightsView.setTranslationY(targetTy);
+      }
+    }
+  }
+
+  class CarLightsOverlayView extends View {
+    final Paint tailLampPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint tailGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    boolean lightsOn = false;
+    float spdMps = 0f;
+
+    CarLightsOverlayView(Context c) {
+      super(c);
+      setLayerType(View.LAYER_TYPE_NONE, null);
+      tailLampPaint.setStyle(Paint.Style.FILL);
+      tailGlowPaint.setStyle(Paint.Style.FILL);
+    }
+
+    void setLightsActive(boolean on, float mps) {
+      float clamped = Math.max(0f, mps);
+      if (lightsOn != on || Math.abs(spdMps - clamped) > 0.35f) {
+        lightsOn = on;
+        spdMps = clamped;
+        invalidate();
+      }
+    }
+
+    @Override protected void onDraw(Canvas cv) {
+      if (!lightsOn) return;
+      float w = getWidth(), h = getHeight();
+      if (w <= 0 || h <= 0) return;
+
+      float cx = w * 0.5f;
+      float lampY = h * 0.67f;
+      float leftLampX = cx - w * 0.145f;
+      float rightLampX = cx + w * 0.145f;
+      float intensity = Math.min(1f, 0.65f + (spdMps / 25f) * 0.35f);
+      int glowR = Math.round(dp(34f) * intensity);
+
+      for (float lx : new float[]{leftLampX, rightLampX}) {
+        android.graphics.RadialGradient rg = new android.graphics.RadialGradient(
+            lx, lampY, Math.max(12, glowR),
+            new int[]{0xE6FF1E1E, 0x88FF0000, 0x00FF0000},
+            new float[]{0f, 0.55f, 1f},
+            android.graphics.Shader.TileMode.CLAMP
+        );
+        tailGlowPaint.setShader(rg);
+        cv.drawCircle(lx, lampY, glowR, tailGlowPaint);
+
+        tailLampPaint.setColor(0xFFFF3B30);
+        cv.drawRoundRect(lx - dp(10f), lampY - dp(5f), lx + dp(10f), lampY + dp(5f), dp(4f), dp(4f), tailLampPaint);
+      }
     }
   }
 
@@ -2061,7 +2094,7 @@ def inject_home_features(src: str) -> str:
     if "stage.addView(roadView" not in src:
         src = re.sub(
             r"([ \t]*)stage\.addView\(\s*carImg\b([^\n]*\);)",
-            r"\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));\n\1stage.addView(carImg\2\n\1carImg.setLayerType(View.LAYER_TYPE_NONE, null);\n\1carImg.setScaleX(1.06f);\n\1carImg.setScaleY(1.06f);\n\1carImg.setTranslationY(dp(10));",
+            r"\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));\n\1stage.addView(carImg\2\n\1carLightsView = new CarLightsOverlayView(this);\n\1stage.addView(carLightsView, new FrameLayout.LayoutParams(-1, -1));\n\1carImg.setLayerType(View.LAYER_TYPE_NONE, null);\n\1carImg.setScaleX(1.06f);\n\1carImg.setScaleY(1.06f);\n\1carImg.setTranslationY(dp(10));",
             src,
             count=1,
         )
@@ -2122,7 +2155,7 @@ def inject_home_features(src: str) -> str:
         src = src[:m_bs.start()] + winter_widget_method + "\n  " + src[m_bs.start():]
         src = re.sub(
             r"right\.addView\(quick,\s*new LinearLayout\.LayoutParams\(-1,\s*dp\(\d+\)\)\);",
-            "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(78)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(74));\n    wlp.topMargin = dp(8);\n    right.addView(buildWinterWidget(), wlp);",
+            "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(82)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(74));\n    wlp.topMargin = dp(8);\n    right.addView(buildWinterWidget(), wlp);",
             src,
             count=1,
         )
@@ -2225,7 +2258,6 @@ def inject_home_features(src: str) -> str:
             out.append(f"{indent}restoreTripStateFromPrefs();\n")
             out.append(f"{indent}saveTripStateToPrefs(false);\n")
             out.append(f"{indent}updateLiveNavGuidance();\n")
-            out.append(f"{indent}applyLightweightLayoutOnce(false);\n")
     src = "".join(out)
 
     if "protected void onCreate(" in src and "requestRuntimePermissionsOnce();" not in src:
