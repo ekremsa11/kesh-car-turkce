@@ -816,6 +816,8 @@ def inject_trip_reset_hooks(src: str) -> str:
       } else {
         musicAppPickerBtnTv.setText("Uygulama Seç ▾");
       }
+      musicAppPickerBtnTv.setVisibility(View.VISIBLE);
+      musicAppPickerBtnTv.bringToFront();
     }
 
     if (musicCoverArtIv != null && ic != null && !hasActiveTrackInfo && musicCoverArtIv.getDrawable() == null) {
@@ -922,6 +924,7 @@ def inject_trip_reset_hooks(src: str) -> str:
             CharSequence cs = ((TextView) c).getText();
             String s = cs == null ? "" : cs.toString().trim().toUpperCase(java.util.Locale.ROOT);
             if (s.startsWith("MÜZİK") || s.startsWith("RADYO") || s.startsWith("WIDGET")
+                || s.contains("ÇALIYOR") || s.contains("DURAKLATILDI") || s.contains("SON ÇALAN")
                 || isTransportControlText(((TextView) c).getText() == null ? "" : ((TextView) c).getText().toString().trim())
                 || ((TextView) c).getText().toString().contains("Çalan parça")
                 || ((TextView) c).getText().toString().contains("Bildirim erişimi")
@@ -1045,17 +1048,31 @@ def inject_trip_reset_hooks(src: str) -> str:
   ViewGroup findMediaCardRoot(View fromView) {
     View cur = fromView;
     while (cur != null && cur != quick && cur != winterCardView) {
-      if (cur instanceof ViewGroup && cur.getParent() instanceof LinearLayout) {
-        ViewGroup parentLinear = (ViewGroup) cur.getParent();
-        if (parentLinear != quick) {
+      if (cur instanceof FrameLayout || cur instanceof android.widget.RelativeLayout) {
+        if (cur.getWidth() > 0 && cur.getHeight() > dp(120)) {
           return (ViewGroup) cur;
+        }
+      }
+      if (cur instanceof LinearLayout && cur != quick) {
+        LinearLayout ll = (LinearLayout) cur;
+        if (ll.getOrientation() == LinearLayout.VERTICAL && ll.getHeight() > dp(140)) {
+          return ll;
         }
       }
       android.view.ViewParent vp = cur.getParent();
       cur = (vp instanceof View) ? (View) vp : null;
     }
-    if (fromView != null && fromView.getParent() instanceof ViewGroup) {
-      return (ViewGroup) fromView.getParent();
+    View content = findViewById(android.R.id.content);
+    if (content instanceof ViewGroup) {
+      ViewGroup rootVg = (ViewGroup) content;
+      for (int i = 0; i < rootVg.getChildCount(); i++) {
+        View child = rootVg.getChildAt(i);
+        if (child instanceof ViewGroup && child.getWidth() > dp(150) && child.getHeight() > dp(150)) {
+          if (child.getLeft() > rootVg.getWidth() * 0.55f) {
+            return (ViewGroup) child;
+          }
+        }
+      }
     }
     return null;
   }
@@ -1069,43 +1086,44 @@ def inject_trip_reset_hooks(src: str) -> str:
       musicAppPickerBtnTv.setTypeface(musicAppPickerBtnTv.getTypeface(), android.graphics.Typeface.BOLD);
       musicAppPickerBtnTv.setGravity(Gravity.CENTER);
       musicAppPickerBtnTv.setSingleLine(true);
+      musicAppPickerBtnTv.setElevation(dp(12));
       musicAppPickerBtnTv.setPadding(dp(10), dp(4), dp(10), dp(4));
       GradientDrawable pbg = new GradientDrawable();
-      pbg.setColor(0xCC1E293B);
+      pbg.setColor(0xDD0F172A);
       pbg.setCornerRadius(dp(10));
-      pbg.setStroke(dp(1), 0x8838BDF8);
+      pbg.setStroke(dp(1), 0xAA38BDF8);
       musicAppPickerBtnTv.setBackground(pbg);
       press(musicAppPickerBtnTv);
-      bindMusicPickerIfCandidate(musicAppPickerBtnTv);
+      musicAppPickerBtnTv.setOnClickListener(view -> openMusicAppPicker());
+      musicAppPickerBtnTv.setOnLongClickListener(view -> { openMusicAppPicker(); return true; });
     }
 
     ViewGroup cardRoot = findMediaCardRoot(anyMediaChild);
     if (cardRoot != null) {
       activeMediaCardRoot = cardRoot;
-      if (cardRoot instanceof FrameLayout) {
-        if (musicAppPickerBtnTv.getParent() != cardRoot) {
-          if (musicAppPickerBtnTv.getParent() instanceof ViewGroup) {
-            ((ViewGroup) musicAppPickerBtnTv.getParent()).removeView(musicAppPickerBtnTv);
-          }
+      if (musicAppPickerBtnTv.getParent() != cardRoot) {
+        if (musicAppPickerBtnTv.getParent() instanceof ViewGroup) {
+          ((ViewGroup) musicAppPickerBtnTv.getParent()).removeView(musicAppPickerBtnTv);
+        }
+        if (cardRoot instanceof FrameLayout) {
           FrameLayout.LayoutParams btnLp = new FrameLayout.LayoutParams(-2, -2);
           btnLp.gravity = Gravity.TOP | Gravity.END;
           btnLp.topMargin = dp(8);
           btnLp.rightMargin = dp(10);
           cardRoot.addView(musicAppPickerBtnTv, btnLp);
-        }
-      } else if (cardRoot instanceof LinearLayout) {
-        LinearLayout llCard = (LinearLayout) cardRoot;
-        if (musicAppPickerBtnTv.getParent() != llCard) {
-          if (musicAppPickerBtnTv.getParent() instanceof ViewGroup) {
-            ((ViewGroup) musicAppPickerBtnTv.getParent()).removeView(musicAppPickerBtnTv);
-          }
+        } else if (cardRoot instanceof LinearLayout) {
+          LinearLayout llCard = (LinearLayout) cardRoot;
           LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(-2, -2);
           btnLp.gravity = Gravity.END;
           btnLp.topMargin = dp(6);
           btnLp.rightMargin = dp(10);
           llCard.addView(musicAppPickerBtnTv, 0, btnLp);
+        } else {
+          cardRoot.addView(musicAppPickerBtnTv, new ViewGroup.LayoutParams(-2, -2));
         }
       }
+      musicAppPickerBtnTv.setVisibility(View.VISIBLE);
+      musicAppPickerBtnTv.bringToFront();
     }
   }
 
@@ -1161,18 +1179,18 @@ def inject_trip_reset_hooks(src: str) -> str:
           tv.setVisibility(View.VISIBLE);
           tv.setAlpha(1f);
           tv.setOnLongClickListener(view -> { openMusicAppPicker(); return true; });
-        } else if (up.startsWith("MÜZİK") || up.startsWith("RADYO") || up.startsWith("WIDGET")) {
+        } else if (up.startsWith("MÜZİK") || up.startsWith("RADYO") || up.startsWith("WIDGET") || up.contains("ÇALIYOR") || up.contains("DURAKLATILDI")) {
           ensureMediaCardTopControls(tv);
           if (tv.getParent() instanceof ViewGroup) {
             ViewGroup p = (ViewGroup) tv.getParent();
-            if (musicModeHeaderTv == null) {
+            if (musicModeHeaderTv == null && (up.startsWith("MÜZİK") || up.startsWith("RADYO") || up.startsWith("WIDGET"))) {
               musicModeHeaderTv = tv;
               musicModeHeaderTv.setText("MÜZİK");
               musicModeHeaderTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f);
               musicModeHeaderTv.setTypeface(musicModeHeaderTv.getTypeface(), android.graphics.Typeface.BOLD);
               musicModeHeaderTv.setTextColor(0xFFE2E8F0);
             }
-            if (musicAppBadgeTv == null) {
+            if (musicAppBadgeTv == null && (up.startsWith("MÜZİK") || up.startsWith("RADYO") || up.startsWith("WIDGET"))) {
               int idx = p.indexOfChild(tv);
               musicAppBadgeTv = new TextView(this);
               musicAppBadgeTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11.5f);
@@ -1208,6 +1226,7 @@ def inject_trip_reset_hooks(src: str) -> str:
         tuneTabletMediaControls((android.view.ViewGroup) ch);
       }
     }
+    ensureMediaCardTopControls(rootGroup);
     refreshMusicAppBadge();
   }
 
@@ -1244,6 +1263,10 @@ def inject_trip_reset_hooks(src: str) -> str:
       content.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
         if (quick != null && quick.getHeight() > dp(70)) {
           enforceCompactQuickAndExpandedMedia();
+        }
+        if (musicAppPickerBtnTv != null) {
+          musicAppPickerBtnTv.setVisibility(View.VISIBLE);
+          musicAppPickerBtnTv.bringToFront();
         }
       });
     }
@@ -1282,6 +1305,10 @@ def inject_trip_reset_hooks(src: str) -> str:
     long now = SystemClock.uptimeMillis();
     if (now - lastMediaTuneMs >= 1500L) {
       lastMediaTuneMs = now;
+      View content = findViewById(android.R.id.content);
+      if (content instanceof android.view.ViewGroup) {
+        tuneTabletMediaControls((android.view.ViewGroup) content);
+      }
       refreshMusicAppBadge();
     }
   }
