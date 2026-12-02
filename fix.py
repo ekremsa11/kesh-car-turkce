@@ -1014,13 +1014,37 @@ def inject_home_features(src: str) -> str:
     }
   }
 
+  void compactQuickBoxTexts(View v) {
+    if (v instanceof ViewGroup) {
+      ViewGroup vg = (ViewGroup) v;
+      vg.setClipChildren(false);
+      vg.setClipToPadding(false);
+      for (int i = 0; i < vg.getChildCount(); i++) {
+        compactQuickBoxTexts(vg.getChildAt(i));
+      }
+    } else if (v instanceof TextView && !(v instanceof EditText)) {
+      TextView tv = (TextView) v;
+      tv.setSingleLine(true);
+      tv.setMaxLines(1);
+      tv.setIncludeFontPadding(false);
+      tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+      float spSize = tv.getTextSize() / getResources().getDisplayMetrics().scaledDensity;
+      if (spSize > 11.5f) {
+        tv.setTextSize(10.5f);
+      }
+      tv.setPadding(dp(1), 0, dp(1), 0);
+    }
+  }
+
   void lockRightColumnBoxes(LinearLayout rightCol) {
     if (rightCol == null) return;
-    int fixedQuickH = dp(94);
-    int fixedWeatherH = dp(76);
+    int fixedQuickH = dp(78);
+    int fixedWeatherH = dp(74);
 
     if (quick != null) {
       quick.setMinimumHeight(fixedQuickH);
+      quick.setPadding(dp(6), dp(3), dp(6), dp(3));
+      compactQuickBoxTexts(quick);
       ViewGroup.LayoutParams qlp = quick.getLayoutParams();
       if (qlp instanceof LinearLayout.LayoutParams) {
         LinearLayout.LayoutParams lq = (LinearLayout.LayoutParams) qlp;
@@ -1053,6 +1077,7 @@ def inject_home_features(src: str) -> str:
         + "|" + (quick != null ? (quick.getWidth() + "x" + quick.getHeight()) : "0x0")
         + "|" + getSharedPreferences("home", MODE_PRIVATE).getString("panel_width", "auto");
     if (!force && uiPolishAppliedOnce && sig.equals(lastLayoutSig)) {
+      if (quick != null) compactQuickBoxTexts(quick);
       return;
     }
     uiPolishAppliedOnce = true;
@@ -1645,22 +1670,23 @@ def inject_home_features(src: str) -> str:
 
   void updateCarMotion(float mps) {
     float cleanMps = Math.max(0f, mps);
-    smoothedSpeedMps += (cleanMps - smoothedSpeedMps) * 0.35f;
-    boolean moving = cleanMps > 0.5f || smoothedSpeedMps > 0.35f;
+    smoothedSpeedMps += (cleanMps - smoothedSpeedMps) * 0.45f;
+    float driveSpd = Math.max(cleanMps, smoothedSpeedMps);
+    boolean moving = driveSpd > 0.2f;
     if (roadView != null) {
-      roadView.setSpeedMps(cleanMps);
+      roadView.setSpeedMps(driveSpd);
       roadView.setHeadlightGlow(moving);
     }
     if (carImg != null) {
       carImg.setLayerType(View.LAYER_TYPE_NONE, null);
-      if (cleanMps > 0.5f != carMoving) {
-        carMoving = cleanMps > 0.5f;
+      if (moving != carMoving) {
+        carMoving = moving;
         if (!new File(getFilesDir(), CAR_PHOTO).isFile()) {
           int resId = getResources().getIdentifier(carMoving ? "car_on" : "car_off", "drawable", getPackageName());
           carImg.setImageResource(resId != 0 ? resId : R.drawable.car_generic);
         }
       }
-      float speedRatio = Math.min(1f, smoothedSpeedMps / 28f);
+      float speedRatio = Math.min(1f, driveSpd / 28f);
       float accelDelta = (cleanMps - smoothedSpeedMps) * 0.004f;
       float targetScale = 1.06f + speedRatio * 0.04f + Math.max(-0.02f, Math.min(0.025f, accelDelta));
       float targetTy = dp(10) - speedRatio * dp(6) - Math.max(-dp(4), Math.min(dp(5), accelDelta * dp(80)));
@@ -1742,7 +1768,9 @@ def inject_home_features(src: str) -> str:
     }
 
     float effectiveMotionSpeed() {
-      return speedMps > 0.5f ? speedMps : 0f;
+      float liveMps = Math.max(0f, lastMps);
+      float best = Math.max(speedMps, liveMps);
+      return best > 0.2f ? best : 0f;
     }
 
     boolean hasContinuousWeatherFx() {
@@ -1750,7 +1778,7 @@ def inject_home_features(src: str) -> str:
     }
 
     String getHorizonSpeedText() {
-      float mps = Math.max(0f, lastMps);
+      float mps = Math.max(0f, Math.max(speedMps, lastMps));
       boolean useMph = false;
       try {
         android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
@@ -1850,7 +1878,7 @@ def inject_home_features(src: str) -> str:
       sideWhitePaint.setStrokeWidth(dp(3.4f));
       cv.drawLine(cx - topHalf * 0.98f, topY, cx - botHalf * 0.98f, botY, sideWhitePaint);
       cv.drawLine(cx + topHalf * 0.98f, topY, cx + botHalf * 0.98f, botY, sideWhitePaint);
-      if (effSpeed > 0.5f) {
+      if (effSpeed > 0.2f) {
         int pulseAlpha = Math.min(180, (int) (60f + Math.min(100f, effSpeed * 3.5f)));
         sideWhitePaint.setColor((pulseAlpha << 24) | 0xFFFFFF);
         sideWhitePaint.setStrokeWidth(dp(2.0f));
@@ -1862,7 +1890,7 @@ def inject_home_features(src: str) -> str:
     }
 
     void drawBackwardTaillightStreaks(Canvas cv, float cx, float topY, float botY, float tailStartY, float tailSpread, float effSpeed, float scrollPhase) {
-      if (effSpeed <= 0.5f) return;
+      if (effSpeed <= 0.2f) return;
       float stretchLen = dp(92f) + Math.min(dp(125f), effSpeed * dp(4.8f));
       float endY = Math.min(botY, tailStartY + stretchLen);
 
@@ -1899,7 +1927,7 @@ def inject_home_features(src: str) -> str:
     }
 
     void setSpeedMps(float mps) {
-      speedMps = mps;
+      speedMps = Math.max(0f, mps);
       lastFrame = SystemClock.uptimeMillis();
       invalidate();
     }
@@ -1938,7 +1966,7 @@ def inject_home_features(src: str) -> str:
       lastFrame = now;
 
       float effSpeed = effectiveMotionSpeed();
-      boolean drivingFast = effSpeed > 0.5f;
+      boolean drivingFast = effSpeed > 0.2f;
       boolean weatherAnim = hasContinuousWeatherFx();
 
       roadPath.reset();
@@ -2016,7 +2044,7 @@ def inject_home_features(src: str) -> str:
       }
 
       if (drivingFast) {
-        float activeRate = Math.max(effSpeed * 0.42f, 0.55f);
+        float activeRate = Math.max(effSpeed * 0.45f, 0.65f);
         phase = (phase + activeRate * dt) % 1.0f;
       }
 
@@ -2094,7 +2122,7 @@ def inject_home_features(src: str) -> str:
         src = src[:m_bs.start()] + winter_widget_method + "\n  " + src[m_bs.start():]
         src = re.sub(
             r"right\.addView\(quick,\s*new LinearLayout\.LayoutParams\(-1,\s*dp\(\d+\)\)\);",
-            "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(94)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(76));\n    wlp.topMargin = dp(8);\n    right.addView(buildWinterWidget(), wlp);",
+            "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(78)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(74));\n    wlp.topMargin = dp(8);\n    right.addView(buildWinterWidget(), wlp);",
             src,
             count=1,
         )
@@ -2149,12 +2177,12 @@ def inject_home_features(src: str) -> str:
     LinearLayout q = new LinearLayout(this);
     q.setOrientation(LinearLayout.VERTICAL);
     q.setGravity(Gravity.CENTER);
-    q.setPadding(dp(4), dp(0), dp(4), dp(0));
+    q.setPadding(dp(2), dp(0), dp(2), dp(0));
     quickPlusIv = new ImageView(this);
     quickPlusIv.setBackground(circleBg(0x33FFFFFF));
     quickPlusIv.setElevation(dp(4));
     refreshQuickPlus();
-    q.addView(quickPlusIv, new LinearLayout.LayoutParams(dp(38), dp(38)));
+    q.addView(quickPlusIv, new LinearLayout.LayoutParams(dp(34), dp(34)));
     press(q);
     q.setOnClickListener(v -> {
       android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
@@ -2203,7 +2231,7 @@ def inject_home_features(src: str) -> str:
     if "protected void onCreate(" in src and "requestRuntimePermissionsOnce();" not in src:
         src = re.sub(
             r"(protected void onCreate\([^)]*\)\s*\{)",
-            r"\1\n    requestRuntimePermissionsOnce();\n    restoreTripStateFromPrefs();\n    restoreWeatherSnapshotIfNeeded();\n    lightUiHandler.postDelayed(hourlyWeatherRunnable, 1200L);",
+            r"\1\n    requestRuntimePermissionsOnce();\n    restoreTripStateFromPrefs();\n    restoreWeatherSnapshotIfNeeded();\n    ui.post(() -> applyLightweightLayoutOnce(true));\n    lightUiHandler.postDelayed(hourlyWeatherRunnable, 1200L);",
             src,
             count=1,
         )
