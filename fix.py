@@ -1609,7 +1609,7 @@ def inject_home_features(src: str) -> str:
     searchRow.addView(searchBtn, sLp);
 
     TextView micBtn = makeNavChipBtn("🎤 Sesle", 0xFF1E293B, v -> {
-      if (dlgRef[0] != null) dlgRef[0].dismiss();
+      // Pencereyi KAPATMIYORUZ. Ses tanındıktan sonra yazı kutuda görünecek.
       startVoicePlaceInput(input);
     });
     LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(-2, dp(52));
@@ -2304,6 +2304,18 @@ def inject_home_features(src: str) -> str:
             out.append(f"{indent}updateLiveNavGuidance();\n")
     src = "".join(out)
 
+    # FIT PANEL SORUNU ÇÖZÜMÜ: Sağ panelin boyutlarını zorla sabitle
+    src = re.sub(
+        r"(void\s+fitPanel\s*\(\s*\)\s*\{[\s\S]*?)int quickH = shortScreen \? dp\(124\) : dp\(170\);",
+        r"\1int quickH = dp(88);",
+        src
+    )
+    src = re.sub(
+        r"(void\s+fitPanel\s*\(\s*\)\s*\{[\s\S]*?)mApp\.setVisibility\(compact \? View\.GONE : View\.VISIBLE\);",
+        r"\1mApp.setVisibility(View.GONE);",
+        src
+    )
+
     if "protected void onCreate(" in src and "requestRuntimePermissionsOnce(true);" not in src:
         src = re.sub(
             r"(protected void onCreate\([^)]*\)\s*\{)",
@@ -2354,7 +2366,11 @@ def inject_home_features(src: str) -> str:
       if (res != null && !res.isEmpty()) {
         String spoken = res.get(0);
         if (spoken != null && !spoken.trim().isEmpty()) {
-          searchAndNavigateQuery(spoken.trim());
+          // Arama yapmıyoruz, sadece kutunun içine yazıyoruz ki kullanıcı görsün.
+          if (activeNavInput != null) {
+            activeNavInput.setText(spoken);
+            activeNavInput.setSelection(spoken.length());
+          }
         }
       }
     }
