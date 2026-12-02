@@ -80,8 +80,8 @@ TR_STRINGS = {
     "area_search": "Ara",
     "offline_map_hint": "ÇEVRİMDIŞI HARİTA • ALANI ÇERÇEVEYE SIĞDIRMAK İÇİN HARİTAYI KAYDIRIN VE YAKINLAŞTIRIN",
     "area_title": "ÇEVRİMDIŞI HARİTA • ALANI ÇERÇEVEYE SIĞDIRMAK İÇİN HARİTAYI KAYDIRIN VE YAKINLAŞTIRIN",
-    "too_big_for_osm": "OpenStreetMap sunucuları için çok büyük (indirme başına en fazla 250 detaylı karoya izin verilir). Yakınlaştırın, detayı düşürün veya Ayarlar'dan kendi harita sunucunuzu ayarlayın.",
-    "area_osm_limit": "OpenStreetMap sunucuları için çok büyük (indirme başına en fazla 250 detaylı karoya izin verilir). Yakınlaştırın, detayı düşürün veya Ayarlar'dan kendi harita sunucunuzu ayarlayın.",
+    "too_big_for_osm": "OpenStreetMap sunucuları için çok büyük (indirme başına daha fazla karoya izin verilir). Yakınlaştırın, detayı düşürün veya Ayarlar'dan kendi harita sunucunuzu ayarlayın.",
+    "area_osm_limit": "OpenStreetMap sunucuları için çok büyük (indirme başına daha fazla karoya izin verilir). Yakınlaştırın, detayı düşürün veya Ayarlar'dan kendi harita sunucunuzu ayarlayın.",
     "area_too_big": "Seçilen alan çok büyük (karo sınırını aşıyor). Yakınlaştırın veya detayı düşürün.",
     "area_size": "Yaklaşık %1$s karo (%2$s)",
     "area_detail": "Detay: %1$s",
@@ -149,7 +149,7 @@ PHRASE_REPLACEMENTS = {
     "Search a city or place": "Şehir veya yer ara",
     "OFFLINE MAP · MOVE AND ZOOM THE MAP TO FIT THE AREA IN THE FRAME": "ÇEVRİMDIŞI HARİTA • ALANI ÇERÇEVEYE SIĞDIRMAK İÇİN HARİTAYI KAYDIRIN VE YAKINLAŞTIRIN",
     "OFFLINE MAP • MOVE AND ZOOM THE MAP TO FIT THE AREA IN THE FRAME": "ÇEVRİMDIŞI HARİTA • ALANI ÇERÇEVEYE SIĞDIRMAK İÇİN HARİTAYI KAYDIRIN VE YAKINLAŞTIRIN",
-    "Too big for the OpenStreetMap servers (they allow 250 detailed tiles per download). Zoom in, lower the detail or set your own map server in Settings.": "OpenStreetMap sunucuları için çok büyük (indirme başına en fazla 250 detaylı karoya izin verilir). Yakınlaştırın, detayı düşürün veya Ayarlar'dan kendi harita sunucunuzu ayarlayın.",
+    "Too big for the OpenStreetMap servers (they allow 250 detailed tiles per download). Zoom in, lower the detail or set your own map server in Settings.": "OpenStreetMap sunucuları için çok büyük. Yakınlaştırın, detayı düşürün veya Ayarlar'dan kendi harita sunucunuzu ayarlayın.",
     "Search": "Ara",
     "Download": "İndir",
 }
@@ -1090,8 +1090,51 @@ def inject_home_features(src: str) -> str:
   String lastNavSpoken = "";
   android.speech.tts.TextToSpeech navTts;
   boolean navTtsReady = false;
+  boolean navVoiceEnabled = true;
+  LinearLayout navBannerBox;
   TextView navBannerTv;
+  TextView navVoiceToggleTv;
   EditText activeNavInput;
+
+  boolean isNavVoiceEnabled() {
+    return getSharedPreferences("home", MODE_PRIVATE).getBoolean("nav_voice_enabled", true);
+  }
+
+  void syncNavVoiceToggleUi() {
+    navVoiceEnabled = isNavVoiceEnabled();
+    if (navVoiceToggleTv != null) {
+      navVoiceToggleTv.setText(navVoiceEnabled ? "🔊 Ses Açık" : "🔇 Ses Kapalı");
+      GradientDrawable bg = new GradientDrawable();
+      bg.setColor(navVoiceEnabled ? 0xFF0369A1 : 0xFF334155);
+      bg.setCornerRadius(dp(12));
+      navVoiceToggleTv.setBackground(bg);
+    }
+  }
+
+  void toggleNavVoiceEnabled() {
+    boolean next = !isNavVoiceEnabled();
+    getSharedPreferences("home", MODE_PRIVATE).edit().putBoolean("nav_voice_enabled", next).apply();
+    navVoiceEnabled = next;
+    syncNavVoiceToggleUi();
+    if (!next && navTts != null) {
+      try { navTts.stop(); } catch (Exception ignored) {}
+    }
+    Toast.makeText(this, next ? "Sesli navigasyon açıldı" : "Sesli navigasyon kapatıldı", Toast.LENGTH_SHORT).show();
+  }
+
+  String formatNavInstructionWithArrow(String rawInstruction) {
+    String txt = rawInstruction == null ? "" : rawInstruction.trim();
+    if (txt.isEmpty()) return "↑ Düz devam edin";
+    String low = txt.toLowerCase(java.util.Locale.ROOT);
+    if (low.startsWith("↰") || low.startsWith("↱") || low.startsWith("↩") || low.startsWith("⟳") || low.startsWith("↑")) {
+      return txt;
+    }
+    if (low.contains("sola")) return "↰ " + txt;
+    if (low.contains("sağa")) return "↱ " + txt;
+    if (low.contains("u dönüş")) return "↩ " + txt;
+    if (low.contains("kavşak")) return "⟳ " + txt;
+    return "↑ " + txt;
+  }
 
   GeoPoint getSavedHomePoint() {
     android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
@@ -1177,6 +1220,7 @@ def inject_home_features(src: str) -> str:
   }
 
   void speakNav(String msg, boolean force) {
+    if (!isNavVoiceEnabled()) return;
     if (msg == null || msg.trim().isEmpty()) return;
     long now = SystemClock.uptimeMillis();
     if (!force && msg.equals(lastNavSpoken) && (now - lastNavVoiceMs) < 12000L) return;
@@ -1194,41 +1238,65 @@ def inject_home_features(src: str) -> str:
     String m = modifier != null ? modifier.toLowerCase(java.util.Locale.ROOT) : "";
     String t = type != null ? type.toLowerCase(java.util.Locale.ROOT) : "";
     if ("arrive".equals(t)) return "Hedefe ulaştınız";
-    if ("depart".equals(t)) return "Yola çıkın" + r;
-    if ("roundabout".equals(t) || "rotary".equals(t)) return "Kavşağa girin" + r;
-    if (m.contains("sharp left")) return "Keskin sola dönün" + r;
-    if (m.contains("slight left")) return "Hafif sola dönün" + r;
-    if (m.contains("left")) return "Sola dönün" + r;
-    if (m.contains("sharp right")) return "Keskin sağa dönün" + r;
-    if (m.contains("slight right")) return "Hafif sağa dönün" + r;
-    if (m.contains("right")) return "Sağa dönün" + r;
-    if (m.contains("uturn")) return "U dönüşü yapın" + r;
-    return "Düz devam edin" + r;
+    if ("depart".equals(t)) return "↑ Yola çıkın" + r;
+    if ("roundabout".equals(t) || "rotary".equals(t)) return "⟳ Kavşağa girin" + r;
+    if (m.contains("sharp left")) return "↰ Keskin sola dönün" + r;
+    if (m.contains("slight left")) return "↰ Hafif sola dönün" + r;
+    if (m.contains("left")) return "↰ Sola dönün" + r;
+    if (m.contains("sharp right")) return "↱ Keskin sağa dönün" + r;
+    if (m.contains("slight right")) return "↱ Hafif sağa dönün" + r;
+    if (m.contains("right")) return "↱ Sağa dönün" + r;
+    if (m.contains("uturn")) return "↩ U dönüşü yapın" + r;
+    return "↑ Düz devam edin" + r;
   }
 
   void ensureNavBanner() {
-    if (navBannerTv != null || map == null || !(map.getParent() instanceof FrameLayout)) return;
+    if (navBannerBox != null || map == null || !(map.getParent() instanceof FrameLayout)) return;
     FrameLayout parent = (FrameLayout) map.getParent();
+    navBannerBox = new LinearLayout(this);
+    navBannerBox.setOrientation(LinearLayout.HORIZONTAL);
+    navBannerBox.setGravity(Gravity.CENTER_VERTICAL);
+    navBannerBox.setPadding(dp(16), dp(10), dp(12), dp(10));
+    navBannerBox.setVisibility(View.GONE);
+    GradientDrawable bg = new GradientDrawable();
+    bg.setColor(0xF00F172A);
+    bg.setCornerRadius(dp(18));
+    bg.setStroke(dp(2), 0xFF38BDF8);
+    navBannerBox.setBackground(bg);
+    navBannerBox.setElevation(dp(8));
+
     navBannerTv = new TextView(this);
     navBannerTv.setTextColor(0xFFFFFFFF);
-    navBannerTv.setTextSize(15);
+    navBannerTv.setTextSize(20);
     navBannerTv.setTypeface(navBannerTv.getTypeface(), android.graphics.Typeface.BOLD);
-    navBannerTv.setPadding(dp(18), dp(12), dp(18), dp(12));
-    navBannerTv.setVisibility(View.GONE);
-    GradientDrawable bg = new GradientDrawable();
-    bg.setColor(0xE60F172A);
-    bg.setCornerRadius(dp(16));
-    bg.setStroke(dp(1), 0xFF38BDF8);
-    navBannerTv.setBackground(bg);
-    navBannerTv.setElevation(dp(8));
-    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2);
+    navBannerTv.setMaxLines(2);
+    navBannerBox.addView(navBannerTv, new LinearLayout.LayoutParams(0, -2, 1f));
+
+    navVoiceToggleTv = new TextView(this);
+    navVoiceToggleTv.setTextColor(0xFFFFFFFF);
+    navVoiceToggleTv.setTextSize(14);
+    navVoiceToggleTv.setTypeface(navVoiceToggleTv.getTypeface(), android.graphics.Typeface.BOLD);
+    navVoiceToggleTv.setGravity(Gravity.CENTER);
+    navVoiceToggleTv.setMinHeight(dp(44));
+    navVoiceToggleTv.setPadding(dp(12), dp(8), dp(12), dp(8));
+    LinearLayout.LayoutParams vtLp = new LinearLayout.LayoutParams(-2, -2);
+    vtLp.leftMargin = dp(10);
+    navBannerBox.addView(navVoiceToggleTv, vtLp);
+    press(navVoiceToggleTv);
+    navVoiceToggleTv.setOnClickListener(v -> toggleNavVoiceEnabled());
+    syncNavVoiceToggleUi();
+
+    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2);
     lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-    lp.topMargin = dp(12);
-    parent.addView(navBannerTv, lp);
+    lp.topMargin = dp(10);
+    lp.leftMargin = dp(14);
+    lp.rightMargin = dp(14);
+    parent.addView(navBannerBox, lp);
+
     navBannerTv.setOnClickListener(v -> {
       if (!navSteps.isEmpty() && navStepIdx < navSteps.size()) speakNav(navSteps.get(navStepIdx).instruction, true);
     });
-    navBannerTv.setOnLongClickListener(v -> {
+    navBannerBox.setOnLongClickListener(v -> {
       clearNavRoute();
       Toast.makeText(this, "Rota kapatıldı", Toast.LENGTH_SHORT).show();
       return true;
@@ -1239,6 +1307,7 @@ def inject_home_features(src: str) -> str:
     refreshHomeMarkerOnMap();
     if (navSteps.isEmpty() || navTargetPt == null) return;
     ensureNavBanner();
+    syncNavVoiceToggleUi();
     GeoPoint cur = getBestGpsOrMapPoint();
     while (navStepIdx < navSteps.size() - 1 && cur.distanceToAsDouble(navSteps.get(navStepIdx).loc) < 28.0) navStepIdx++;
     NavStep step = navSteps.get(Math.min(navStepIdx, navSteps.size() - 1));
@@ -1246,9 +1315,10 @@ def inject_home_features(src: str) -> str:
     double remKm = cur.distanceToAsDouble(navTargetPt) / 1000.0;
     String distStr = distM >= 1000 ? String.format(java.util.Locale.getDefault(), "%.1f km", distM / 1000.0)
         : String.format(java.util.Locale.getDefault(), "%.0f m", Math.max(10.0, distM));
-    if (navBannerTv != null) {
-      navBannerTv.setVisibility(View.VISIBLE);
-      navBannerTv.setText(String.format(java.util.Locale.getDefault(), "%s • %s sonra  |  Hedef: %.1f km", step.instruction, distStr, remKm));
+    String prettyStep = formatNavInstructionWithArrow(step.instruction);
+    if (navBannerBox != null && navBannerTv != null) {
+      navBannerBox.setVisibility(View.VISIBLE);
+      navBannerTv.setText(String.format(java.util.Locale.getDefault(), "%s • %s sonra  |  Hedef: %.1f km", prettyStep, distStr, remKm));
     }
     if (distM < 130.0 && !step.announcedNear) {
       step.announcedNear = true;
@@ -1270,7 +1340,7 @@ def inject_home_features(src: str) -> str:
       navRouteLine = null;
       map.invalidate();
     }
-    if (navBannerTv != null) navBannerTv.setVisibility(View.GONE);
+    if (navBannerBox != null) navBannerBox.setVisibility(View.GONE);
   }
 
   void openExternalNav(String queryText, GeoPoint pt) {
@@ -2097,7 +2167,7 @@ def inject_home_features(src: str) -> str:
     if "protected void onResume()" in src and "applyLightweightLayoutOnce(true);" not in src:
         src = src.replace(
             "protected void onResume() {",
-            "protected void onResume() {\n    applyLightweightLayoutOnce(true);\n    refreshHomeMarkerOnMap();",
+            "protected void onResume() {\n    applyLightweightLayoutOnce(true);\n    refreshHomeMarkerOnMap();\n    syncNavVoiceToggleUi();",
             1,
         )
 
@@ -2171,10 +2241,11 @@ def patch_map_limits():
             continue
         txt = path.read_text(encoding="utf-8", errors="ignore")
         new_txt = txt
-        new_txt = re.sub(r"\b(MAX_TILES|maxTiles)\s*=\s*\d+", r"\1 = 250000", new_txt)
-        new_txt = re.sub(r"\btiles\s*>\s*5000\b", "tiles > 120000", new_txt)
-        new_txt = re.sub(r"\btiles\s*>\s*15000\b", "tiles > 250000", new_txt)
-        new_txt = re.sub(r"\btiles\s*>\s*25000\b", "tiles > 250000", new_txt)
+        new_txt = re.sub(r"\b(MAX_TILES|maxTiles)\s*=\s*\d+", r"\1 = 400000", new_txt)
+        new_txt = re.sub(r"\btiles\s*>\s*250\b", "tiles > 1500", new_txt)
+        new_txt = re.sub(r"\btiles\s*>\s*5000\b", "tiles > 200000", new_txt)
+        new_txt = re.sub(r"\btiles\s*>\s*15000\b", "tiles > 400000", new_txt)
+        new_txt = re.sub(r"\btiles\s*>\s*25000\b", "tiles > 400000", new_txt)
         if new_txt != txt:
             path.write_text(new_txt, encoding="utf-8")
 
