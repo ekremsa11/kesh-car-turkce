@@ -1046,33 +1046,25 @@ def inject_trip_reset_hooks(src: str) -> str:
   }
 
   ViewGroup findMediaCardRoot(View fromView) {
-    View cur = fromView;
-    while (cur != null && cur != quick && cur != winterCardView) {
-      if (cur instanceof FrameLayout || cur instanceof android.widget.RelativeLayout) {
-        if (cur.getWidth() > 0 && cur.getHeight() > dp(120)) {
-          return (ViewGroup) cur;
+    if (quick != null && quick.getParent() instanceof LinearLayout) {
+      LinearLayout rightCol = (LinearLayout) quick.getParent();
+      for (int i = 0; i < rightCol.getChildCount(); i++) {
+        View child = rightCol.getChildAt(i);
+        if (child != quick && child != winterCardView && child instanceof ViewGroup && child.getHeight() > dp(120)) {
+          return (ViewGroup) child;
         }
       }
-      if (cur instanceof LinearLayout && cur != quick) {
-        LinearLayout ll = (LinearLayout) cur;
-        if (ll.getOrientation() == LinearLayout.VERTICAL && ll.getHeight() > dp(140)) {
-          return ll;
+    }
+    View cur = fromView;
+    while (cur != null && cur != quick && cur != winterCardView) {
+      if (cur instanceof ViewGroup && cur.getParent() instanceof LinearLayout && cur.getParent() != quick) {
+        ViewGroup vg = (ViewGroup) cur;
+        if (vg.getHeight() > dp(120) && vg.getHeight() < dp(460)) {
+          return vg;
         }
       }
       android.view.ViewParent vp = cur.getParent();
       cur = (vp instanceof View) ? (View) vp : null;
-    }
-    View content = findViewById(android.R.id.content);
-    if (content instanceof ViewGroup) {
-      ViewGroup rootVg = (ViewGroup) content;
-      for (int i = 0; i < rootVg.getChildCount(); i++) {
-        View child = rootVg.getChildAt(i);
-        if (child instanceof ViewGroup && child.getWidth() > dp(150) && child.getHeight() > dp(150)) {
-          if (child.getLeft() > rootVg.getWidth() * 0.55f) {
-            return (ViewGroup) child;
-          }
-        }
-      }
     }
     return null;
   }
