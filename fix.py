@@ -362,9 +362,9 @@ def inject_home_features(src: str) -> str:
   float smoothedSpeedMps = 0f;
   long lastWeatherFetchMs = 0L;
   long lastTripSaveMs = 0L;
+  long lastPermissionPromptMs = 0L;
   boolean tripRestoredOnce = false;
   boolean restoringTripState = false;
-  boolean permissionsRequestedOnce = false;
   boolean rightColumnLockedOnce = false;
 
   TextView winterIconView;
@@ -420,11 +420,9 @@ def inject_home_features(src: str) -> str:
     }
   };
 
-  void requestRuntimePermissionsOnce() {
-    if (permissionsRequestedOnce) return;
-    permissionsRequestedOnce = true;
+  java.util.List<String> getMissingRuntimePermissions() {
+    java.util.List<String> needed = new java.util.ArrayList<>();
     if (android.os.Build.VERSION.SDK_INT >= 23) {
-      java.util.List<String> needed = new java.util.ArrayList<>();
       for (String p : new String[]{
           android.Manifest.permission.ACCESS_FINE_LOCATION,
           android.Manifest.permission.ACCESS_COARSE_LOCATION,
@@ -434,12 +432,26 @@ def inject_home_features(src: str) -> str:
           needed.add(p);
         }
       }
-      if (!needed.isEmpty()) {
-        try {
-          requestPermissions(needed.toArray(new String[0]), 9501);
-        } catch (Exception ignored) {}
+      if (android.os.Build.VERSION.SDK_INT >= 33) {
+        String notifPerm = "android.permission.POST_NOTIFICATIONS";
+        if (checkSelfPermission(notifPerm) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+          needed.add(notifPerm);
+        }
       }
     }
+    return needed;
+  }
+
+  void requestRuntimePermissionsOnce(boolean forcePrompt) {
+    if (android.os.Build.VERSION.SDK_INT < 23) return;
+    java.util.List<String> needed = getMissingRuntimePermissions();
+    if (needed.isEmpty()) return;
+    long now = SystemClock.uptimeMillis();
+    if (!forcePrompt && (now - lastPermissionPromptMs) < 3000L) return;
+    lastPermissionPromptMs = now;
+    try {
+      requestPermissions(needed.toArray(new String[0]), 9501);
+    } catch (Exception ignored) {}
   }
 
   boolean hasRecordAudioPermission() {
@@ -1095,6 +1107,7 @@ def inject_home_features(src: str) -> str:
   org.osmdroid.views.overlay.Marker homeMapMarker;
   GeoPoint navTargetPt;
   String navTargetLabel = "";
+  String lastSpokenNavQuery = "";
   final java.util.List<NavStep> navSteps = new java.util.ArrayList<>();
   int navStepIdx = 0;
   long lastNavVoiceMs = 0L;
@@ -1361,12 +1374,11 @@ def inject_home_features(src: str) -> str:
   }
 
   void startVoicePlaceInput(final EditText targetEdit) {
+    activeNavInput = targetEdit;
     if (!hasRecordAudioPermission() && android.os.Build.VERSION.SDK_INT >= 23) {
-      activeNavInput = targetEdit;
       requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 9502);
       return;
     }
-    activeNavInput = targetEdit;
     try {
       Intent intent = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
       intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
@@ -1376,6 +1388,35 @@ def inject_home_features(src: str) -> str:
     } catch (Exception e) {
       Toast.makeText(this, "Sesli arama bu cihazda bulunamadı", Toast.LENGTH_SHORT).show();
     }
+  }
+
+  void searchAndNavigateQuery(final String q) {
+    if (q == null || q.trim().isEmpty()) return;
+    final String cleanQ = q.trim();
+    lastSpokenNavQuery = cleanQ;
+    getSharedPreferences("home", MODE_PRIVATE).edit().putString("last_nav_query", cleanQ).apply();
+    if (activeNavInput != null) {
+      try {
+        activeNavInput.setText(cleanQ);
+        activeNavInput.setSelection(cleanQ.length());
+      } catch (Exception ignored) {}
+    }
+    final GeoPoint startPt = getBestGpsOrMapPoint();
+    Toast.makeText(this, cleanQ + " aranıyor...", Toast.LENGTH_SHORT).show();
+    new Thread(() -> {
+      final java.util.List<PlaceCandidate> cands = searchPlacesNominatim(cleanQ, startPt);
+      ui.post(() -> {
+        if (cands.isEmpty()) {
+          openExternalNav(cleanQ, null);
+        } else if (cands.size() == 1) {
+          navTargetPt = cands.get(0).pt;
+          navTargetLabel = cands.get(0).title;
+          fetchAndDrawOsrmRoute(startPt, cands.get(0).pt, cands.get(0).title);
+        } else {
+          showCandidatePicker(cleanQ, startPt, cands);
+        }
+      });
+    }).start();
   }
 
   java.util.List<PlaceCandidate> searchPlacesNominatim(String query, GeoPoint refPt) {
@@ -1546,40 +1587,31 @@ def inject_home_features(src: str) -> str:
     searchRow.setOrientation(LinearLayout.HORIZONTAL);
     searchRow.setGravity(Gravity.CENTER_VERTICAL);
     final EditText input = new EditText(this);
+    activeNavInput = input;
     input.setSingleLine(true);
     input.setTextSize(16);
     input.setMinHeight(dp(52));
     input.setPadding(dp(12), dp(8), dp(12), dp(8));
     input.setHint("Yer ara veya adres gir...");
-    input.setText(sp.getString("last_nav_query", ""));
+    String initialQ = !lastSpokenNavQuery.isEmpty() ? lastSpokenNavQuery : sp.getString("last_nav_query", "");
+    input.setText(initialQ);
+    if (!initialQ.isEmpty()) input.setSelection(initialQ.length());
     searchRow.addView(input, new LinearLayout.LayoutParams(0, -2, 1f));
 
     TextView searchBtn = makeNavChipBtn("Ara", 0xFF2563EB, v -> {
       final String q = input.getText().toString().trim();
       if (q.isEmpty()) return;
       if (dlgRef[0] != null) dlgRef[0].dismiss();
-      sp.edit().putString("last_nav_query", q).apply();
-      final GeoPoint startPt = getBestGpsOrMapPoint();
-      new Thread(() -> {
-        final java.util.List<PlaceCandidate> cands = searchPlacesNominatim(q, startPt);
-        ui.post(() -> {
-          if (cands.isEmpty()) {
-            openExternalNav(q, null);
-          } else if (cands.size() == 1) {
-            navTargetPt = cands.get(0).pt;
-            navTargetLabel = cands.get(0).title;
-            fetchAndDrawOsrmRoute(startPt, cands.get(0).pt, cands.get(0).title);
-          } else {
-            showCandidatePicker(q, startPt, cands);
-          }
-        });
-      }).start();
+      searchAndNavigateQuery(q);
     });
     LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(-2, dp(52));
     sLp.leftMargin = dp(8);
     searchRow.addView(searchBtn, sLp);
 
-    TextView micBtn = makeNavChipBtn("🎤 Sesle", 0xFF1E293B, v -> startVoicePlaceInput(input));
+    TextView micBtn = makeNavChipBtn("🎤 Sesle", 0xFF1E293B, v -> {
+      if (dlgRef[0] != null) dlgRef[0].dismiss();
+      startVoicePlaceInput(input);
+    });
     LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(-2, dp(52));
     mLp.leftMargin = dp(8);
     searchRow.addView(micBtn, mLp);
@@ -2272,18 +2304,18 @@ def inject_home_features(src: str) -> str:
             out.append(f"{indent}updateLiveNavGuidance();\n")
     src = "".join(out)
 
-    if "protected void onCreate(" in src and "requestRuntimePermissionsOnce();" not in src:
+    if "protected void onCreate(" in src and "requestRuntimePermissionsOnce(true);" not in src:
         src = re.sub(
             r"(protected void onCreate\([^)]*\)\s*\{)",
-            r"\1\n    requestRuntimePermissionsOnce();\n    restoreTripStateFromPrefs();\n    restoreWeatherSnapshotIfNeeded();\n    ui.post(() -> applyLightweightLayoutOnce(true));\n    lightUiHandler.postDelayed(hourlyWeatherRunnable, 1200L);",
+            r"\1\n    requestRuntimePermissionsOnce(true);\n    restoreTripStateFromPrefs();\n    restoreWeatherSnapshotIfNeeded();\n    ui.post(() -> applyLightweightLayoutOnce(true));\n    lightUiHandler.postDelayed(hourlyWeatherRunnable, 1200L);",
             src,
             count=1,
         )
 
-    if "protected void onResume()" in src and "applyLightweightLayoutOnce(true);" not in src:
+    if "protected void onResume()" in src and "requestRuntimePermissionsOnce(false);" not in src:
         src = src.replace(
             "protected void onResume() {",
-            "protected void onResume() {\n    applyLightweightLayoutOnce(true);\n    refreshHomeMarkerOnMap();\n    syncNavVoiceToggleUi();",
+            "protected void onResume() {\n    requestRuntimePermissionsOnce(false);\n    applyLightweightLayoutOnce(true);\n    refreshHomeMarkerOnMap();\n    syncNavVoiceToggleUi();",
             1,
         )
 
@@ -2299,8 +2331,12 @@ def inject_home_features(src: str) -> str:
   @Override
   public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
     super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-    if (requestCode == 9502 && hasRecordAudioPermission() && activeNavInput != null) {
-      startVoicePlaceInput(activeNavInput);
+    if (requestCode == 9502) {
+      if (hasRecordAudioPermission()) {
+        startVoicePlaceInput(activeNavInput);
+      } else {
+        Toast.makeText(this, "Sesli arama için mikrofon izni gerekli", Toast.LENGTH_SHORT).show();
+      }
     } else if (requestCode == 9501) {
       triggerWeatherRefreshFromGps(false);
     }
@@ -2317,22 +2353,9 @@ def inject_home_features(src: str) -> str:
       java.util.ArrayList<String> res = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
       if (res != null && !res.isEmpty()) {
         String spoken = res.get(0);
-        if (activeNavInput != null) { activeNavInput.setText(spoken); activeNavInput.setSelection(spoken.length()); }
-        getSharedPreferences("home", MODE_PRIVATE).edit().putString("last_nav_query", spoken).apply();
-        GeoPoint startPt = getBestGpsOrMapPoint();
-        new Thread(() -> {
-          final java.util.List<PlaceCandidate> cands = searchPlacesNominatim(spoken, startPt);
-          ui.post(() -> {
-            if (cands.isEmpty()) openExternalNav(spoken, null);
-            else if (cands.size() == 1) {
-              navTargetPt = cands.get(0).pt;
-              navTargetLabel = cands.get(0).title;
-              fetchAndDrawOsrmRoute(startPt, cands.get(0).pt, cands.get(0).title);
-            } else {
-              showCandidatePicker(spoken, startPt, cands);
-            }
-          });
-        }).start();
+        if (spoken != null && !spoken.trim().isEmpty()) {
+          searchAndNavigateQuery(spoken.trim());
+        }
       }
     }
   }
