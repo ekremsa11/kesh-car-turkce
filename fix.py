@@ -1014,8 +1014,92 @@ def inject_home_features(src: str) -> str:
     }
   }
 
+  void lockSingleLineTexts(View v) {
+    if (v instanceof TextView && !(v instanceof EditText)) {
+      TextView tv = (TextView) v;
+      tv.setSingleLine(true);
+      tv.setMaxLines(1);
+      tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    } else if (v instanceof ViewGroup) {
+      ViewGroup vg = (ViewGroup) v;
+      for (int i = 0; i < vg.getChildCount(); i++) {
+        lockSingleLineTexts(vg.getChildAt(i));
+      }
+    }
+  }
+
+  void lockRightColumnBoxes(LinearLayout rightCol) {
+    if (rightCol == null) return;
+    int childCount = rightCol.getChildCount();
+    if (childCount == 0) return;
+
+    int fixedQuickH = dp(104);
+    int fixedWeatherH = dp(76);
+
+    if (quick != null) {
+      quick.setMinimumHeight(fixedQuickH);
+      ViewGroup.LayoutParams qlp = quick.getLayoutParams();
+      if (qlp instanceof LinearLayout.LayoutParams) {
+        LinearLayout.LayoutParams lq = (LinearLayout.LayoutParams) qlp;
+        if (lq.height != fixedQuickH || lq.weight != 0f) {
+          lq.height = fixedQuickH;
+          lq.weight = 0f;
+          quick.setLayoutParams(lq);
+        }
+      }
+      lockSingleLineTexts(quick);
+    }
+
+    if (winterCardView != null) {
+      winterCardView.setMinimumHeight(fixedWeatherH);
+      ViewGroup.LayoutParams wlp = winterCardView.getLayoutParams();
+      if (wlp instanceof LinearLayout.LayoutParams) {
+        LinearLayout.LayoutParams lw = (LinearLayout.LayoutParams) wlp;
+        if (lw.height != fixedWeatherH || lw.weight != 0f) {
+          lw.height = fixedWeatherH;
+          lw.weight = 0f;
+          winterCardView.setLayoutParams(lw);
+        }
+      }
+    }
+
+    int availH = rightCol.getHeight();
+    int totalMargins = 0;
+    for (int i = 0; i < childCount; i++) {
+      View ch = rightCol.getChildAt(i);
+      ViewGroup.LayoutParams lp = ch.getLayoutParams();
+      if (lp instanceof ViewGroup.MarginLayoutParams) {
+        ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) lp;
+        if (i > 0) totalMargins += mlp.topMargin;
+        if (i < childCount - 1) totalMargins += mlp.bottomMargin;
+      }
+    }
+
+    for (int i = 0; i < childCount; i++) {
+      View ch = rightCol.getChildAt(i);
+      if (ch == quick || ch == winterCardView) continue;
+      ViewGroup.LayoutParams lp = ch.getLayoutParams();
+      if (lp instanceof LinearLayout.LayoutParams) {
+        LinearLayout.LayoutParams llp = (LinearLayout.LayoutParams) lp;
+        int targetH = (availH > dp(240))
+            ? Math.max(dp(140), availH - fixedQuickH - fixedWeatherH - totalMargins)
+            : 0;
+        float targetW = (targetH > 0) ? 0f : 1f;
+        if (llp.height != targetH || llp.weight != targetW) {
+          llp.height = targetH;
+          llp.weight = targetW;
+          ch.setLayoutParams(llp);
+        }
+      }
+      lockSingleLineTexts(ch);
+    }
+  }
+
   void applyLightweightLayoutOnce(boolean force) {
-    String sig = (quick != null ? (quick.getWidth() + "x" + quick.getHeight()) : "0x0")
+    LinearLayout rightCol = (quick != null && quick.getParent() instanceof LinearLayout)
+        ? (LinearLayout) quick.getParent() : null;
+    String sig = (rightCol != null ? (rightCol.getWidth() + "x" + rightCol.getHeight()) : "0x0")
+        + "|" + (quick != null ? (quick.getWidth() + "x" + quick.getHeight()) : "0x0")
         + "|" + getSharedPreferences("home", MODE_PRIVATE).getString("panel_width", "auto");
     if (!force && uiPolishAppliedOnce && sig.equals(lastLayoutSig)) {
       return;
@@ -1023,35 +1107,8 @@ def inject_home_features(src: str) -> str:
     uiPolishAppliedOnce = true;
     lastLayoutSig = sig;
 
-    if (quick != null) {
-      int quickH = dp(66);
-      quick.setMinimumHeight(quickH);
-      ViewGroup.LayoutParams qlp = quick.getLayoutParams();
-      if (qlp instanceof LinearLayout.LayoutParams) {
-        LinearLayout.LayoutParams lq = (LinearLayout.LayoutParams) qlp;
-        if (lq.height != quickH || lq.weight != 0f) {
-          lq.height = quickH;
-          lq.weight = 0f;
-          quick.setLayoutParams(lq);
-        }
-      }
-      if (quick.getParent() instanceof LinearLayout) {
-        LinearLayout rightCol = (LinearLayout) quick.getParent();
-        for (int i = 0; i < rightCol.getChildCount(); i++) {
-          View child = rightCol.getChildAt(i);
-          if (child != quick && child != winterCardView) {
-            ViewGroup.LayoutParams clp = child.getLayoutParams();
-            if (clp instanceof LinearLayout.LayoutParams) {
-              LinearLayout.LayoutParams lc = (LinearLayout.LayoutParams) clp;
-              if (lc.height != 0 || lc.weight != 1f) {
-                lc.height = 0;
-                lc.weight = 1f;
-                child.setLayoutParams(lc);
-              }
-            }
-          }
-        }
-      }
+    if (rightCol != null) {
+      lockRightColumnBoxes(rightCol);
     }
 
     View content = findViewById(android.R.id.content);
@@ -1671,15 +1728,16 @@ def inject_home_features(src: str) -> str:
     final Paint roadFill = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint tailWakePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint centerDashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint frostEdgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint curbStonePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint curbShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint sideYellowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint horizonSpeedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint rainPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint snowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint fogPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Path roadPath = new Path();
-    final Path frostLeftPath = new Path();
-    final Path frostRightPath = new Path();
+    final Path curbBlockPath = new Path();
+    final Path curbShadowPath = new Path();
     final java.util.Random rng = new java.util.Random(42L);
     final float[] px = new float[56];
     final float[] py = new float[56];
@@ -1699,7 +1757,8 @@ def inject_home_features(src: str) -> str:
       tailWakePaint.setStyle(Paint.Style.FILL);
       centerDashPaint.setStyle(Paint.Style.STROKE);
       centerDashPaint.setStrokeCap(Paint.Cap.ROUND);
-      frostEdgePaint.setStyle(Paint.Style.FILL);
+      curbStonePaint.setStyle(Paint.Style.FILL);
+      curbShadowPaint.setStyle(Paint.Style.FILL);
       sideYellowPaint.setStyle(Paint.Style.STROKE);
       sideYellowPaint.setStrokeCap(Paint.Cap.ROUND);
       sideYellowPaint.setColor(0xFFFACC15);
@@ -1778,42 +1837,78 @@ def inject_home_features(src: str) -> str:
       }
     }
 
-    void drawFrostAndSnowEdges(Canvas cv, float cx, float topY, float botY, float topHalf, float botHalf) {
-      float bandTop = (weatherMode == FX_SNOW) ? dp(9f) : dp(7f);
-      float bandBot = (weatherMode == FX_SNOW) ? dp(28f) : dp(19f);
+    void drawCurbStonesWithShadow(Canvas cv, float cx, float topY, float botY, float topHalf, float botHalf, float scrollPhase, boolean icy) {
+      float span = botY - topY;
+      int stoneCount = 12;
 
-      frostLeftPath.reset();
-      frostLeftPath.moveTo(cx - topHalf, topY);
-      frostLeftPath.lineTo(cx - topHalf - bandTop, topY);
-      frostLeftPath.lineTo(cx - botHalf - bandBot, botY);
-      frostLeftPath.lineTo(cx - botHalf, botY);
-      frostLeftPath.close();
+      for (int side : new int[]{-1, 1}) {
+        for (int i = -1; i <= stoneCount + 1; i++) {
+          float t0 = (i + scrollPhase) / (float) stoneCount;
+          float t1 = (i + 0.88f + scrollPhase) / (float) stoneCount;
+          float ct0 = Math.max(0f, Math.min(1f, t0));
+          float ct1 = Math.max(0f, Math.min(1f, t1));
+          if (ct1 <= ct0) continue;
 
-      frostRightPath.reset();
-      frostRightPath.moveTo(cx + topHalf, topY);
-      frostRightPath.lineTo(cx + topHalf + bandTop, topY);
-      frostRightPath.lineTo(cx + botHalf + bandBot, botY);
-      frostRightPath.lineTo(cx + botHalf, botY);
-      frostRightPath.close();
+          float p0 = roadPerspective(ct0);
+          float p1 = roadPerspective(ct1);
+          float y0 = topY + span * p0;
+          float y1 = topY + span * p1;
 
-      int edgeColor = (weatherMode == FX_SNOW) ? 0x6EE2E8F0 : 0x52C8E8FF;
-      frostEdgePaint.setColor(edgeColor);
-      cv.drawPath(frostLeftPath, frostEdgePaint);
-      cv.drawPath(frostRightPath, frostEdgePaint);
+          float edgeX0 = cx + side * (topHalf + (botHalf - topHalf) * p0);
+          float edgeX1 = cx + side * (topHalf + (botHalf - topHalf) * p1);
+          float w0 = dp(5.5f) + dp(14.5f) * p0;
+          float w1 = dp(5.5f) + dp(14.5f) * p1;
+
+          float outerX0 = edgeX0 + side * w0;
+          float outerX1 = edgeX1 + side * w1;
+
+          int idxMod = Math.floorMod(i, 2);
+          int alpha = Math.min(242, (int) (110f + p1 * 132f));
+          int baseRgb;
+          if (icy) {
+            baseRgb = (idxMod == 0) ? 0xE0F2FE : 0xFDE047;
+          } else {
+            baseRgb = (idxMod == 0) ? 0xF8FAFC : 0xFACC15;
+          }
+          curbStonePaint.setColor((alpha << 24) | baseRgb);
+
+          curbBlockPath.reset();
+          curbBlockPath.moveTo(edgeX0, y0);
+          curbBlockPath.lineTo(outerX0, y0);
+          curbBlockPath.lineTo(outerX1, y1);
+          curbBlockPath.lineTo(edgeX1, y1);
+          curbBlockPath.close();
+          cv.drawPath(curbBlockPath, curbStonePaint);
+
+          float liftY0 = y0 - (dp(2.5f) + dp(5.5f) * p0);
+          float liftY1 = y1 - (dp(2.5f) + dp(5.5f) * p1);
+          int shadowAlpha = Math.min(195, (int) (75f + p1 * 120f));
+          int shadowRgb = (idxMod == 0) ? 0x0F172A : 0x422006;
+          curbShadowPaint.setColor((shadowAlpha << 24) | shadowRgb);
+
+          curbShadowPath.reset();
+          curbShadowPath.moveTo(edgeX0, liftY0);
+          curbShadowPath.lineTo(outerX0, liftY0);
+          curbShadowPath.lineTo(outerX1, liftY1);
+          curbShadowPath.lineTo(edgeX1, liftY1);
+          curbShadowPath.close();
+          cv.drawPath(curbShadowPath, curbShadowPaint);
+        }
+      }
     }
 
     void drawStraightYellowSideLines(Canvas cv, float cx, float topY, float botY, float topHalf, float botHalf, float effSpeed, float scrollPhase) {
       sideYellowPaint.setShader(null);
-      sideYellowPaint.setStrokeWidth(dp(3.8f));
-      cv.drawLine(cx - topHalf * 0.96f, topY, cx - botHalf * 0.96f, botY, sideYellowPaint);
-      cv.drawLine(cx + topHalf * 0.96f, topY, cx + botHalf * 0.96f, botY, sideYellowPaint);
+      sideYellowPaint.setStrokeWidth(dp(3.4f));
+      cv.drawLine(cx - topHalf * 0.98f, topY, cx - botHalf * 0.98f, botY, sideYellowPaint);
+      cv.drawLine(cx + topHalf * 0.98f, topY, cx + botHalf * 0.98f, botY, sideYellowPaint);
       if (effSpeed > 0.5f) {
         int pulseAlpha = Math.min(180, (int) (60f + Math.min(100f, effSpeed * 3.5f)));
         sideYellowPaint.setColor((pulseAlpha << 24) | 0xFEF08A);
         sideYellowPaint.setStrokeWidth(dp(2.0f));
         float pY = topY + (botY - topY) * roadPerspective(scrollPhase);
-        cv.drawCircle(cx - (topHalf + (botHalf - topHalf) * roadPerspective(scrollPhase)) * 0.96f, pY, dp(2.4f), sideYellowPaint);
-        cv.drawCircle(cx + (topHalf + (botHalf - topHalf) * roadPerspective(scrollPhase)) * 0.96f, pY, dp(2.4f), sideYellowPaint);
+        cv.drawCircle(cx - (topHalf + (botHalf - topHalf) * roadPerspective(scrollPhase)) * 0.98f, pY, dp(2.4f), sideYellowPaint);
+        cv.drawCircle(cx + (topHalf + (botHalf - topHalf) * roadPerspective(scrollPhase)) * 0.98f, pY, dp(2.4f), sideYellowPaint);
         sideYellowPaint.setColor(0xFFFACC15);
       }
     }
@@ -1919,7 +2014,7 @@ def inject_home_features(src: str) -> str:
 
       drawBackwardTaillightStreaks(cv, cx, topY, botY, h * 0.65f, w * 0.22f, effSpeed, phase);
       drawCenterDashedLane(cv, cx, topY, botY, phase, frostyRoad || weatherMode == FX_SNOW);
-      drawFrostAndSnowEdges(cv, cx, topY, botY, topHalf, botHalf);
+      drawCurbStonesWithShadow(cv, cx, topY, botY, topHalf, botHalf, phase, frostyRoad || weatherMode == FX_SNOW);
       drawStraightYellowSideLines(cv, cx, topY, botY, topHalf, botHalf, effSpeed, phase);
 
       cv.restore();
@@ -2050,7 +2145,7 @@ def inject_home_features(src: str) -> str:
         src = src[:m_bs.start()] + winter_widget_method + "\n  " + src[m_bs.start():]
         src = re.sub(
             r"right\.addView\(quick,\s*new LinearLayout\.LayoutParams\(-1,\s*dp\(\d+\)\)\);",
-            "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(66)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(76));\n    wlp.topMargin = dp(8);\n    right.addView(buildWinterWidget(), wlp);",
+            "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(104)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(76));\n    wlp.topMargin = dp(8);\n    right.addView(buildWinterWidget(), wlp);",
             src,
             count=1,
         )
