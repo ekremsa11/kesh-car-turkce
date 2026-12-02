@@ -688,20 +688,27 @@ def inject_trip_reset_hooks(src: str) -> str:
   TextView musicModeHeaderTv;
   TextView musicAppPickerBtnTv;
   TextView musicAppBadgeTv;
+  TextView radioPageTitleTv;
+  TextView radioPageSubTv;
+  TextView radioPageLaunchBtnTv;
+  LinearLayout radioPagePanelView;
   ImageView musicCoverArtIv;
   View modeDotMusicView;
   View modeDotRadioView;
   View modeDotsRowView;
+  ViewGroup activeMediaCardRoot;
+  final java.util.List<View> musicOnlyViews = new java.util.ArrayList<>();
   boolean hasActiveTrackInfo = false;
   boolean radioModeActive = false;
   String lastBadgeKey = "";
   float swipeStartX = 0f;
   float swipeStartY = 0f;
-  boolean swipeHandled = false;
+  float swipeLastDx = 0f;
+  boolean swipeDragging = false;
   long mediaSwipeSuppressClicksUntilMs = 0L;
 
   boolean isSwipeClickBlocked() {
-    return swipeHandled || SystemClock.uptimeMillis() < mediaSwipeSuppressClicksUntilMs;
+    return swipeDragging || SystemClock.uptimeMillis() < mediaSwipeSuppressClicksUntilMs;
   }
 
   boolean isRadioMode() {
@@ -712,7 +719,7 @@ def inject_trip_reset_hooks(src: str) -> str:
     if (modeDotMusicView != null) {
       android.view.ViewGroup.LayoutParams lp = modeDotMusicView.getLayoutParams();
       if (lp != null) {
-        lp.width = dp(radioModeActive ? 6 : 12);
+        lp.width = dp(radioModeActive ? 6 : 14);
         lp.height = dp(6);
         modeDotMusicView.setLayoutParams(lp);
       }
@@ -724,7 +731,7 @@ def inject_trip_reset_hooks(src: str) -> str:
     if (modeDotRadioView != null) {
       android.view.ViewGroup.LayoutParams lp = modeDotRadioView.getLayoutParams();
       if (lp != null) {
-        lp.width = dp(radioModeActive ? 12 : 6);
+        lp.width = dp(radioModeActive ? 14 : 6);
         lp.height = dp(6);
         modeDotRadioView.setLayoutParams(lp);
       }
@@ -735,18 +742,75 @@ def inject_trip_reset_hooks(src: str) -> str:
     }
   }
 
-  void setRadioMode(boolean isRadio, boolean showToast) {
-    radioModeActive = isRadio;
-    mediaSwipeSuppressClicksUntilMs = SystemClock.uptimeMillis() + 800L;
-    getSharedPreferences("home", MODE_PRIVATE).edit().putBoolean("media_radio_mode", isRadio).apply();
+  void applyPageVisualState(float dragDx) {
+    float cardW = (activeMediaCardRoot != null && activeMediaCardRoot.getWidth() > 0)
+        ? activeMediaCardRoot.getWidth() : dp(240);
+    float baseShift = radioModeActive ? -cardW * 0.25f : 0f;
+    float clampedDrag = Math.max(-cardW * 0.45f, Math.min(cardW * 0.45f, dragDx));
+    float offsetX = baseShift + clampedDrag;
+
+    for (View v : musicOnlyViews) {
+      if (v != null && v != modeDotsRowView && v != musicAppPickerBtnTv) {
+        if (radioModeActive && Math.abs(dragDx) < dp(8)) {
+          v.setVisibility(View.INVISIBLE);
+          v.setAlpha(0f);
+          v.setTranslationX(-cardW * 0.35f);
+        } else {
+          v.setVisibility(View.VISIBLE);
+          float frac = Math.min(1f, Math.abs(offsetX) / Math.max(1f, cardW * 0.35f));
+          v.setAlpha(radioModeActive ? frac : (1f - frac * 0.85f));
+          v.setTranslationX(offsetX);
+        }
+      }
+    }
+
+    if (radioPagePanelView != null) {
+      if (!radioModeActive && Math.abs(dragDx) < dp(8)) {
+        radioPagePanelView.setVisibility(View.GONE);
+        radioPagePanelView.setAlpha(0f);
+        radioPagePanelView.setTranslationX(cardW * 0.35f);
+      } else {
+        radioPagePanelView.setVisibility(View.VISIBLE);
+        float frac = Math.min(1f, Math.abs(offsetX) / Math.max(1f, cardW * 0.35f));
+        radioPagePanelView.setAlpha(radioModeActive ? (1f - frac * 0.3f) : frac);
+        radioPagePanelView.setTranslationX(radioModeActive ? (clampedDrag * 0.4f) : (cardW * 0.35f + clampedDrag * 0.6f));
+      }
+    }
+  }
+
+  void animatePageTransition(final boolean targetRadio) {
+    radioModeActive = targetRadio;
+    getSharedPreferences("home", MODE_PRIVATE).edit().putBoolean("media_radio_mode", targetRadio).apply();
     lastBadgeKey = "";
     updateModeDotsVisual();
     if (musicModeHeaderTv != null) {
-      musicModeHeaderTv.setText(isRadio ? "RADYO" : "MÜZİK");
+      musicModeHeaderTv.setText(targetRadio ? "RADYO" : "MÜZİK");
     }
     refreshMusicAppBadge();
+    applyPageVisualState(0f);
+    if (radioPagePanelView != null) {
+      radioPagePanelView.animate().cancel();
+      if (targetRadio) {
+        radioPagePanelView.setVisibility(View.VISIBLE);
+        radioPagePanelView.setAlpha(0.35f);
+        radioPagePanelView.setTranslationX(dp(36));
+        radioPagePanelView.animate().translationX(0f).alpha(1f).setDuration(180).start();
+      } else {
+        radioPagePanelView.animate().translationX(dp(36)).alpha(0f).setDuration(150)
+            .withEndAction(() -> {
+              if (!radioModeActive && radioPagePanelView != null) {
+                radioPagePanelView.setVisibility(View.GONE);
+              }
+            }).start();
+      }
+    }
+  }
+
+  void setRadioMode(boolean isRadio, boolean showToast) {
+    mediaSwipeSuppressClicksUntilMs = SystemClock.uptimeMillis() + 850L;
+    animatePageTransition(isRadio);
     if (showToast) {
-      Toast.makeText(this, isRadio ? "Radyo modu" : "Müzik modu", Toast.LENGTH_SHORT).show();
+      Toast.makeText(this, isRadio ? "Radyo sayfası" : "Müzik sayfası", Toast.LENGTH_SHORT).show();
     }
   }
 
@@ -798,52 +862,68 @@ def inject_trip_reset_hooks(src: str) -> str:
     if (musicModeHeaderTv != null) {
       musicModeHeaderTv.setText(radioModeActive ? "RADYO" : "MÜZİK");
     }
-    String pkg = sp.getString(activePkgKey(), null);
-    String act = sp.getString(activeActKey(), null);
-    String label = sp.getString(activeLabelKey(), null);
+    String mPkg = sp.getString("music_app_pkg", null);
+    String mAct = sp.getString("music_app_act", null);
+    String mLabel = sp.getString("music_app_label", null);
+    String rPkg = sp.getString("radio_app_pkg", null);
+    String rLabel = sp.getString("radio_app_label", null);
+
+    String pkg = radioModeActive ? rPkg : mPkg;
+    String label = radioModeActive ? rLabel : mLabel;
     String curKey = (radioModeActive ? "R:" : "M:") + (pkg == null ? "" : pkg) + "|" + (label == null ? "" : label);
 
-    if (pkg == null || pkg.isEmpty()) {
-      if (musicAppBadgeTv != null) {
-        musicAppBadgeTv.setText(radioModeActive ? "Radyo seçilmedi" : "Müzik seçilmedi");
-        musicAppBadgeTv.setTextColor(0xFF94A3B8);
-        musicAppBadgeTv.setVisibility(View.VISIBLE);
-      }
-      if (musicAppPickerBtnTv != null) {
-        musicAppPickerBtnTv.setText("Seç ▾");
-      }
-      return;
-    }
-
-    if (curKey.equals(lastBadgeKey)) {
-      if (musicAppBadgeTv != null && musicAppBadgeTv.getVisibility() != View.VISIBLE) {
-        musicAppBadgeTv.setVisibility(View.VISIBLE);
-      }
-      return;
-    }
-    lastBadgeKey = curKey;
-    if (!radioModeActive) {
-      syncMusicAppIntoNativeSlot(pkg, act, label);
-    }
     PackageManager pm = getPackageManager();
     String appName = label;
     Drawable ic = null;
-    try {
-      android.content.pm.ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
-      if (appName == null || appName.isEmpty()) appName = String.valueOf(pm.getApplicationLabel(ai));
-      ic = pm.getApplicationIcon(ai);
-    } catch (Exception ignored) {}
+    if (pkg != null && !pkg.isEmpty()) {
+      try {
+        android.content.pm.ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+        if (appName == null || appName.isEmpty()) appName = String.valueOf(pm.getApplicationLabel(ai));
+        ic = pm.getApplicationIcon(ai);
+      } catch (Exception ignored) {}
+    }
 
-    if (musicAppBadgeTv != null && appName != null && !appName.isEmpty()) {
-      musicAppBadgeTv.setText(appName);
-      musicAppBadgeTv.setTextColor(radioModeActive ? 0xFFFBBF24 : 0xFF38BDF8);
-      musicAppBadgeTv.setVisibility(View.VISIBLE);
+    if (radioPageTitleTv != null) {
+      radioPageTitleTv.setText(appName != null && !appName.isEmpty() ? appName : "Radyo seçilmedi");
     }
-    if (musicAppPickerBtnTv != null && appName != null && !appName.isEmpty()) {
-      String shortName = appName.length() > 10 ? appName.substring(0, 9) + "…" : appName;
-      musicAppPickerBtnTv.setText(shortName + " ▾");
+    if (radioPageSubTv != null) {
+      radioPageSubTv.setText(appName != null && !appName.isEmpty()
+          ? "Dokun: radyoyu aç • Sola/Sağa çek: Müzik"
+          : "Sağ üstten veya buradan radyo uygulaması seç");
     }
-    if (musicCoverArtIv != null && ic != null && (!hasActiveTrackInfo || radioModeActive) && musicCoverArtIv.getDrawable() == null) {
+    if (radioPageLaunchBtnTv != null) {
+      radioPageLaunchBtnTv.setText(appName != null && !appName.isEmpty() ? ("▶ " + appName + " Aç") : "Radyo Seç");
+    }
+
+    if (curKey.equals(lastBadgeKey)) {
+      return;
+    }
+    lastBadgeKey = curKey;
+
+    if (mPkg != null && !mPkg.isEmpty()) {
+      syncMusicAppIntoNativeSlot(mPkg, mAct, mLabel);
+    }
+
+    if (musicAppBadgeTv != null) {
+      if (!radioModeActive) {
+        musicAppBadgeTv.setText(appName != null && !appName.isEmpty() ? appName : "Müzik seçilmedi");
+        musicAppBadgeTv.setTextColor(appName != null && !appName.isEmpty() ? 0xFF38BDF8 : 0xFF94A3B8);
+        musicAppBadgeTv.setVisibility(View.VISIBLE);
+      } else {
+        musicAppBadgeTv.setVisibility(View.GONE);
+      }
+    }
+
+    if (musicAppPickerBtnTv != null) {
+      if (appName != null && !appName.isEmpty()) {
+        String shortName = appName.length() > 10 ? appName.substring(0, 9) + "…" : appName;
+        musicAppPickerBtnTv.setText(shortName + " ▾");
+      } else {
+        musicAppPickerBtnTv.setText("Seç ▾");
+      }
+    }
+
+    if (!radioModeActive && musicCoverArtIv != null && ic != null && !hasActiveTrackInfo && musicCoverArtIv.getDrawable() == null) {
       musicCoverArtIv.clearColorFilter();
       musicCoverArtIv.setPadding(dp(14), dp(14), dp(14), dp(14));
       musicCoverArtIv.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -957,7 +1037,8 @@ def inject_trip_reset_hooks(src: str) -> str:
     View cur = v;
     while (cur != null) {
       if (cur == musicAppBadgeTv || cur == musicCoverArtIv || cur == musicModeHeaderTv
-          || cur == musicAppPickerBtnTv || cur == modeDotMusicView || cur == modeDotRadioView || cur == modeDotsRowView) return true;
+          || cur == musicAppPickerBtnTv || cur == modeDotMusicView || cur == modeDotRadioView
+          || cur == modeDotsRowView || cur == radioPagePanelView) return true;
       if (cur instanceof android.view.ViewGroup) {
         android.view.ViewGroup vg = (android.view.ViewGroup) cur;
         for (int i = 0; i < vg.getChildCount(); i++) {
@@ -980,53 +1061,80 @@ def inject_trip_reset_hooks(src: str) -> str:
     return false;
   }
 
-  boolean processCardHorizontalSwipe(android.view.MotionEvent ev) {
+  boolean handleCardTouchStream(android.view.MotionEvent ev) {
     switch (ev.getActionMasked()) {
       case android.view.MotionEvent.ACTION_DOWN:
-        swipeStartX = ev.getX();
-        swipeStartY = ev.getY();
-        swipeHandled = false;
+        swipeStartX = ev.getRawX();
+        swipeStartY = ev.getRawY();
+        swipeLastDx = 0f;
+        swipeDragging = false;
         return false;
-      case android.view.MotionEvent.ACTION_MOVE:
-        if (!swipeHandled) {
-          float dx = ev.getX() - swipeStartX;
-          float dy = ev.getY() - swipeStartY;
-          if (Math.abs(dx) > dp(48) && Math.abs(dx) > Math.abs(dy) * 1.45f) {
-            swipeHandled = true;
-            mediaSwipeSuppressClicksUntilMs = SystemClock.uptimeMillis() + 850L;
-            setRadioMode(dx < 0f, true);
-            return true;
+      case android.view.MotionEvent.ACTION_MOVE: {
+        float dx = ev.getRawX() - swipeStartX;
+        float dy = ev.getRawY() - swipeStartY;
+        swipeLastDx = dx;
+        if (!swipeDragging && Math.abs(dx) > dp(24) && Math.abs(dx) > Math.abs(dy) * 1.25f) {
+          swipeDragging = true;
+          mediaSwipeSuppressClicksUntilMs = SystemClock.uptimeMillis() + 1000L;
+          if (activeMediaCardRoot != null) {
+            activeMediaCardRoot.requestDisallowInterceptTouchEvent(true);
           }
         }
-        return swipeHandled;
-      case android.view.MotionEvent.ACTION_UP:
-      case android.view.MotionEvent.ACTION_CANCEL:
-        boolean wasSwipe = swipeHandled;
-        if (wasSwipe) {
-          mediaSwipeSuppressClicksUntilMs = SystemClock.uptimeMillis() + 850L;
+        if (swipeDragging) {
+          mediaSwipeSuppressClicksUntilMs = SystemClock.uptimeMillis() + 1000L;
+          applyPageVisualState(dx);
+          return true;
         }
-        swipeHandled = false;
-        return wasSwipe;
+        return false;
+      }
+      case android.view.MotionEvent.ACTION_UP:
+      case android.view.MotionEvent.ACTION_CANCEL: {
+        boolean wasDragging = swipeDragging;
+        float finalDx = swipeLastDx;
+        swipeDragging = false;
+        swipeLastDx = 0f;
+        if (wasDragging) {
+          mediaSwipeSuppressClicksUntilMs = SystemClock.uptimeMillis() + 1000L;
+          if (Math.abs(finalDx) > dp(44)) {
+            setRadioMode(finalDx < 0f, true);
+          } else {
+            applyPageVisualState(0f);
+          }
+          return true;
+        }
+        return false;
+      }
       default:
         return false;
     }
   }
 
+  void installSwipeInterceptorOnViewGroup(ViewGroup vg) {
+    if (vg == null || isInsideSideDock(vg)) return;
+    if ("pager_group_bound".equals(vg.getTag())) return;
+    vg.setTag("pager_group_bound");
+    vg.setOnTouchListener((v, ev) -> handleCardTouchStream(ev));
+  }
+
   void attachSwipeAndPickerToCardContainer(View container) {
     if (container == null || isInsideSideDock(container)) return;
-    if ("swipe_bound".equals(container.getTag())) return;
-    container.setTag("swipe_bound");
-    container.setOnTouchListener((v, ev) -> processCardHorizontalSwipe(ev));
     if (container instanceof ViewGroup) {
+      installSwipeInterceptorOnViewGroup((ViewGroup) container);
       ViewGroup vg = (ViewGroup) container;
-      vg.setOnHierarchyChangeListener(new ViewGroup.OnHierarchyChangeListener() {
-        @Override public void onChildViewAdded(View parent, View child) {
-          if (!isSwipeClickBlocked()) {
-            bindMusicPickerIfCandidate(child);
+      for (int i = 0; i < vg.getChildCount(); i++) {
+        View child = vg.getChildAt(i);
+        if (child != modeDotsRowView && child != musicAppPickerBtnTv && child != radioPagePanelView) {
+          if (!musicOnlyViews.contains(child)) {
+            musicOnlyViews.add(child);
+          }
+          if (child instanceof ViewGroup) {
+            installSwipeInterceptorOnViewGroup((ViewGroup) child);
           }
         }
-        @Override public void onChildViewRemoved(View parent, View child) {}
-      });
+      }
+      applyPageVisualState(0f);
+    } else {
+      container.setOnTouchListener((v, ev) -> handleCardTouchStream(ev));
     }
   }
 
@@ -1168,7 +1276,86 @@ def inject_trip_reset_hooks(src: str) -> str:
     return best;
   }
 
+  void ensureRadioPageView() {
+    if (radioPagePanelView != null) return;
+    LinearLayout panel = new LinearLayout(this);
+    panel.setOrientation(LinearLayout.VERTICAL);
+    panel.setGravity(Gravity.CENTER);
+    panel.setPadding(dp(18), dp(28), dp(18), dp(18));
+    panel.setVisibility(View.GONE);
+
+    TextView badge = new TextView(this);
+    badge.setText("SAYFA 2 • RADYO");
+    badge.setTextColor(0xFFFBBF24);
+    badge.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f);
+    badge.setTypeface(badge.getTypeface(), android.graphics.Typeface.BOLD);
+    badge.setGravity(Gravity.CENTER);
+    panel.addView(badge, new LinearLayout.LayoutParams(-2, -2));
+
+    radioPageTitleTv = new TextView(this);
+    radioPageTitleTv.setText("Radyo seçilmedi");
+    radioPageTitleTv.setTextColor(0xFFFFFFFF);
+    radioPageTitleTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 20f);
+    radioPageTitleTv.setTypeface(radioPageTitleTv.getTypeface(), android.graphics.Typeface.BOLD);
+    radioPageTitleTv.setGravity(Gravity.CENTER);
+    radioPageTitleTv.setSingleLine(true);
+    LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, -2);
+    tlp.topMargin = dp(12);
+    panel.addView(radioPageTitleTv, tlp);
+
+    radioPageSubTv = new TextView(this);
+    radioPageSubTv.setText("Dokun: radyoyu aç • Sola/Sağa çek: Müzik");
+    radioPageSubTv.setTextColor(0xFFCBD5E1);
+    radioPageSubTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f);
+    radioPageSubTv.setGravity(Gravity.CENTER);
+    LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
+    slp.topMargin = dp(6);
+    panel.addView(radioPageSubTv, slp);
+
+    radioPageLaunchBtnTv = new TextView(this);
+    radioPageLaunchBtnTv.setText("Radyo Seç");
+    radioPageLaunchBtnTv.setTextColor(0xFFFFFFFF);
+    radioPageLaunchBtnTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f);
+    radioPageLaunchBtnTv.setTypeface(radioPageLaunchBtnTv.getTypeface(), android.graphics.Typeface.BOLD);
+    radioPageLaunchBtnTv.setGravity(Gravity.CENTER);
+    radioPageLaunchBtnTv.setPadding(dp(18), dp(10), dp(18), dp(10));
+    GradientDrawable bbg = new GradientDrawable();
+    bbg.setColor(0xCC92400E);
+    bbg.setCornerRadius(dp(14));
+    bbg.setStroke(dp(1), 0xFFFBBF24);
+    radioPageLaunchBtnTv.setBackground(bbg);
+    press(radioPageLaunchBtnTv);
+    radioPageLaunchBtnTv.setOnClickListener(v -> {
+      if (isSwipeClickBlocked()) return;
+      android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
+      String rPkg = sp.getString("radio_app_pkg", null);
+      String rAct = sp.getString("radio_app_act", null);
+      if (rPkg != null && !rPkg.isEmpty() && open(rPkg, rAct)) return;
+      openMusicAppPicker();
+    });
+    radioPageLaunchBtnTv.setOnLongClickListener(v -> {
+      if (!isSwipeClickBlocked()) openMusicAppPicker();
+      return true;
+    });
+    LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, -2);
+    blp.topMargin = dp(16);
+    panel.addView(radioPageLaunchBtnTv, blp);
+
+    panel.setOnClickListener(v -> {
+      if (isSwipeClickBlocked()) return;
+      android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
+      String rPkg = sp.getString("radio_app_pkg", null);
+      String rAct = sp.getString("radio_app_act", null);
+      if (rPkg != null && !rPkg.isEmpty() && open(rPkg, rAct)) return;
+      openMusicAppPicker();
+    });
+    panel.setOnTouchListener((v, ev) -> handleCardTouchStream(ev));
+
+    radioPagePanelView = panel;
+  }
+
   void ensureMediaCardTopControls(View anyMediaChild) {
+    ensureRadioPageView();
     if (modeDotMusicView == null || modeDotRadioView == null) {
       LinearLayout dotsRow = new LinearLayout(this);
       dotsRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -1176,7 +1363,7 @@ def inject_trip_reset_hooks(src: str) -> str:
       dotsRow.setPadding(dp(8), dp(3), dp(8), dp(3));
 
       modeDotMusicView = new View(this);
-      LinearLayout.LayoutParams d1 = new LinearLayout.LayoutParams(dp(12), dp(6));
+      LinearLayout.LayoutParams d1 = new LinearLayout.LayoutParams(dp(14), dp(6));
       d1.rightMargin = dp(5);
       dotsRow.addView(modeDotMusicView, d1);
 
@@ -1210,6 +1397,7 @@ def inject_trip_reset_hooks(src: str) -> str:
 
     ViewGroup cardRoot = findMediaCardRoot(anyMediaChild);
     if (cardRoot != null) {
+      activeMediaCardRoot = cardRoot;
       attachSwipeAndPickerToCardContainer(cardRoot);
       if (cardRoot instanceof FrameLayout) {
         if (modeDotsRowView.getParent() != cardRoot) {
@@ -1230,6 +1418,14 @@ def inject_trip_reset_hooks(src: str) -> str:
           btnLp.topMargin = dp(8);
           btnLp.rightMargin = dp(10);
           cardRoot.addView(musicAppPickerBtnTv, btnLp);
+        }
+        if (radioPagePanelView.getParent() != cardRoot) {
+          if (radioPagePanelView.getParent() instanceof ViewGroup) {
+            ((ViewGroup) radioPagePanelView.getParent()).removeView(radioPagePanelView);
+          }
+          FrameLayout.LayoutParams rLp = new FrameLayout.LayoutParams(-1, -1);
+          rLp.topMargin = dp(24);
+          cardRoot.addView(radioPagePanelView, rLp);
         }
       } else if (cardRoot instanceof LinearLayout) {
         LinearLayout llCard = (LinearLayout) cardRoot;
@@ -1252,7 +1448,14 @@ def inject_trip_reset_hooks(src: str) -> str:
           btnLp.rightMargin = dp(10);
           llCard.addView(musicAppPickerBtnTv, Math.min(1, llCard.getChildCount()), btnLp);
         }
+        if (radioPagePanelView.getParent() != llCard) {
+          if (radioPagePanelView.getParent() instanceof ViewGroup) {
+            ((ViewGroup) radioPagePanelView.getParent()).removeView(radioPagePanelView);
+          }
+          llCard.addView(radioPagePanelView, new LinearLayout.LayoutParams(-1, 0, 1f));
+        }
       }
+      applyPageVisualState(0f);
     }
   }
 
@@ -1264,7 +1467,7 @@ def inject_trip_reset_hooks(src: str) -> str:
     hasActiveTrackInfo = false;
     for (int i = 0; i < rootGroup.getChildCount(); i++) {
       View ch = rootGroup.getChildAt(i);
-      if (isInsideSideDock(ch)) continue;
+      if (isInsideSideDock(ch) || ch == radioPagePanelView) continue;
       if (ch instanceof TextView && ch != musicAppBadgeTv && ch != musicModeHeaderTv && ch != musicAppPickerBtnTv) {
         CharSequence cs = ((TextView) ch).getText();
         String s = cs == null ? "" : cs.toString().trim();
@@ -1282,7 +1485,7 @@ def inject_trip_reset_hooks(src: str) -> str:
 
     for (int i = 0; i < rootGroup.getChildCount(); i++) {
       View ch = rootGroup.getChildAt(i);
-      if (isInsideSideDock(ch)) continue;
+      if (isInsideSideDock(ch) || ch == radioPagePanelView) continue;
       if (ch instanceof android.view.ViewGroup) {
         android.view.ViewGroup.LayoutParams glp = ch.getLayoutParams();
         if (glp instanceof LinearLayout.LayoutParams && ch != quick && ch != winterCardView && isInsideMusicCardArea(ch)) {
@@ -1356,6 +1559,7 @@ def inject_trip_reset_hooks(src: str) -> str:
       }
     }
     refreshMusicAppBadge();
+    applyPageVisualState(0f);
   }
 
   void tuneTabletTripTypography(android.view.ViewGroup rootGroup) {
