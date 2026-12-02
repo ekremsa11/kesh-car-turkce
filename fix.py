@@ -1016,6 +1016,8 @@ def inject_home_features(src: str) -> str:
   void styleQuickTextsOnce(View v) {
     if (v instanceof ViewGroup) {
       ViewGroup vg = (ViewGroup) v;
+      vg.setClipChildren(true);
+      vg.setClipToPadding(true);
       for (int i = 0; i < vg.getChildCount(); i++) {
         styleQuickTextsOnce(vg.getChildAt(i));
       }
@@ -1026,8 +1028,8 @@ def inject_home_features(src: str) -> str:
       tv.setIncludeFontPadding(false);
       tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
       float spSize = tv.getTextSize() / getResources().getDisplayMetrics().scaledDensity;
-      if (spSize > 11.0f) {
-        tv.setTextSize(10.0f);
+      if (spSize > 11.5f) {
+        tv.setTextSize(10.5f);
       }
     }
   }
@@ -1042,9 +1044,11 @@ def inject_home_features(src: str) -> str:
     }
     if (quick != null) {
       rightColumnLockedOnce = true;
-      int fixedQuickH = dp(82);
+      int fixedQuickH = dp(88);
+      quick.setClipChildren(true);
+      quick.setClipToPadding(true);
       quick.setMinimumHeight(fixedQuickH);
-      quick.setPadding(dp(4), dp(2), dp(4), dp(2));
+      quick.setPadding(dp(6), dp(4), dp(6), dp(4));
       styleQuickTextsOnce(quick);
       ViewGroup.LayoutParams qlp = quick.getLayoutParams();
       if (qlp instanceof LinearLayout.LayoutParams) {
@@ -1643,6 +1647,20 @@ def inject_home_features(src: str) -> str:
   CarLightsOverlayView carLightsView;
   boolean carMoving;
 
+  void applyCarImageState(boolean moving) {
+    if (carImg == null) return;
+    carImg.setScaleX(1.0f);
+    carImg.setScaleY(1.0f);
+    carImg.setTranslationX(0f);
+    carImg.setTranslationY(0f);
+    if (new File(getFilesDir(), CAR_PHOTO).isFile()) return;
+    int resId = getResources().getIdentifier(moving ? "car_on" : "car_off", "drawable", getPackageName());
+    if (resId == 0) {
+      resId = getResources().getIdentifier(moving ? "car_off" : "car_on", "drawable", getPackageName());
+    }
+    carImg.setImageResource(resId != 0 ? resId : R.drawable.car_generic);
+  }
+
   void updateCarMotion(float mps) {
     float cleanMps = Math.max(0f, mps);
     smoothedSpeedMps += (cleanMps - smoothedSpeedMps) * 0.45f;
@@ -1654,27 +1672,21 @@ def inject_home_features(src: str) -> str:
     }
     if (carLightsView != null) {
       carLightsView.setLightsActive(moving, driveSpd);
+      carLightsView.setScaleX(1.0f);
+      carLightsView.setScaleY(1.0f);
+      carLightsView.setTranslationX(0f);
+      carLightsView.setTranslationY(0f);
     }
     if (carImg != null) {
       carImg.setLayerType(View.LAYER_TYPE_NONE, null);
-      if (moving != carMoving) {
+      if (moving != carMoving || carImg.getDrawable() == null) {
         carMoving = moving;
-        if (!new File(getFilesDir(), CAR_PHOTO).isFile()) {
-          int resId = getResources().getIdentifier(carMoving ? "car_on" : "car_off", "drawable", getPackageName());
-          carImg.setImageResource(resId != 0 ? resId : R.drawable.car_generic);
-        }
-      }
-      float speedRatio = Math.min(1f, driveSpd / 28f);
-      float accelDelta = (cleanMps - smoothedSpeedMps) * 0.004f;
-      float targetScale = 1.06f + speedRatio * 0.04f + Math.max(-0.02f, Math.min(0.025f, accelDelta));
-      float targetTy = dp(10) - speedRatio * dp(6) - Math.max(-dp(4), Math.min(dp(5), accelDelta * dp(80)));
-      carImg.setScaleX(targetScale);
-      carImg.setScaleY(targetScale);
-      carImg.setTranslationY(targetTy);
-      if (carLightsView != null) {
-        carLightsView.setScaleX(targetScale);
-        carLightsView.setScaleY(targetScale);
-        carLightsView.setTranslationY(targetTy);
+        applyCarImageState(moving);
+      } else {
+        carImg.setScaleX(1.0f);
+        carImg.setScaleY(1.0f);
+        carImg.setTranslationX(0f);
+        carImg.setTranslationY(0f);
       }
     }
   }
@@ -1707,24 +1719,24 @@ def inject_home_features(src: str) -> str:
       if (w <= 0 || h <= 0) return;
 
       float cx = w * 0.5f;
-      float lampY = h * 0.67f;
-      float leftLampX = cx - w * 0.145f;
-      float rightLampX = cx + w * 0.145f;
-      float intensity = Math.min(1f, 0.65f + (spdMps / 25f) * 0.35f);
-      int glowR = Math.round(dp(34f) * intensity);
+      float lampY = h * 0.615f;
+      float leftLampX = cx - w * 0.088f;
+      float rightLampX = cx + w * 0.088f;
+      float intensity = Math.min(1f, 0.70f + (spdMps / 25f) * 0.30f);
+      int glowR = Math.round(dp(24f) * intensity);
 
       for (float lx : new float[]{leftLampX, rightLampX}) {
         android.graphics.RadialGradient rg = new android.graphics.RadialGradient(
-            lx, lampY, Math.max(12, glowR),
-            new int[]{0xE6FF1E1E, 0x88FF0000, 0x00FF0000},
-            new float[]{0f, 0.55f, 1f},
+            lx, lampY, Math.max(10, glowR),
+            new int[]{0xD8FF2A1F, 0x70FF1E1E, 0x00FF0000},
+            new float[]{0f, 0.52f, 1f},
             android.graphics.Shader.TileMode.CLAMP
         );
         tailGlowPaint.setShader(rg);
         cv.drawCircle(lx, lampY, glowR, tailGlowPaint);
 
         tailLampPaint.setColor(0xFFFF3B30);
-        cv.drawRoundRect(lx - dp(10f), lampY - dp(5f), lx + dp(10f), lampY + dp(5f), dp(4f), dp(4f), tailLampPaint);
+        cv.drawRoundRect(lx - dp(7.5f), lampY - dp(3.8f), lx + dp(7.5f), lampY + dp(3.8f), dp(3f), dp(3f), tailLampPaint);
       }
     }
   }
@@ -1924,26 +1936,26 @@ def inject_home_features(src: str) -> str:
 
     void drawBackwardTaillightStreaks(Canvas cv, float cx, float topY, float botY, float tailStartY, float tailSpread, float effSpeed, float scrollPhase) {
       if (effSpeed <= 0.2f) return;
-      float stretchLen = dp(92f) + Math.min(dp(125f), effSpeed * dp(4.8f));
+      float stretchLen = dp(76f) + Math.min(dp(95f), effSpeed * dp(3.6f));
       float endY = Math.min(botY, tailStartY + stretchLen);
 
       for (int side : new int[]{-1, 1}) {
-        float laneX = cx + side * tailSpread * 0.42f;
+        float laneX = cx + side * tailSpread * 0.36f;
         android.graphics.LinearGradient wakeGrad = new android.graphics.LinearGradient(
             laneX, tailStartY, laneX, endY,
-            new int[]{0x99EF4444, 0x4DDC2626, 0x00991B1B},
-            new float[]{0f, 0.52f, 1f},
+            new int[]{0x77EF4444, 0x33DC2626, 0x00991B1B},
+            new float[]{0f, 0.55f, 1f},
             android.graphics.Shader.TileMode.CLAMP
         );
         tailWakePaint.setShader(wakeGrad);
-        cv.drawRect(laneX - dp(26f), tailStartY - dp(12f), laneX + dp(26f), endY, tailWakePaint);
+        cv.drawRect(laneX - dp(18f), tailStartY - dp(8f), laneX + dp(18f), endY, tailWakePaint);
 
-        for (int k = 0; k < 4; k++) {
-          float frac = ((k / 4f) + scrollPhase) % 1.0f;
-          float sy0 = tailStartY + (endY - tailStartY) * Math.max(0f, frac - 0.25f);
+        for (int k = 0; k < 3; k++) {
+          float frac = ((k / 3f) + scrollPhase) % 1.0f;
+          float sy0 = tailStartY + (endY - tailStartY) * Math.max(0f, frac - 0.22f);
           float sy1 = tailStartY + (endY - tailStartY) * frac;
-          float sx = laneX + (k - 1.5f) * dp(6.5f);
-          int a = (int) (Math.max(30f, (1f - frac) * 190f));
+          float sx = laneX + (k - 1f) * dp(5.5f);
+          int a = (int) (Math.max(24f, (1f - frac) * 165f));
           android.graphics.LinearGradient streakLg = new android.graphics.LinearGradient(
               sx, sy0, sx, sy1,
               new int[]{0x00EF4444, (a << 24) | 0xFF3B30},
@@ -1951,7 +1963,7 @@ def inject_home_features(src: str) -> str:
               android.graphics.Shader.TileMode.CLAMP
           );
           sideWhitePaint.setShader(streakLg);
-          sideWhitePaint.setStrokeWidth(dp(3.2f) - k * dp(0.45f));
+          sideWhitePaint.setStrokeWidth(dp(2.6f) - k * dp(0.35f));
           cv.drawLine(sx, sy0, sx, sy1, sideWhitePaint);
         }
       }
@@ -2094,7 +2106,7 @@ def inject_home_features(src: str) -> str:
     if "stage.addView(roadView" not in src:
         src = re.sub(
             r"([ \t]*)stage\.addView\(\s*carImg\b([^\n]*\);)",
-            r"\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));\n\1stage.addView(carImg\2\n\1carLightsView = new CarLightsOverlayView(this);\n\1stage.addView(carLightsView, new FrameLayout.LayoutParams(-1, -1));\n\1carImg.setLayerType(View.LAYER_TYPE_NONE, null);\n\1carImg.setScaleX(1.06f);\n\1carImg.setScaleY(1.06f);\n\1carImg.setTranslationY(dp(10));",
+            r"\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));\n\1stage.addView(carImg\2\n\1carLightsView = new CarLightsOverlayView(this);\n\1stage.addView(carLightsView, new FrameLayout.LayoutParams(-1, -1));\n\1carImg.setLayerType(View.LAYER_TYPE_NONE, null);\n\1applyCarImageState(false);",
             src,
             count=1,
         )
@@ -2155,7 +2167,7 @@ def inject_home_features(src: str) -> str:
         src = src[:m_bs.start()] + winter_widget_method + "\n  " + src[m_bs.start():]
         src = re.sub(
             r"right\.addView\(quick,\s*new LinearLayout\.LayoutParams\(-1,\s*dp\(\d+\)\)\);",
-            "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(82)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(74));\n    wlp.topMargin = dp(8);\n    right.addView(buildWinterWidget(), wlp);",
+            "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(88)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(74));\n    wlp.topMargin = dp(8);\n    right.addView(buildWinterWidget(), wlp);",
             src,
             count=1,
         )
