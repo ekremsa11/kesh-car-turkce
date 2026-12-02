@@ -123,6 +123,8 @@ TR_STRINGS = {
     "weather_thunderstorm": "Fırtına",
     "weather_showers": "Sağanak",
     "weather_rain": "Yağmurlu",
+    "weather_snow": "Karlı",
+    "weather_sleet": "Sulu Kar",
     "weather_drizzle": "Çiseleyen",
     "media_music": "MÜZİK",
     "media_playing": "ÇALIYOR • %1$s",
@@ -330,6 +332,7 @@ def inject_weather_fx_hooks(src: str) -> str:
   String cachedWeatherSub = "";
   String cachedWeatherVal = "";
   boolean restoringWeatherCache = false;
+  boolean normalizingWeatherText = false;
   long lastWeatherPersistMs = 0L;
 
   Double parseTemperatureCelsius() {
@@ -347,6 +350,41 @@ def inject_weather_fx_hooks(src: str) -> str:
       }
     }
     return null;
+  }
+
+  String normalizeWeatherConditionLabel(String raw) {
+    if (raw == null) return "";
+    String trimmed = raw.trim();
+    if (trimmed.isEmpty()) return "";
+    String low = trimmed.toLowerCase(java.util.Locale.ROOT);
+    if (low.contains("kar") || low.contains("snow") || low.contains("sleet") || low.contains("blizzard")) {
+      return low.contains("sulu") || low.contains("sleet") ? "Sulu Kar" : "Karlı";
+    }
+    if (low.contains("sağanak") || low.contains("shower")) {
+      return "Sağanak";
+    }
+    if (low.contains("yağmur") || low.contains("rain")) {
+      return "Yağmurlu";
+    }
+    if (low.contains("çise") || low.contains("drizzle")) {
+      return "Çiseleyen";
+    }
+    if (low.contains("fırtına") || low.contains("thunder")) {
+      return "Fırtına";
+    }
+    if (low.contains("sis") || low.contains("fog") || low.contains("mist")) {
+      return "Sisli";
+    }
+    if (low.contains("parçalı") || low.contains("partly")) {
+      return "Parçalı Bulutlu";
+    }
+    if (low.contains("kapalı") || low.contains("bulut") || low.contains("cloud") || low.contains("overcast")) {
+      return "Kapalı";
+    }
+    if (low.contains("açık") || low.contains("clear")) {
+      return "Açık";
+    }
+    return trimmed;
   }
 
   void refreshIcingAlertStatus() {
@@ -369,9 +407,9 @@ def inject_weather_fx_hooks(src: str) -> str:
   }
 
   void persistWeatherSnapshot() {
-    if (restoringWeatherCache) return;
+    if (restoringWeatherCache || normalizingWeatherText) return;
     long now = SystemClock.uptimeMillis();
-    if (now - lastWeatherPersistMs < 3000L) return;
+    if (now - lastWeatherPersistMs < 2000L) return;
     lastWeatherPersistMs = now;
     String s = (wSub != null && wSub.getText() != null) ? wSub.getText().toString().trim() : "";
     String v = (wVal != null && wVal.getText() != null) ? wVal.getText().toString().trim() : "";
@@ -398,7 +436,7 @@ def inject_weather_fx_hooks(src: str) -> str:
     String savedSub = sp.getString("sub", "");
     String savedVal = sp.getString("val", "");
     if ((savedSub == null || savedSub.isEmpty()) && (savedVal == null || savedVal.isEmpty())) return;
-    cachedWeatherSub = savedSub != null ? savedSub : "";
+    cachedWeatherSub = normalizeWeatherConditionLabel(savedSub != null ? savedSub : "");
     cachedWeatherVal = savedVal != null ? savedVal : "";
     restoringWeatherCache = true;
     try {
@@ -422,13 +460,13 @@ def inject_weather_fx_hooks(src: str) -> str:
   void syncWeatherIconKind(String s) {
     if (winterIconView != null) {
       int badgeBg = 0xFFF59E0B;
-      if (s.contains("kar") || s.contains("snow")) badgeBg = 0xFF38BDF8;
+      if (s.contains("kar") || s.contains("snow") || s.contains("sleet")) badgeBg = 0xFF38BDF8;
       else if (s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("fırtına") || s.contains("rain") || s.contains("drizzle") || s.contains("shower") || s.contains("thunder")) badgeBg = 0xFF0284C7;
       else if (s.contains("sis") || s.contains("fog") || s.contains("mist")) badgeBg = 0xFF64748B;
       else if (s.contains("bulut") || s.contains("kapalı") || s.contains("cloud") || s.contains("overcast")) badgeBg = 0xFF475569;
 
       String emoji = "☀️";
-      if (s.contains("kar") || s.contains("snow")) emoji = "❄️";
+      if (s.contains("kar") || s.contains("snow") || s.contains("sleet")) emoji = "❄️";
       else if (s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("fırtına") || s.contains("rain") || s.contains("drizzle") || s.contains("shower") || s.contains("thunder")) emoji = "🌧️";
       else if (s.contains("sis") || s.contains("fog") || s.contains("mist")) emoji = "🌫️";
       else if (s.contains("bulut") || s.contains("kapalı") || s.contains("cloud") || s.contains("overcast")) emoji = "☁️";
@@ -441,12 +479,23 @@ def inject_weather_fx_hooks(src: str) -> str:
   }
 
   void syncWeatherFxFromLabel(CharSequence label) {
-    String s = label == null ? "" : label.toString().toLowerCase(java.util.Locale.ROOT);
+    String raw = label == null ? "" : label.toString().trim();
+    String norm = normalizeWeatherConditionLabel(raw);
+    if (!normalizingWeatherText && wSub != null && !norm.isEmpty() && !norm.equals(raw)) {
+      normalizingWeatherText = true;
+      try {
+        wSub.setText(norm);
+      } finally {
+        normalizingWeatherText = false;
+      }
+      raw = norm;
+    }
+    String s = raw.toLowerCase(java.util.Locale.ROOT);
     syncWeatherIconKind(s);
     refreshIcingAlertStatus();
     if (roadView == null) return;
     int mode = RoadMotionView.FX_NONE;
-    if (s.contains("kar") || s.contains("snow")) {
+    if (s.contains("kar") || s.contains("snow") || s.contains("sleet")) {
       mode = RoadMotionView.FX_SNOW;
     } else if (s.contains("yağmur") || s.contains("sağanak") || s.contains("çise") || s.contains("fırtına") || s.contains("rain") || s.contains("drizzle") || s.contains("shower") || s.contains("thunder")) {
       mode = RoadMotionView.FX_RAIN;
@@ -551,7 +600,7 @@ def inject_trip_reset_hooks(src: str) -> str:
       ed.clear().apply();
       return;
     }
-    for (String fname : new String[]{"tripDist", "tripMeters"}) {
+    for (String fname : new String[]{"tripDist", "tripMeters", "tripKm", "distanceM", "distMeters"}) {
       try {
         java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
         f.setAccessible(true);
@@ -560,7 +609,7 @@ def inject_trip_reset_hooks(src: str) -> str:
         if (d > 0.0) ed.putString("f_" + fname, String.valueOf(d));
       } catch (Exception ignored) {}
     }
-    for (String fname : new String[]{"maxSpeedMps", "topSpeedMps"}) {
+    for (String fname : new String[]{"maxSpeedMps", "topSpeedMps", "topSpeedKmh", "maxSpeedKmh"}) {
       try {
         java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
         f.setAccessible(true);
@@ -569,7 +618,7 @@ def inject_trip_reset_hooks(src: str) -> str:
         if (fl > 0f) ed.putString("f_" + fname, String.valueOf(fl));
       } catch (Exception ignored) {}
     }
-    for (String fname : new String[]{"driveMs", "movingMs"}) {
+    for (String fname : new String[]{"driveMs", "movingMs", "tripMs", "elapsedMs"}) {
       try {
         java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
         f.setAccessible(true);
@@ -595,7 +644,7 @@ def inject_trip_reset_hooks(src: str) -> str:
     if (sp.getAll().isEmpty()) return;
     restoringTripState = true;
     try {
-      for (String fname : new String[]{"tripDist", "tripMeters"}) {
+      for (String fname : new String[]{"tripDist", "tripMeters", "tripKm", "distanceM", "distMeters"}) {
         String raw = sp.getString("f_" + fname, null);
         if (raw != null) {
           try {
@@ -607,7 +656,7 @@ def inject_trip_reset_hooks(src: str) -> str:
           } catch (Exception ignored) {}
         }
       }
-      for (String fname : new String[]{"maxSpeedMps", "topSpeedMps"}) {
+      for (String fname : new String[]{"maxSpeedMps", "topSpeedMps", "topSpeedKmh", "maxSpeedKmh"}) {
         String raw = sp.getString("f_" + fname, null);
         if (raw != null) {
           try {
@@ -619,7 +668,7 @@ def inject_trip_reset_hooks(src: str) -> str:
           } catch (Exception ignored) {}
         }
       }
-      for (String fname : new String[]{"driveMs", "movingMs"}) {
+      for (String fname : new String[]{"driveMs", "movingMs", "tripMs", "elapsedMs"}) {
         long saved = sp.getLong("f_" + fname, 0L);
         if (saved > 0L) {
           try {
@@ -642,47 +691,82 @@ def inject_trip_reset_hooks(src: str) -> str:
     }
   }
 
+  void zeroTripFieldsAndViews(ViewGroup rootGroup) {
+    saveTripStateToPrefs(true);
+    try {
+      getSharedPreferences("home", MODE_PRIVATE).edit()
+          .remove("trip_dist").remove("trip_meters").remove("trip_km")
+          .remove("top_speed").remove("max_speed").remove("drive_ms")
+          .remove("trip_start_ms").apply();
+    } catch (Exception ignored) {}
+
+    for (java.lang.reflect.Field f : Home.class.getDeclaredFields()) {
+      try {
+        f.setAccessible(true);
+        String n = f.getName().toLowerCase(java.util.Locale.ROOT);
+        if (n.contains("trip") || n.contains("topspeed") || n.contains("maxspeed")
+            || n.contains("drivems") || n.contains("movingms") || n.contains("elapsed")) {
+          if (n.contains("start")) {
+            if (f.getType() == long.class) f.setLong(this, System.currentTimeMillis());
+          } else if (f.getType() == double.class) {
+            f.setDouble(this, 0.0);
+          } else if (f.getType() == float.class) {
+            f.setFloat(this, 0f);
+          } else if (f.getType() == long.class) {
+            f.setLong(this, 0L);
+          } else if (f.getType() == int.class) {
+            f.setInt(this, 0);
+          }
+        }
+      } catch (Exception ignored) {}
+    }
+
+    for (String mname : new String[]{"resetTrip", "resetStats", "clearTrip", "showTrip", "showSpeed", "updateTrip"}) {
+      try {
+        java.lang.reflect.Method m = Home.class.getDeclaredMethod(mname);
+        m.setAccessible(true);
+        m.invoke(this);
+      } catch (Exception ignored) {}
+    }
+
+    if (rootGroup != null) {
+      zeroTripTextsRecursive(rootGroup);
+    }
+  }
+
+  void zeroTripTextsRecursive(ViewGroup vg) {
+    for (int i = 0; i < vg.getChildCount(); i++) {
+      View ch = vg.getChildAt(i);
+      if (ch instanceof TextView) {
+        TextView tv = (TextView) ch;
+        CharSequence cs = tv.getText();
+        String s = cs == null ? "" : cs.toString().trim();
+        if (s.startsWith("Başlangıç:")) {
+          String hhmm = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+              .format(new java.util.Date());
+          tv.setText("Başlangıç: " + hhmm);
+        } else if (s.matches("(?i)^\\d+(?:[.,]\\d+)?\\s*km(?:/h)?$")) {
+          tv.setText(s.toLowerCase(java.util.Locale.ROOT).endsWith("/h") ? "0 km/h" : "0 km");
+        } else if (s.matches("(?i)^\\d+(?:[.,]\\d+)?\\s*min$")) {
+          tv.setText("0 min");
+        } else if (s.matches("(?i)^\\d+(?:[.,]\\d+)?\\s*mph$")) {
+          tv.setText("0 mph");
+        }
+      } else if (ch instanceof ViewGroup) {
+        zeroTripTextsRecursive((ViewGroup) ch);
+      }
+    }
+  }
+
   void confirmResetTripStats() {
     AlertDialog d = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
         .setTitle(R.string.vehicle_data)
         .setMessage("Yolculuk, sürüş ve en yüksek hız verileri sıfırlansın mı?")
-        .setPositiveButton(R.string.save, (dlg, which) -> {
-          saveTripStateToPrefs(true);
-          for (String fname : new String[]{"tripDist", "tripMeters"}) {
-            try {
-              java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
-              f.setAccessible(true);
-              if (f.getType() == double.class) f.setDouble(this, 0.0);
-              else if (f.getType() == float.class) f.setFloat(this, 0f);
-            } catch (Exception ignored) {}
-          }
-          for (String fname : new String[]{"maxSpeedMps", "topSpeedMps"}) {
-            try {
-              java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
-              f.setAccessible(true);
-              if (f.getType() == float.class) f.setFloat(this, 0f);
-              else if (f.getType() == double.class) f.setDouble(this, 0.0);
-            } catch (Exception ignored) {}
-          }
-          try {
-            java.lang.reflect.Field fStart = Home.class.getDeclaredField("tripStartMs");
-            fStart.setAccessible(true);
-            if (fStart.getType() == long.class) fStart.setLong(this, System.currentTimeMillis());
-          } catch (Exception ignored) {}
-          for (String fname : new String[]{"driveMs", "movingMs"}) {
-            try {
-              java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
-              f.setAccessible(true);
-              if (f.getType() == long.class) f.setLong(this, 0L);
-            } catch (Exception ignored) {}
-          }
-          for (String mname : new String[]{"showTrip", "showSpeed"}) {
-            try {
-              java.lang.reflect.Method m = Home.class.getDeclaredMethod(mname);
-              m.setAccessible(true);
-              m.invoke(this);
-            } catch (Exception ignored) {}
-          }
+        .setPositiveButton("Sıfırla", (dlg, which) -> {
+          View content = findViewById(android.R.id.content);
+          ViewGroup vg = (content instanceof ViewGroup) ? (ViewGroup) content : null;
+          zeroTripFieldsAndViews(vg);
+          Toast.makeText(this, "Yolculuk verileri sıfırlandı", Toast.LENGTH_SHORT).show();
         })
         .setNegativeButton(R.string.cancel, null)
         .create();
@@ -1268,7 +1352,11 @@ def inject_trip_reset_hooks(src: str) -> str:
     ensureGlobalLayoutGuard();
     restoreTripStateFromPrefs();
     restoreWeatherSnapshotIfNeeded();
-    refreshIcingAlertStatus();
+    if (wSub != null) {
+      syncWeatherFxFromLabel(wSub.getText());
+    } else {
+      refreshIcingAlertStatus();
+    }
     saveTripStateToPrefs(false);
 
     String curSig = computePanelModeSignature();
@@ -1786,16 +1874,13 @@ def patch_home_java():
 
     final Paint roadFill = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint beamPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint curbWhite = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint curbSlate = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint curbBevel = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint centerDash = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint tailGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint neonTrailPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint horizonSpeedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint rainPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint snowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint fogPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Path roadPath = new Path();
-    final Path curbBlockPath = new Path();
     final java.util.Random rng = new java.util.Random(42L);
     final float[] px = new float[44];
     final float[] py = new float[44];
@@ -1810,17 +1895,11 @@ def patch_home_java():
     RoadMotionView(Context c) {
       super(c);
       setLayerType(View.LAYER_TYPE_NONE, null);
-      roadFill.setColor(0x58050914);
-      curbWhite.setColor(0xFFF8FAFC);
-      curbWhite.setStyle(Paint.Style.FILL);
-      curbSlate.setColor(0xF2334155);
-      curbSlate.setStyle(Paint.Style.FILL);
-      curbBevel.setColor(0xCC0F172A);
-      curbBevel.setStyle(Paint.Style.STROKE);
-      curbBevel.setStrokeCap(Paint.Cap.ROUND);
-      centerDash.setColor(0xFCFFFFFF);
-      centerDash.setStyle(Paint.Style.STROKE);
-      centerDash.setStrokeCap(Paint.Cap.ROUND);
+      roadFill.setStyle(Paint.Style.FILL);
+      beamPaint.setStyle(Paint.Style.FILL);
+      tailGlowPaint.setStyle(Paint.Style.FILL);
+      neonTrailPaint.setStyle(Paint.Style.STROKE);
+      neonTrailPaint.setStrokeCap(Paint.Cap.ROUND);
 
       horizonSpeedPaint.setColor(0xFFF8FAFC);
       horizonSpeedPaint.setTextAlign(Paint.Align.CENTER);
@@ -1846,7 +1925,7 @@ def patch_home_java():
 
     float roadPerspective(float t) {
       float c = Math.max(0f, Math.min(1f, t));
-      return c * c * 0.58f + c * 0.42f;
+      return c * c * 0.64f + c * 0.36f;
     }
 
     String getHorizonSpeedText() {
@@ -1865,46 +1944,37 @@ def patch_home_java():
       return Math.round(mps * 3.6f) + " km";
     }
 
-    void drawCurbSide(Canvas cv, float cx, float topY, float botY, float topHalf, float botHalf, int side, int segs, float scrollPhase) {
+    void drawSweepingNeonTrails(Canvas cv, float cx, float topY, float botY, float topHalf, float botHalf, int side, float scrollPhase) {
       float span = botY - topY;
-      for (int i = -1; i <= segs + 1; i++) {
-        float t0 = (i + scrollPhase) / (float) segs;
-        float t1 = (i + 1.0f + scrollPhase) / (float) segs;
-        float ct0 = Math.max(0f, Math.min(1f, t0));
-        float ct1 = Math.max(0f, Math.min(1f, t1));
-        if (ct1 <= ct0) continue;
-
-        float p0 = roadPerspective(ct0);
-        float p1 = roadPerspective(ct1);
+      int streakCount = 7;
+      for (int s = 0; s < streakCount; s++) {
+        float rawT = ((s / (float) streakCount) + scrollPhase) % 1.0f;
+        float tailT = Math.max(0f, rawT - (0.14f + 0.06f * (s % 3)));
+        float p0 = roadPerspective(tailT);
+        float p1 = roadPerspective(rawT);
 
         float y0 = topY + span * p0;
         float y1 = topY + span * p1;
-        float edge0 = cx + side * (topHalf + (botHalf - topHalf) * p0);
-        float edge1 = cx + side * (topHalf + (botHalf - topHalf) * p1);
 
-        float thick0 = dp(11f) + dp(20f) * p0;
-        float thick1 = dp(11f) + dp(20f) * p1;
-        float rise0 = dp(4f) + dp(7f) * p0;
-        float rise1 = dp(4f) + dp(7f) * p1;
+        float laneSpread = 0.76f + 0.24f * (s % 3);
+        float x0 = cx + side * (topHalf * laneSpread + (botHalf * laneSpread - topHalf * laneSpread) * p0);
+        float x1 = cx + side * (topHalf * laneSpread + (botHalf * laneSpread - topHalf * laneSpread) * p1);
 
-        float outer0 = edge0 + side * thick0;
-        float outer1 = edge1 + side * thick1;
+        int alphaHead = (int) (Math.min(220f, 55f + p1 * 165f));
+        int colorHead = (s % 2 == 0)
+            ? ((alphaHead << 24) | 0x38BDF8)
+            : ((alphaHead << 24) | 0xE0F2FE);
+        int colorTail = 0x0038BDF8;
 
-        curbBlockPath.reset();
-        curbBlockPath.moveTo(edge0, y0 - rise0);
-        curbBlockPath.lineTo(outer0, y0 - rise0);
-        curbBlockPath.lineTo(outer1, y1 - rise1);
-        curbBlockPath.lineTo(edge1, y1 - rise1);
-        curbBlockPath.close();
-
-        Paint p = (((i % 2) + 2) % 2 == 0) ? curbWhite : curbSlate;
-        cv.drawPath(curbBlockPath, p);
-
-        curbBevel.setStrokeWidth(Math.max(dp(1.8f), dp(3.0f) * p1));
-        cv.drawLine(edge0, y0 - rise0, edge1, y1 - rise1, curbBevel);
-        cv.drawLine(edge0, y0 - rise0, edge0, y0, curbBevel);
-        cv.drawLine(edge1, y1 - rise1, edge1, y1, curbBevel);
-        cv.drawLine(edge1, y1 - rise1, outer1, y1 - rise1, curbBevel);
+        android.graphics.LinearGradient lg = new android.graphics.LinearGradient(
+            x0, y0, x1, y1,
+            new int[]{colorTail, colorHead},
+            new float[]{0f, 1f},
+            android.graphics.Shader.TileMode.CLAMP
+        );
+        neonTrailPaint.setShader(lg);
+        neonTrailPaint.setStrokeWidth(Math.max(dp(1.6f), dp(2.2f) + dp(4.2f) * p1));
+        cv.drawLine(x0, y0, x1, y1, neonTrailPaint);
       }
     }
 
@@ -1936,9 +2006,9 @@ def patch_home_java():
       if (w <= 0 || h <= 0) return;
       float cx = w * 0.5f;
       float topY = dp(24f);
-      float botY = h * 0.90f;
-      float topHalf = w * 0.12f;
-      float botHalf = w * 0.48f;
+      float botY = h * 0.92f;
+      float topHalf = w * 0.14f;
+      float botHalf = w * 0.49f;
 
       long now = SystemClock.uptimeMillis();
       float dt = lastFrame > 0L ? Math.min(0.05f, (now - lastFrame) / 1000f) : 0.016f;
@@ -1950,44 +2020,58 @@ def patch_home_java():
       roadPath.lineTo(cx + botHalf, botY);
       roadPath.lineTo(cx - botHalf, botY);
       roadPath.close();
+
+      android.graphics.LinearGradient asphaltGrad = new android.graphics.LinearGradient(
+          cx, topY, cx, botY,
+          new int[]{0x181E1B4B, 0x66090D16, 0x99050816},
+          new float[]{0f, 0.55f, 1f},
+          android.graphics.Shader.TileMode.CLAMP
+      );
+      roadFill.setShader(asphaltGrad);
       cv.drawPath(roadPath, roadFill);
+
+      cv.save();
+      cv.clipPath(roadPath);
+
+      float glowBoost = (headlightGlow || speedMps > 0.6f) ? 1.25f : 0.85f;
+      float tailY = h * 0.66f;
+      float tailSpread = w * 0.22f;
+      android.graphics.RadialGradient tailLeft = new android.graphics.RadialGradient(
+          cx - tailSpread * 0.45f, tailY, w * 0.19f * glowBoost,
+          new int[]{0x66EF4444, 0x24DC2626, 0x00000000},
+          new float[]{0f, 0.55f, 1f},
+          android.graphics.Shader.TileMode.CLAMP
+      );
+      tailGlowPaint.setShader(tailLeft);
+      cv.drawRect(cx - w * 0.45f, tailY - dp(28f), cx, h * 0.86f, tailGlowPaint);
+
+      android.graphics.RadialGradient tailRight = new android.graphics.RadialGradient(
+          cx + tailSpread * 0.45f, tailY, w * 0.19f * glowBoost,
+          new int[]{0x66EF4444, 0x24DC2626, 0x00000000},
+          new float[]{0f, 0.55f, 1f},
+          android.graphics.Shader.TileMode.CLAMP
+      );
+      tailGlowPaint.setShader(tailRight);
+      cv.drawRect(cx, tailY - dp(28f), cx + w * 0.45f, h * 0.86f, tailGlowPaint);
 
       if (headlightGlow || speedMps > 0.6f) {
         float beamTop = topY + dp(2f);
-        float beamBot = h * 0.72f;
-        float beamRadius = w * 0.36f;
+        float beamBot = h * 0.58f;
+        float beamRadius = w * 0.34f;
         android.graphics.RadialGradient rg = new android.graphics.RadialGradient(
-            cx, beamTop + (beamBot - beamTop) * 0.22f, beamRadius,
-            new int[]{0x70FFF3C4, 0x34E0F2FE, 0x00000000},
+            cx, beamTop + (beamBot - beamTop) * 0.28f, beamRadius,
+            new int[]{0x587DD3FC, 0x2438BDF8, 0x00000000},
             new float[]{0f, 0.55f, 1f},
             android.graphics.Shader.TileMode.CLAMP
         );
         beamPaint.setShader(rg);
-        cv.save();
-        cv.clipPath(roadPath);
         cv.drawRect(cx - beamRadius, beamTop, cx + beamRadius, beamBot, beamPaint);
-        cv.restore();
       }
 
-      int segs = 6;
-      drawCurbSide(cv, cx, topY, botY, topHalf, botHalf, -1, segs, phase);
-      drawCurbSide(cv, cx, topY, botY, topHalf, botHalf, 1, segs, phase);
+      drawSweepingNeonTrails(cv, cx, topY, botY, topHalf, botHalf, -1, phase);
+      drawSweepingNeonTrails(cv, cx, topY, botY, topHalf, botHalf, 1, (phase + 0.45f) % 1.0f);
 
-      float span = botY - topY;
-      for (int i = -1; i <= segs + 1; i++) {
-        float t0 = (i + phase) / (float) segs;
-        float t1 = (i + 0.56f + phase) / (float) segs;
-        float ct0 = Math.max(0f, Math.min(1f, t0));
-        float ct1 = Math.max(0f, Math.min(1f, t1));
-        if (ct1 > ct0) {
-          float p0 = roadPerspective(ct0);
-          float p1 = roadPerspective(ct1);
-          float y0 = topY + span * p0;
-          float y1 = topY + span * p1;
-          centerDash.setStrokeWidth(dp(2.5f) + dp(3.5f) * p1);
-          cv.drawLine(cx, y0, cx, y1, centerDash);
-        }
-      }
+      cv.restore();
 
       String speedStr = getHorizonSpeedText();
       horizonSpeedPaint.setTextSize(dp(16f));
@@ -2037,7 +2121,7 @@ def patch_home_java():
 
       boolean animating = false;
       if (speedMps > 0.6f) {
-        float stepDelta = speedMps * 0.24f * dt;
+        float stepDelta = speedMps * 0.26f * dt;
         phase = (phase + stepDelta) % 1.0f;
         animating = true;
       }
