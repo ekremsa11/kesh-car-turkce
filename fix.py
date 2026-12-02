@@ -698,6 +698,11 @@ def inject_trip_reset_hooks(src: str) -> str:
   float swipeStartX = 0f;
   float swipeStartY = 0f;
   boolean swipeHandled = false;
+  long mediaSwipeSuppressClicksUntilMs = 0L;
+
+  boolean isSwipeClickBlocked() {
+    return swipeHandled || SystemClock.uptimeMillis() < mediaSwipeSuppressClicksUntilMs;
+  }
 
   boolean isRadioMode() {
     return radioModeActive;
@@ -732,6 +737,7 @@ def inject_trip_reset_hooks(src: str) -> str:
 
   void setRadioMode(boolean isRadio, boolean showToast) {
     radioModeActive = isRadio;
+    mediaSwipeSuppressClicksUntilMs = SystemClock.uptimeMillis() + 800L;
     getSharedPreferences("home", MODE_PRIVATE).edit().putBoolean("media_radio_mode", isRadio).apply();
     lastBadgeKey = "";
     updateModeDotsVisual();
@@ -740,7 +746,7 @@ def inject_trip_reset_hooks(src: str) -> str:
     }
     refreshMusicAppBadge();
     if (showToast) {
-      Toast.makeText(this, isRadio ? "Radyo" : "Müzik", Toast.LENGTH_SHORT).show();
+      Toast.makeText(this, isRadio ? "Radyo modu" : "Müzik modu", Toast.LENGTH_SHORT).show();
     }
   }
 
@@ -775,6 +781,7 @@ def inject_trip_reset_hooks(src: str) -> str:
   }
 
   void openSelectedOrPickMusicApp(boolean forcePicker) {
+    if (isSwipeClickBlocked()) return;
     android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
     String pkg = sp.getString(activePkgKey(), null);
     String act = sp.getString(activeActKey(), null);
@@ -847,6 +854,7 @@ def inject_trip_reset_hooks(src: str) -> str:
   }
 
   void openMusicAppPicker() {
+    if (isSwipeClickBlocked()) return;
     PackageManager pm = getPackageManager();
     Intent mainLauncher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
     List<ResolveInfo> all = pm.queryIntentActivities(mainLauncher, 0);
@@ -972,57 +980,74 @@ def inject_trip_reset_hooks(src: str) -> str:
     return false;
   }
 
+  boolean processCardHorizontalSwipe(android.view.MotionEvent ev) {
+    switch (ev.getActionMasked()) {
+      case android.view.MotionEvent.ACTION_DOWN:
+        swipeStartX = ev.getX();
+        swipeStartY = ev.getY();
+        swipeHandled = false;
+        return false;
+      case android.view.MotionEvent.ACTION_MOVE:
+        if (!swipeHandled) {
+          float dx = ev.getX() - swipeStartX;
+          float dy = ev.getY() - swipeStartY;
+          if (Math.abs(dx) > dp(48) && Math.abs(dx) > Math.abs(dy) * 1.45f) {
+            swipeHandled = true;
+            mediaSwipeSuppressClicksUntilMs = SystemClock.uptimeMillis() + 850L;
+            setRadioMode(dx < 0f, true);
+            return true;
+          }
+        }
+        return swipeHandled;
+      case android.view.MotionEvent.ACTION_UP:
+      case android.view.MotionEvent.ACTION_CANCEL:
+        boolean wasSwipe = swipeHandled;
+        if (wasSwipe) {
+          mediaSwipeSuppressClicksUntilMs = SystemClock.uptimeMillis() + 850L;
+        }
+        swipeHandled = false;
+        return wasSwipe;
+      default:
+        return false;
+    }
+  }
+
   void attachSwipeAndPickerToCardContainer(View container) {
     if (container == null || isInsideSideDock(container)) return;
     if ("swipe_bound".equals(container.getTag())) return;
     container.setTag("swipe_bound");
-    container.setOnTouchListener((v, ev) -> {
-      switch (ev.getActionMasked()) {
-        case android.view.MotionEvent.ACTION_DOWN:
-          swipeStartX = ev.getX();
-          swipeStartY = ev.getY();
-          swipeHandled = false;
-          return false;
-        case android.view.MotionEvent.ACTION_MOVE:
-          if (!swipeHandled) {
-            float dx = ev.getX() - swipeStartX;
-            float dy = ev.getY() - swipeStartY;
-            if (Math.abs(dx) > dp(42) && Math.abs(dx) > Math.abs(dy) * 1.35f) {
-              swipeHandled = true;
-              setRadioMode(dx < 0f, true);
-              return true;
-            }
+    container.setOnTouchListener((v, ev) -> processCardHorizontalSwipe(ev));
+    if (container instanceof ViewGroup) {
+      ViewGroup vg = (ViewGroup) container;
+      vg.setOnHierarchyChangeListener(new ViewGroup.OnHierarchyChangeListener() {
+        @Override public void onChildViewAdded(View parent, View child) {
+          if (!isSwipeClickBlocked()) {
+            bindMusicPickerIfCandidate(child);
           }
-          return false;
-        case android.view.MotionEvent.ACTION_UP:
-        case android.view.MotionEvent.ACTION_CANCEL:
-          boolean wasSwipe = swipeHandled;
-          swipeHandled = false;
-          return wasSwipe;
-        default:
-          return false;
-      }
-    });
+        }
+        @Override public void onChildViewRemoved(View parent, View child) {}
+      });
+    }
   }
 
   boolean bindMusicPickerIfCandidate(View v) {
     if (v == null || isInsideSideDock(v) || !isInsideMusicCardArea(v)) return false;
     if (v == musicAppPickerBtnTv) {
-      v.setOnClickListener(view -> openMusicAppPicker());
-      v.setOnLongClickListener(view -> { openMusicAppPicker(); return true; });
+      v.setOnClickListener(view -> { if (!isSwipeClickBlocked()) openMusicAppPicker(); });
+      v.setOnLongClickListener(view -> { if (!isSwipeClickBlocked()) openMusicAppPicker(); return true; });
       return true;
     }
     if (v == modeDotMusicView) {
-      v.setOnClickListener(view -> setRadioMode(false, true));
+      v.setOnClickListener(view -> { if (!isSwipeClickBlocked()) setRadioMode(false, true); });
       return true;
     }
     if (v == modeDotRadioView) {
-      v.setOnClickListener(view -> setRadioMode(true, true));
+      v.setOnClickListener(view -> { if (!isSwipeClickBlocked()) setRadioMode(true, true); });
       return true;
     }
     if (v == musicModeHeaderTv) {
-      v.setOnClickListener(view -> setRadioMode(!isRadioMode(), true));
-      v.setOnLongClickListener(view -> { openMusicAppPicker(); return true; });
+      v.setOnClickListener(view -> { if (!isSwipeClickBlocked()) setRadioMode(!isRadioMode(), true); });
+      v.setOnLongClickListener(view -> { if (!isSwipeClickBlocked()) openMusicAppPicker(); return true; });
       return true;
     }
     if (v instanceof android.widget.ImageButton || v instanceof android.widget.SeekBar) return false;
@@ -1031,8 +1056,8 @@ def inject_trip_reset_hooks(src: str) -> str:
       String s = cs == null ? "" : cs.toString().trim();
       if ("+".equals(s) || isTransportControlText(s)) return false;
     }
-    v.setOnClickListener(view -> openSelectedOrPickMusicApp(false));
-    v.setOnLongClickListener(view -> { openMusicAppPicker(); return true; });
+    v.setOnClickListener(view -> { if (!isSwipeClickBlocked()) openSelectedOrPickMusicApp(false); });
+    v.setOnLongClickListener(view -> { if (!isSwipeClickBlocked()) openMusicAppPicker(); return true; });
     return true;
   }
 
@@ -1282,7 +1307,7 @@ def inject_trip_reset_hooks(src: str) -> str:
           tv.setGravity(Gravity.CENTER);
           tv.setVisibility(View.VISIBLE);
           tv.setAlpha(1f);
-          tv.setOnLongClickListener(view -> { openMusicAppPicker(); return true; });
+          tv.setOnLongClickListener(view -> { if (!isSwipeClickBlocked()) openMusicAppPicker(); return true; });
         } else if (up.startsWith("MÜZİK") || up.startsWith("RADYO")) {
           ensureMediaCardTopControls(tv);
           if (tv.getParent() instanceof ViewGroup) {
