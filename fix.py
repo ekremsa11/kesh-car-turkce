@@ -154,10 +154,31 @@ PHRASE_REPLACEMENTS = {
     "Download": "İndir",
 }
 
+REQUIRED_PERMISSIONS = [
+    "android.permission.RECORD_AUDIO",
+    "android.permission.ACCESS_FINE_LOCATION",
+    "android.permission.ACCESS_COARSE_LOCATION",
+    "android.permission.INTERNET",
+    "android.permission.ACCESS_NETWORK_STATE",
+    "android.permission.WAKE_LOCK",
+]
+
 
 def to_android_xml_text(val: str) -> str:
     cleaned = val.replace("\\", "")
     return escape(cleaned, entities={"'": "\\'", '"': '\\"'})
+
+
+def inject_manifest_permissions(manifest_xml: str) -> str:
+    missing = [p for p in REQUIRED_PERMISSIONS if p not in manifest_xml]
+    if not missing:
+        return manifest_xml
+    perm_lines = "".join(f'    <uses-permission android:name="{p}" />\n' for p in missing)
+    if "<application" in manifest_xml:
+        return manifest_xml.replace("<application", perm_lines + "<application", 1)
+    if "</manifest>" in manifest_xml:
+        return manifest_xml.replace("</manifest>", perm_lines + "</manifest>", 1)
+    return manifest_xml
 
 
 def patch_app_branding_and_permissions():
@@ -177,24 +198,7 @@ def patch_app_branding_and_permissions():
                 new_txt,
             )
             if path.name == "AndroidManifest.xml":
-                needed_perms = [
-                    "android.permission.RECORD_AUDIO",
-                    "android.permission.ACCESS_FINE_LOCATION",
-                    "android.permission.ACCESS_COARSE_LOCATION",
-                    "android.permission.INTERNET",
-                    "android.permission.ACCESS_NETWORK_STATE",
-                    "android.permission.WAKE_LOCK",
-                ]
-                for perm in needed_perms:
-                    if perm not in new_txt:
-                        new_txt = new_txt.replace(
-                            "<manifest",
-                            f'<uses-permission android:name="{perm}" />\n<manifest',
-                            1,
-                        ) if "<manifest" in new_txt and "<application" in new_txt and new_txt.index(f'<uses-permission android:name="{perm}" />') if f'<uses-permission android:name="{perm}" />' in new_txt else -1 == -1 else new_txt
-                if "<application" in new_txt and "android.permission.RECORD_AUDIO" not in new_txt:
-                    insert_block = "".join(f'    <uses-permission android:name="{p}" />\n' for p in needed_perms if p not in new_txt)
-                    new_txt = new_txt.replace("<application", insert_block + "<application", 1)
+                new_txt = inject_manifest_permissions(new_txt)
             if new_txt != txt:
                 path.write_text(new_txt, encoding="utf-8")
 
@@ -369,8 +373,6 @@ def inject_home_features(src: str) -> str:
   TextView weatherRefreshBtnTv;
   View winterCardView;
   ImageView quickPlusIv;
-  ImageView musicCoverArtIv;
-  boolean hasActiveTrackInfo = false;
 
   final android.os.Handler lightUiHandler = new android.os.Handler(android.os.Looper.getMainLooper());
   final Runnable simMotionRunnable = new Runnable() {
@@ -2059,6 +2061,10 @@ def inject_home_features(src: str) -> str:
     lines = src.splitlines(keepends=True)
     out = []
     for line in lines:
+        if "go.setOnClickListener(" in line:
+            indent = re.match(r"^[ \t]*", line).group(0)
+            out.append(f"{indent}go.setOnClickListener(v -> openWhereToDialog());\n")
+            continue
         out.append(line)
         if "wSub.setText(" in line or "wSub.append(" in line:
             indent = re.match(r"^[ \t]*", line).group(0)
@@ -2078,10 +2084,6 @@ def inject_home_features(src: str) -> str:
             out.append(f"{indent}saveTripStateToPrefs(false);\n")
             out.append(f"{indent}updateLiveNavGuidance();\n")
             out.append(f"{indent}applyLightweightLayoutOnce(false);\n")
-        elif "go.setOnClickListener(" in line:
-            out.pop()
-            indent = re.match(r"^[ \t]*", line).group(0)
-            out.append(f"{indent}go.setOnClickListener(v -> openWhereToDialog());\n")
     src = "".join(out)
 
     if "protected void onCreate(" in src and "requestRuntimePermissionsOnce();" not in src:
@@ -2168,7 +2170,8 @@ def patch_map_limits():
         if "build" in path.parts or ".git" in path.parts:
             continue
         txt = path.read_text(encoding="utf-8", errors="ignore")
-        new_txt = re.sub(r"\b(MAX_TILES|maxTiles)\s*=\s*\d+", r"\1 = 250000", txt)
+        new_txt = txt
+        new_txt = re.sub(r"\b(MAX_TILES|maxTiles)\s*=\s*\d+", r"\1 = 250000", new_txt)
         new_txt = re.sub(r"\btiles\s*>\s*5000\b", "tiles > 120000", new_txt)
         new_txt = re.sub(r"\btiles\s*>\s*15000\b", "tiles > 250000", new_txt)
         new_txt = re.sub(r"\btiles\s*>\s*25000\b", "tiles > 250000", new_txt)
