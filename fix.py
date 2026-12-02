@@ -484,6 +484,7 @@ def inject_trip_reset_hooks(src: str) -> str:
   boolean tripRestoredOnce = false;
   boolean tabletLayoutInitialized = false;
   boolean layoutListenerAttached = false;
+  boolean rootTouchHookAttached = false;
   String lastPanelModeSignature = "";
   long lastTripSaveMs = 0L;
   long lastMediaTuneMs = 0L;
@@ -685,105 +686,6 @@ def inject_trip_reset_hooks(src: str) -> str:
     }
   }
 
-  class MediaSwipeInterceptorHost extends FrameLayout {
-    float localStartX = 0f;
-    float localStartY = 0f;
-    float localLastDx = 0f;
-    boolean localIntercepted = false;
-
-    MediaSwipeInterceptorHost(Context c) {
-      super(c);
-      setClickable(true);
-    }
-
-    @Override
-    public boolean onInterceptTouchEvent(android.view.MotionEvent ev) {
-      switch (ev.getActionMasked()) {
-        case android.view.MotionEvent.ACTION_DOWN:
-          localStartX = ev.getRawX();
-          localStartY = ev.getRawY();
-          localLastDx = 0f;
-          localIntercepted = false;
-          swipeStartX = ev.getRawX();
-          swipeStartY = ev.getRawY();
-          swipeLastDx = 0f;
-          swipeDragging = false;
-          return false;
-        case android.view.MotionEvent.ACTION_MOVE: {
-          float dx = ev.getRawX() - localStartX;
-          float dy = ev.getRawY() - localStartY;
-          localLastDx = dx;
-          swipeLastDx = dx;
-          if (Math.abs(dx) > dp(18) && Math.abs(dx) > Math.abs(dy) * 1.15f) {
-            localIntercepted = true;
-            swipeDragging = true;
-            mediaSwipeSuppressClicksUntilMs = SystemClock.uptimeMillis() + 1200L;
-            requestDisallowInterceptTouchEvent(true);
-            applyPageVisualState(dx);
-            return true;
-          }
-          return false;
-        }
-        case android.view.MotionEvent.ACTION_UP:
-        case android.view.MotionEvent.ACTION_CANCEL:
-          if (localIntercepted) {
-            mediaSwipeSuppressClicksUntilMs = SystemClock.uptimeMillis() + 1200L;
-            return true;
-          }
-          return false;
-        default:
-          return false;
-      }
-    }
-
-    @Override
-    public boolean onTouchEvent(android.view.MotionEvent ev) {
-      float dx = ev.getRawX() - localStartX;
-      localLastDx = dx;
-      swipeLastDx = dx;
-      switch (ev.getActionMasked()) {
-        case android.view.MotionEvent.ACTION_DOWN:
-          localStartX = ev.getRawX();
-          localStartY = ev.getRawY();
-          localIntercepted = true;
-          swipeDragging = true;
-          mediaSwipeSuppressClicksUntilMs = SystemClock.uptimeMillis() + 1200L;
-          return true;
-        case android.view.MotionEvent.ACTION_MOVE:
-          localIntercepted = true;
-          swipeDragging = true;
-          mediaSwipeSuppressClicksUntilMs = SystemClock.uptimeMillis() + 1200L;
-          applyPageVisualState(dx);
-          return true;
-        case android.view.MotionEvent.ACTION_UP:
-        case android.view.MotionEvent.ACTION_CANCEL: {
-          boolean wasInt = localIntercepted;
-          float finalDx = localLastDx;
-          localIntercepted = false;
-          swipeDragging = false;
-          localLastDx = 0f;
-          swipeLastDx = 0f;
-          if (wasInt) {
-            mediaSwipeSuppressClicksUntilMs = SystemClock.uptimeMillis() + 1200L;
-            if (Math.abs(finalDx) > dp(36)) {
-              setRadioMode(finalDx < 0f, true);
-            } else {
-              applyPageVisualState(0f);
-            }
-            return true;
-          }
-          return false;
-        }
-        default:
-          return wasSwipeActive();
-      }
-    }
-
-    boolean wasSwipeActive() {
-      return localIntercepted || swipeDragging;
-    }
-  }
-
   TextView musicModeHeaderTv;
   TextView musicAppPickerBtnTv;
   TextView musicAppBadgeTv;
@@ -796,7 +698,6 @@ def inject_trip_reset_hooks(src: str) -> str:
   View modeDotRadioView;
   View modeDotsRowView;
   ViewGroup activeMediaCardRoot;
-  MediaSwipeInterceptorHost mediaSwipeHost;
   final java.util.List<View> musicOnlyViews = new java.util.ArrayList<>();
   boolean hasActiveTrackInfo = false;
   boolean radioModeActive = false;
@@ -804,6 +705,7 @@ def inject_trip_reset_hooks(src: str) -> str:
   float swipeStartX = 0f;
   float swipeStartY = 0f;
   float swipeLastDx = 0f;
+  boolean swipeTrackingInCard = false;
   boolean swipeDragging = false;
   long mediaSwipeSuppressClicksUntilMs = 0L;
 
@@ -813,6 +715,108 @@ def inject_trip_reset_hooks(src: str) -> str:
 
   boolean isRadioMode() {
     return radioModeActive;
+  }
+
+  android.graphics.Rect getMediaCardScreenRect() {
+    if (activeMediaCardRoot != null && activeMediaCardRoot.getWidth() > 0 && activeMediaCardRoot.getHeight() > 0) {
+      android.graphics.Rect r = new android.graphics.Rect();
+      if (activeMediaCardRoot.getGlobalVisibleRect(r) && r.width() > dp(80) && r.height() > dp(80)) {
+        return r;
+      }
+    }
+    if (quick != null && quick.getParent() instanceof ViewGroup) {
+      ViewGroup rightCol = (ViewGroup) quick.getParent();
+      android.graphics.Rect rr = new android.graphics.Rect();
+      if (rightCol.getGlobalVisibleRect(rr)) {
+        int topY = rr.top + dp(156);
+        if (winterCardView != null && winterCardView.getBottom() > 0) {
+          android.graphics.Rect wr = new android.graphics.Rect();
+          if (winterCardView.getGlobalVisibleRect(wr)) {
+            topY = wr.bottom + dp(6);
+          }
+        }
+        return new android.graphics.Rect(rr.left + dp(4), topY, rr.right - dp(4), rr.bottom - dp(4));
+      }
+    }
+    return null;
+  }
+
+  boolean isPointInMediaCard(float rawX, float rawY) {
+    android.graphics.Rect r = getMediaCardScreenRect();
+    if (r == null) return false;
+    return rawX >= r.left && rawX <= r.right && rawY >= r.top && rawY <= r.bottom;
+  }
+
+  void cancelChildTouchesInCard(android.view.MotionEvent sourceEv) {
+    if (activeMediaCardRoot == null || sourceEv == null) return;
+    long now = SystemClock.uptimeMillis();
+    android.view.MotionEvent cancelEv = android.view.MotionEvent.obtain(
+        sourceEv.getDownTime(), now, android.view.MotionEvent.ACTION_CANCEL,
+        sourceEv.getX(), sourceEv.getY(), sourceEv.getMetaState());
+    activeMediaCardRoot.dispatchTouchEvent(cancelEv);
+    cancelEv.recycle();
+  }
+
+  @Override
+  public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+    float rx = ev.getRawX();
+    float ry = ev.getRawY();
+    switch (ev.getActionMasked()) {
+      case android.view.MotionEvent.ACTION_DOWN:
+        if (isPointInMediaCard(rx, ry)) {
+          swipeTrackingInCard = true;
+          swipeDragging = false;
+          swipeStartX = rx;
+          swipeStartY = ry;
+          swipeLastDx = 0f;
+        } else {
+          swipeTrackingInCard = false;
+          swipeDragging = false;
+        }
+        break;
+      case android.view.MotionEvent.ACTION_MOVE:
+        if (swipeTrackingInCard) {
+          float dx = rx - swipeStartX;
+          float dy = ry - swipeStartY;
+          swipeLastDx = dx;
+          if (!swipeDragging && Math.abs(dx) > dp(16) && Math.abs(dx) > Math.abs(dy) * 1.1f) {
+            swipeDragging = true;
+            mediaSwipeSuppressClicksUntilMs = SystemClock.uptimeMillis() + 1400L;
+            cancelChildTouchesInCard(ev);
+          }
+          if (swipeDragging) {
+            mediaSwipeSuppressClicksUntilMs = SystemClock.uptimeMillis() + 1400L;
+            applyPageVisualState(dx);
+            return true;
+          }
+        }
+        break;
+      case android.view.MotionEvent.ACTION_UP:
+      case android.view.MotionEvent.ACTION_CANCEL:
+        if (swipeTrackingInCard) {
+          boolean wasDrag = swipeDragging;
+          float finalDx = swipeLastDx;
+          swipeTrackingInCard = false;
+          swipeDragging = false;
+          swipeLastDx = 0f;
+          if (wasDrag) {
+            mediaSwipeSuppressClicksUntilMs = SystemClock.uptimeMillis() + 1400L;
+            if (Math.abs(finalDx) > dp(34)) {
+              setRadioMode(finalDx < 0f, true);
+            } else {
+              applyPageVisualState(0f);
+            }
+            return true;
+          }
+          if (SystemClock.uptimeMillis() < mediaSwipeSuppressClicksUntilMs) {
+            return true;
+          }
+        }
+        break;
+      default:
+        break;
+    }
+    return super.dispatchTouchEvent(ev);
   }
 
   void updateModeDotsVisual() {
@@ -843,13 +847,13 @@ def inject_trip_reset_hooks(src: str) -> str:
   }
 
   void applyPageVisualState(float dragDx) {
-    float cardW = (mediaSwipeHost != null && mediaSwipeHost.getWidth() > 0)
-        ? mediaSwipeHost.getWidth()
+    android.graphics.Rect r = getMediaCardScreenRect();
+    float cardW = (r != null && r.width() > 0) ? r.width()
         : ((activeMediaCardRoot != null && activeMediaCardRoot.getWidth() > 0) ? activeMediaCardRoot.getWidth() : dp(240));
     float clampedDrag = Math.max(-cardW * 0.55f, Math.min(cardW * 0.55f, dragDx));
 
     for (View v : musicOnlyViews) {
-      if (v != null && v != modeDotsRowView && v != musicAppPickerBtnTv && v != mediaSwipeHost) {
+      if (v != null && v != modeDotsRowView && v != musicAppPickerBtnTv) {
         if (radioModeActive && Math.abs(dragDx) < dp(6)) {
           v.setVisibility(View.GONE);
           v.setAlpha(0f);
@@ -900,7 +904,7 @@ def inject_trip_reset_hooks(src: str) -> str:
   }
 
   void setRadioMode(boolean isRadio, boolean showToast) {
-    mediaSwipeSuppressClicksUntilMs = SystemClock.uptimeMillis() + 1200L;
+    mediaSwipeSuppressClicksUntilMs = SystemClock.uptimeMillis() + 1400L;
     animatePageTransition(isRadio);
     if (showToast) {
       Toast.makeText(this, isRadio ? "Radyo sayfası" : "Müzik sayfası", Toast.LENGTH_SHORT).show();
@@ -1131,7 +1135,7 @@ def inject_trip_reset_hooks(src: str) -> str:
     while (cur != null) {
       if (cur == musicAppBadgeTv || cur == musicCoverArtIv || cur == musicModeHeaderTv
           || cur == musicAppPickerBtnTv || cur == modeDotMusicView || cur == modeDotRadioView
-          || cur == modeDotsRowView || cur == radioPagePanelView || cur == mediaSwipeHost) return true;
+          || cur == modeDotsRowView || cur == radioPagePanelView) return true;
       if (cur instanceof android.view.ViewGroup) {
         android.view.ViewGroup vg = (android.view.ViewGroup) cur;
         for (int i = 0; i < vg.getChildCount(); i++) {
@@ -1154,66 +1158,17 @@ def inject_trip_reset_hooks(src: str) -> str:
     return false;
   }
 
-  void wrapChildWithSwipeGuard(ViewGroup parent, View targetChild) {
-    if (parent == null || targetChild == null || targetChild == mediaSwipeHost
-        || targetChild == modeDotsRowView || targetChild == musicAppPickerBtnTv || targetChild == radioPagePanelView) {
-      return;
-    }
-    if ("guarded_child".equals(targetChild.getTag())) return;
-    targetChild.setTag("guarded_child");
-    if (!musicOnlyViews.contains(targetChild)) {
-      musicOnlyViews.add(targetChild);
-    }
-    if (targetChild instanceof ViewGroup) {
-      ViewGroup cg = (ViewGroup) targetChild;
-      for (int i = 0; i < cg.getChildCount(); i++) {
-        View grand = cg.getChildAt(i);
-        if (grand instanceof TextView || grand instanceof ImageView || grand instanceof android.widget.ImageButton) {
-          final View.OnClickListener origClick = grand.hasOnClickListeners() ? null : null;
-          grand.setOnTouchListener((v, ev) -> {
-            if (ev.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
-              swipeStartX = ev.getRawX();
-              swipeStartY = ev.getRawY();
-              swipeLastDx = 0f;
-              swipeDragging = false;
-            } else if (ev.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
-              float dx = ev.getRawX() - swipeStartX;
-              float dy = ev.getRawY() - swipeStartY;
-              swipeLastDx = dx;
-              if (Math.abs(dx) > dp(16) && Math.abs(dx) > Math.abs(dy) * 1.15f) {
-                swipeDragging = true;
-                mediaSwipeSuppressClicksUntilMs = SystemClock.uptimeMillis() + 1200L;
-                applyPageVisualState(dx);
-                return true;
-              }
-            } else if (ev.getActionMasked() == android.view.MotionEvent.ACTION_UP || ev.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
-              if (swipeDragging) {
-                float finalDx = swipeLastDx;
-                swipeDragging = false;
-                swipeLastDx = 0f;
-                mediaSwipeSuppressClicksUntilMs = SystemClock.uptimeMillis() + 1200L;
-                if (Math.abs(finalDx) > dp(36)) {
-                  setRadioMode(finalDx < 0f, true);
-                } else {
-                  applyPageVisualState(0f);
-                }
-                return true;
-              }
-            }
-            return false;
-          });
-        }
-      }
-    }
-  }
-
-  void attachSwipeAndPickerToCardContainer(View container) {
+  void registerCardChildrenForPaging(View container) {
     if (container == null || isInsideSideDock(container)) return;
     if (container instanceof ViewGroup) {
       ViewGroup vg = (ViewGroup) container;
       for (int i = 0; i < vg.getChildCount(); i++) {
         View child = vg.getChildAt(i);
-        wrapChildWithSwipeGuard(vg, child);
+        if (child != modeDotsRowView && child != musicAppPickerBtnTv && child != radioPagePanelView) {
+          if (!musicOnlyViews.contains(child)) {
+            musicOnlyViews.add(child);
+          }
+        }
       }
       applyPageVisualState(0f);
     }
@@ -1242,14 +1197,6 @@ def inject_trip_reset_hooks(src: str) -> str:
     if (v instanceof android.widget.SeekBar) return false;
     v.setOnClickListener(view -> {
       if (isSwipeClickBlocked()) return;
-      if (v instanceof TextView) {
-        CharSequence cs = ((TextView) v).getText();
-        String s = cs == null ? "" : cs.toString().trim();
-        if (isTransportControlText(s)) {
-          openSelectedOrPickMusicApp(false);
-          return;
-        }
-      }
       openSelectedOrPickMusicApp(false);
     });
     v.setOnLongClickListener(view -> { if (!isSwipeClickBlocked()) openMusicAppPicker(); return true; });
@@ -1344,23 +1291,20 @@ def inject_trip_reset_hooks(src: str) -> str:
 
   ViewGroup findMediaCardRoot(View fromView) {
     View cur = fromView;
-    ViewGroup best = null;
     while (cur != null && cur != quick && cur != winterCardView) {
-      if (cur instanceof ViewGroup && cur.getParent() instanceof ViewGroup) {
-        ViewGroup vg = (ViewGroup) cur;
-        ViewGroup pv = (ViewGroup) cur.getParent();
-        if (pv == quick || (pv.getParent() instanceof ViewGroup && vg.getWidth() > dp(160) && vg.getHeight() > dp(160))) {
-          best = vg;
-          break;
+      if (cur instanceof ViewGroup && cur.getParent() instanceof LinearLayout) {
+        ViewGroup parentLinear = (ViewGroup) cur.getParent();
+        if (parentLinear != quick) {
+          return (ViewGroup) cur;
         }
       }
       android.view.ViewParent vp = cur.getParent();
       cur = (vp instanceof View) ? (View) vp : null;
     }
-    if (best == null && fromView != null && fromView.getParent() instanceof ViewGroup) {
-      best = (ViewGroup) fromView.getParent();
+    if (fromView != null && fromView.getParent() instanceof ViewGroup) {
+      return (ViewGroup) fromView.getParent();
     }
-    return best;
+    return null;
   }
 
   void ensureRadioPageView() {
@@ -1484,7 +1428,7 @@ def inject_trip_reset_hooks(src: str) -> str:
     ViewGroup cardRoot = findMediaCardRoot(anyMediaChild);
     if (cardRoot != null) {
       activeMediaCardRoot = cardRoot;
-      attachSwipeAndPickerToCardContainer(cardRoot);
+      registerCardChildrenForPaging(cardRoot);
       if (cardRoot instanceof FrameLayout) {
         if (modeDotsRowView.getParent() != cardRoot) {
           if (modeDotsRowView.getParent() instanceof ViewGroup) {
@@ -1601,7 +1545,7 @@ def inject_trip_reset_hooks(src: str) -> str:
           ensureMediaCardTopControls(tv);
           if (tv.getParent() instanceof ViewGroup) {
             ViewGroup p = (ViewGroup) tv.getParent();
-            attachSwipeAndPickerToCardContainer(p);
+            registerCardChildrenForPaging(p);
             if (musicModeHeaderTv == null) {
               musicModeHeaderTv = tv;
               musicModeHeaderTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f);
