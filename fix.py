@@ -1877,11 +1877,10 @@ def patch_home_java():
     static final int FX_FOG = 3;
 
     final Paint roadFill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint beamPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint tailGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint tailWakePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint centerDashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint frostEdgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint neonTrailPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint outerReflectorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint horizonSpeedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint rainPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint snowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1890,11 +1889,11 @@ def patch_home_java():
     final Path frostLeftPath = new Path();
     final Path frostRightPath = new Path();
     final java.util.Random rng = new java.util.Random(42L);
-    final float[] px = new float[48];
-    final float[] py = new float[48];
-    final float[] pSpeed = new float[48];
-    final float[] pSize = new float[48];
-    final float[] pPhase = new float[48];
+    final float[] px = new float[52];
+    final float[] py = new float[52];
+    final float[] pSpeed = new float[52];
+    final float[] pSize = new float[52];
+    final float[] pPhase = new float[52];
     float phase = 0f, speedMps = 0f;
     int weatherMode = FX_NONE;
     boolean headlightGlow = false;
@@ -1905,23 +1904,22 @@ def patch_home_java():
       super(c);
       setLayerType(View.LAYER_TYPE_NONE, null);
       roadFill.setStyle(Paint.Style.FILL);
-      beamPaint.setStyle(Paint.Style.FILL);
-      tailGlowPaint.setStyle(Paint.Style.FILL);
+      tailWakePaint.setStyle(Paint.Style.FILL);
       centerDashPaint.setStyle(Paint.Style.STROKE);
       centerDashPaint.setStrokeCap(Paint.Cap.ROUND);
       frostEdgePaint.setStyle(Paint.Style.FILL);
-      neonTrailPaint.setStyle(Paint.Style.STROKE);
-      neonTrailPaint.setStrokeCap(Paint.Cap.ROUND);
+      outerReflectorPaint.setStyle(Paint.Style.STROKE);
+      outerReflectorPaint.setStrokeCap(Paint.Cap.ROUND);
 
       horizonSpeedPaint.setColor(0xFFF8FAFC);
       horizonSpeedPaint.setTextAlign(Paint.Align.CENTER);
       horizonSpeedPaint.setTypeface(android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD));
 
-      rainPaint.setColor(0x98BAE6FD);
+      rainPaint.setColor(0x9CBFE9FF);
       rainPaint.setStyle(Paint.Style.STROKE);
       rainPaint.setStrokeCap(Paint.Cap.ROUND);
 
-      snowPaint.setColor(0xE6FFFFFF);
+      snowPaint.setColor(0xEBFFFFFF);
       snowPaint.setStyle(Paint.Style.FILL);
 
       fogPaint.setStyle(Paint.Style.FILL);
@@ -1929,7 +1927,7 @@ def patch_home_java():
       for (int i = 0; i < px.length; i++) {
         px[i] = rng.nextFloat();
         py[i] = rng.nextFloat();
-        pSpeed[i] = 0.65f + rng.nextFloat() * 0.75f;
+        pSpeed[i] = 0.68f + rng.nextFloat() * 0.72f;
         pSize[i] = 0.65f + rng.nextFloat() * 0.7f;
         pPhase[i] = rng.nextFloat() * 6.2831853f;
       }
@@ -1938,6 +1936,10 @@ def patch_home_java():
     float roadPerspective(float t) {
       float c = Math.max(0f, Math.min(1f, t));
       return c * c * 0.64f + c * 0.36f;
+    }
+
+    float effectiveMotionSpeed() {
+      return Math.max(speedMps, Math.max(0f, lastMps));
     }
 
     String getHorizonSpeedText() {
@@ -1961,7 +1963,7 @@ def patch_home_java():
       int segs = 7;
       for (int i = -1; i <= segs + 1; i++) {
         float t0 = (i + scrollPhase) / (float) segs;
-        float t1 = (i + 0.54f + scrollPhase) / (float) segs;
+        float t1 = (i + 0.56f + scrollPhase) / (float) segs;
         float ct0 = Math.max(0f, Math.min(1f, t0));
         float ct1 = Math.max(0f, Math.min(1f, t1));
         if (ct1 <= ct0) continue;
@@ -1971,20 +1973,19 @@ def patch_home_java():
         float y0 = topY + span * p0;
         float y1 = topY + span * p1;
 
-        int alpha = (int) (Math.min(235f, 45f + p1 * 190f));
+        int alpha = (int) (Math.min(220f, 38f + p1 * 182f));
         int dashColor = icy
-            ? ((alpha << 24) | 0xE0F2FE)
+            ? ((alpha << 24) | 0xE2F1FF)
             : ((alpha << 24) | 0xF8FAFC);
         centerDashPaint.setColor(dashColor);
-        centerDashPaint.setStrokeWidth(Math.max(dp(1.8f), dp(2.2f) + dp(4.2f) * p1));
+        centerDashPaint.setStrokeWidth(Math.max(dp(1.8f), dp(2.2f) + dp(4.0f) * p1));
         cv.drawLine(cx, y0, cx, y1, centerDashPaint);
       }
     }
 
     void drawFrostAndSnowEdges(Canvas cv, float cx, float topY, float botY, float topHalf, float botHalf) {
-      if (!frostyRoad && weatherMode != FX_SNOW) return;
-      float bandTop = (weatherMode == FX_SNOW) ? dp(8f) : dp(10f);
-      float bandBot = (weatherMode == FX_SNOW) ? dp(26f) : dp(18f);
+      float bandTop = (weatherMode == FX_SNOW) ? dp(9f) : dp(7f);
+      float bandBot = (weatherMode == FX_SNOW) ? dp(28f) : dp(19f);
 
       frostLeftPath.reset();
       frostLeftPath.moveTo(cx - topHalf, topY);
@@ -2000,33 +2001,32 @@ def patch_home_java():
       frostRightPath.lineTo(cx + botHalf, botY);
       frostRightPath.close();
 
-      int edgeColor = (weatherMode == FX_SNOW) ? 0x66E2E8F0 : 0x4CCAE9FC;
+      int edgeColor = (weatherMode == FX_SNOW) ? 0x6EE2E8F0 : 0x52C8E8FF;
       frostEdgePaint.setColor(edgeColor);
       cv.drawPath(frostLeftPath, frostEdgePaint);
       cv.drawPath(frostRightPath, frostEdgePaint);
     }
 
-    void drawSweepingNeonTrails(Canvas cv, float cx, float topY, float botY, float topHalf, float botHalf, int side, float scrollPhase) {
+    void drawOuterEdgeReflectorTrails(Canvas cv, float cx, float topY, float botY, float topHalf, float botHalf, int side, float scrollPhase) {
       float span = botY - topY;
-      int streakCount = 8;
+      int streakCount = 7;
       for (int s = 0; s < streakCount; s++) {
         float rawT = ((s / (float) streakCount) + scrollPhase) % 1.0f;
-        float tailT = Math.max(0f, rawT - (0.16f + 0.06f * (s % 3)));
+        float tailT = Math.max(0f, rawT - (0.14f + 0.05f * (s % 2)));
         float p0 = roadPerspective(tailT);
         float p1 = roadPerspective(rawT);
 
         float y0 = topY + span * p0;
         float y1 = topY + span * p1;
 
-        float laneSpread = 0.78f + 0.24f * (s % 3);
-        float x0 = cx + side * (topHalf * laneSpread + (botHalf * laneSpread - topHalf * laneSpread) * p0);
-        float x1 = cx + side * (topHalf * laneSpread + (botHalf * laneSpread - topHalf * laneSpread) * p1);
+        float edgeOffset = (s % 2 == 0) ? 0.99f : 0.965f;
+        float x0 = cx + side * (topHalf * edgeOffset + (botHalf * edgeOffset - topHalf * edgeOffset) * p0);
+        float x1 = cx + side * (topHalf * edgeOffset + (botHalf * edgeOffset - topHalf * edgeOffset) * p1);
 
-        int alphaHead = (int) (Math.min(225f, 55f + p1 * 170f));
-        int colorHead = (s % 2 == 0)
-            ? ((alphaHead << 24) | 0x38BDF8)
-            : ((alphaHead << 24) | 0xE0F2FE);
-        int colorTail = 0x0038BDF8;
+        int alphaHead = (int) (Math.min(220f, 52f + p1 * 168f));
+        int rgb = (s % 2 == 0) ? 0xFFF8FAFC : 0xFFFACC15;
+        int colorHead = (alphaHead << 24) | rgb;
+        int colorTail = 0x00FACC15;
 
         android.graphics.LinearGradient lg = new android.graphics.LinearGradient(
             x0, y0, x1, y1,
@@ -2034,9 +2034,43 @@ def patch_home_java():
             new float[]{0f, 1f},
             android.graphics.Shader.TileMode.CLAMP
         );
-        neonTrailPaint.setShader(lg);
-        neonTrailPaint.setStrokeWidth(Math.max(dp(1.8f), dp(2.4f) + dp(4.4f) * p1));
-        cv.drawLine(x0, y0, x1, y1, neonTrailPaint);
+        outerReflectorPaint.setShader(lg);
+        outerReflectorPaint.setStrokeWidth(Math.max(dp(1.8f), dp(2.2f) + dp(4.0f) * p1));
+        cv.drawLine(x0, y0, x1, y1, outerReflectorPaint);
+      }
+    }
+
+    void drawBackwardTaillightStreaks(Canvas cv, float cx, float topY, float botY, float tailStartY, float tailSpread, float effSpeed, float scrollPhase) {
+      float stretchLen = dp(78f) + Math.min(dp(110f), effSpeed * dp(4.2f));
+      float endY = Math.min(botY, tailStartY + stretchLen);
+
+      for (int side : new int[]{-1, 1}) {
+        float laneX = cx + side * tailSpread * 0.42f;
+        android.graphics.LinearGradient wakeGrad = new android.graphics.LinearGradient(
+            laneX, tailStartY, laneX, endY,
+            new int[]{0x88EF4444, 0x44DC2626, 0x00991B1B},
+            new float[]{0f, 0.52f, 1f},
+            android.graphics.Shader.TileMode.CLAMP
+        );
+        tailWakePaint.setShader(wakeGrad);
+        cv.drawRect(laneX - dp(24f), tailStartY - dp(12f), laneX + dp(24f), endY, tailWakePaint);
+
+        for (int k = 0; k < 3; k++) {
+          float frac = ((k / 3f) + scrollPhase) % 1.0f;
+          float sy0 = tailStartY + (endY - tailStartY) * Math.max(0f, frac - 0.22f);
+          float sy1 = tailStartY + (endY - tailStartY) * frac;
+          float sx = laneX + (k - 1) * dp(7f);
+          int a = (int) (Math.max(25f, (1f - frac) * 165f));
+          android.graphics.LinearGradient streakLg = new android.graphics.LinearGradient(
+              sx, sy0, sx, sy1,
+              new int[]{0x00EF4444, (a << 24) | 0xFF3B30},
+              new float[]{0f, 1f},
+              android.graphics.Shader.TileMode.CLAMP
+          );
+          outerReflectorPaint.setShader(streakLg);
+          outerReflectorPaint.setStrokeWidth(dp(3.0f) - k * dp(0.5f));
+          cv.drawLine(sx, sy0, sx, sy1, outerReflectorPaint);
+        }
       }
     }
 
@@ -2083,6 +2117,9 @@ def patch_home_java():
       float dt = lastFrame > 0L ? Math.min(0.05f, (now - lastFrame) / 1000f) : 0.016f;
       lastFrame = now;
 
+      float effSpeed = effectiveMotionSpeed();
+      boolean drivingFast = effSpeed > 0.6f || headlightGlow;
+
       roadPath.reset();
       roadPath.moveTo(cx - topHalf, topY);
       roadPath.lineTo(cx + topHalf, topY);
@@ -2092,7 +2129,7 @@ def patch_home_java():
 
       android.graphics.LinearGradient asphaltGrad = new android.graphics.LinearGradient(
           cx, topY, cx, botY,
-          new int[]{0x221E1B4B, 0x74090D16, 0xA8050816},
+          new int[]{0x241E1B4B, 0x78090D16, 0xAD050816},
           new float[]{0f, 0.55f, 1f},
           android.graphics.Shader.TileMode.CLAMP
       );
@@ -2102,45 +2139,11 @@ def patch_home_java():
       cv.save();
       cv.clipPath(roadPath);
 
-      float glowBoost = (headlightGlow || speedMps > 0.6f) ? 1.3f : 0.92f;
-      float tailY = h * 0.66f;
-      float tailSpread = w * 0.22f;
-      android.graphics.RadialGradient tailLeft = new android.graphics.RadialGradient(
-          cx - tailSpread * 0.45f, tailY, w * 0.20f * glowBoost,
-          new int[]{0x78EF4444, 0x2EDC2626, 0x00000000},
-          new float[]{0f, 0.55f, 1f},
-          android.graphics.Shader.TileMode.CLAMP
-      );
-      tailGlowPaint.setShader(tailLeft);
-      cv.drawRect(cx - w * 0.45f, tailY - dp(28f), cx, h * 0.88f, tailGlowPaint);
-
-      android.graphics.RadialGradient tailRight = new android.graphics.RadialGradient(
-          cx + tailSpread * 0.45f, tailY, w * 0.20f * glowBoost,
-          new int[]{0x78EF4444, 0x2EDC2626, 0x00000000},
-          new float[]{0f, 0.55f, 1f},
-          android.graphics.Shader.TileMode.CLAMP
-      );
-      tailGlowPaint.setShader(tailRight);
-      cv.drawRect(cx, tailY - dp(28f), cx + w * 0.45f, h * 0.88f, tailGlowPaint);
-
-      if (headlightGlow || speedMps > 0.6f) {
-        float beamTop = topY + dp(2f);
-        float beamBot = h * 0.58f;
-        float beamRadius = w * 0.34f;
-        android.graphics.RadialGradient rg = new android.graphics.RadialGradient(
-            cx, beamTop + (beamBot - beamTop) * 0.28f, beamRadius,
-            new int[]{0x587DD3FC, 0x2438BDF8, 0x00000000},
-            new float[]{0f, 0.55f, 1f},
-            android.graphics.Shader.TileMode.CLAMP
-        );
-        beamPaint.setShader(rg);
-        cv.drawRect(cx - beamRadius, beamTop, cx + beamRadius, beamBot, beamPaint);
-      }
-
+      drawBackwardTaillightStreaks(cv, cx, topY, botY, h * 0.65f, w * 0.22f, drivingFast ? Math.max(effSpeed, 14f) : 8f, phase);
       drawCenterDashedLane(cv, cx, topY, botY, phase, frostyRoad || weatherMode == FX_SNOW);
       drawFrostAndSnowEdges(cv, cx, topY, botY, topHalf, botHalf);
-      drawSweepingNeonTrails(cv, cx, topY, botY, topHalf, botHalf, -1, phase);
-      drawSweepingNeonTrails(cv, cx, topY, botY, topHalf, botHalf, 1, (phase + 0.45f) % 1.0f);
+      drawOuterEdgeReflectorTrails(cv, cx, topY, botY, topHalf, botHalf, -1, phase);
+      drawOuterEdgeReflectorTrails(cv, cx, topY, botY, topHalf, botHalf, 1, (phase + 0.42f) % 1.0f);
 
       cv.restore();
 
@@ -2148,31 +2151,29 @@ def patch_home_java():
       horizonSpeedPaint.setTextSize(dp(16f));
       cv.drawText(speedStr, cx, dp(16f), horizonSpeedPaint);
 
-      if (weatherMode == FX_FOG || frostyRoad) {
-        int topMist = (weatherMode == FX_FOG) ? 0x44CBD5E1 : 0x24CBD5E1;
-        int midMist = (weatherMode == FX_FOG) ? 0x2A94A3B8 : 0x1494A3B8;
-        int botMist = (weatherMode == FX_FOG) ? 0x4CCBD5E1 : 0x28CBD5E1;
-        android.graphics.LinearGradient lg = new android.graphics.LinearGradient(
-            0f, 0f, 0f, h,
-            new int[]{topMist, midMist, botMist},
-            new float[]{0f, 0.55f, 1f},
-            android.graphics.Shader.TileMode.CLAMP
-        );
-        fogPaint.setShader(lg);
-        cv.drawRect(0f, 0f, w, h, fogPaint);
-      }
+      int topMist = (weatherMode == FX_FOG) ? 0x48CBD5E1 : 0x28CBD5E1;
+      int midMist = (weatherMode == FX_FOG) ? 0x2E94A3B8 : 0x1894A3B8;
+      int botMist = (weatherMode == FX_FOG) ? 0x52CBD5E1 : 0x2CCBD5E1;
+      android.graphics.LinearGradient lg = new android.graphics.LinearGradient(
+          0f, 0f, 0f, h,
+          new int[]{topMist, midMist, botMist},
+          new float[]{0f, 0.55f, 1f},
+          android.graphics.Shader.TileMode.CLAMP
+      );
+      fogPaint.setShader(lg);
+      cv.drawRect(0f, 0f, w, h, fogPaint);
 
-      if (weatherMode == FX_RAIN) {
+      if (weatherMode == FX_RAIN || frostyRoad) {
         rainPaint.setStrokeWidth(dp(1.5f));
-        float tilt = dp(4.5f) + Math.min(dp(6f), speedMps * 0.35f);
-        int count = 30;
+        float tilt = dp(5.0f) + Math.min(dp(6f), effSpeed * 0.35f);
+        int count = (weatherMode == FX_RAIN) ? 34 : 18;
         for (int i = 0; i < count; i++) {
           float x = px[i] * w;
           float y = py[i] * h;
-          float len = dp(12f) * pSize[i];
+          float len = dp(13f) * pSize[i];
           cv.drawLine(x, y, x - tilt, y + len, rainPaint);
-          py[i] += dt * (0.95f + pSpeed[i] * 0.85f);
-          px[i] -= dt * (0.05f + speedMps * 0.004f);
+          py[i] += dt * (1.05f + pSpeed[i] * 0.85f);
+          px[i] -= dt * (0.06f + effSpeed * 0.004f);
           if (py[i] > 1.05f) {
             py[i] = -0.05f;
             px[i] = rng.nextFloat();
@@ -2180,7 +2181,7 @@ def patch_home_java():
           if (px[i] < -0.05f) px[i] = 1.05f;
         }
       } else if (weatherMode == FX_SNOW) {
-        int count = 26;
+        int count = 28;
         for (int i = 0; i < count; i++) {
           pPhase[i] += dt * (1.8f + pSpeed[i]);
           float sway = (float) Math.sin(pPhase[i]) * dp(9f);
@@ -2195,18 +2196,9 @@ def patch_home_java():
         }
       }
 
-      boolean animating = false;
-      if (speedMps > 0.6f) {
-        float stepDelta = speedMps * 0.26f * dt;
-        phase = (phase + stepDelta) % 1.0f;
-        animating = true;
-      }
-      if (weatherMode == FX_RAIN || weatherMode == FX_SNOW) {
-        animating = true;
-      }
-      if (animating) {
-        postInvalidateOnAnimation();
-      }
+      float activeRate = drivingFast ? Math.max(effSpeed * 0.30f, 0.35f) : 0.14f;
+      phase = (phase + activeRate * dt) % 1.0f;
+      postInvalidateOnAnimation();
     }
   }
 """
