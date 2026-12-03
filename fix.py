@@ -425,6 +425,16 @@ def inject_home_features(src: str) -> str:
     }
   };
 
+  final Runnable gpsSpeedSyncRunnable = new Runnable() {
+    @Override
+    public void run() {
+      if (!simMotionActive) {
+        syncLiveGpsAndScreenSpeed();
+      }
+      lightUiHandler.postDelayed(this, 600L);
+    }
+  };
+
   java.util.List<String> getMissingRuntimePermissions() {
     java.util.List<String> needed = new java.util.ArrayList<>();
     if (android.os.Build.VERSION.SDK_INT >= 23) {
@@ -680,6 +690,7 @@ def inject_home_features(src: str) -> str:
     simSpeedMps = simMotionActive ? mps : 0f;
     lightUiHandler.removeCallbacks(simMotionRunnable);
     lastMps = simMotionActive ? mps : 0f;
+    smoothedSpeedMps = lastMps;
     updateCarMotion(lastMps);
     if (speedNum != null) {
       speedNum.setText(String.valueOf(Math.round(lastMps * 3.6f)));
@@ -700,6 +711,7 @@ def inject_home_features(src: str) -> str:
     if (speedNum != null) speedNum.setText("0");
     restoreWeatherSnapshotIfNeeded();
     if (wSub != null) syncWeatherFxFromLabel(wSub.getText());
+    syncLiveGpsAndScreenSpeed();
     Toast.makeText(this, "Test modu kapatıldı, gerçek sensör aktif", Toast.LENGTH_SHORT).show();
   }
 
@@ -1793,35 +1805,90 @@ def inject_home_features(src: str) -> str:
     carImg.invalidate();
   }
 
-  float readCurrentSpeedMpsFallback() {
-    float spd = Math.max(0f, lastMps);
-    if (spd <= 0.2f && speedNum != null && speedNum.getText() != null) {
-      String txt = speedNum.getText().toString().replaceAll("[^0-9.,]", "").replace(",", ".").trim();
-      if (!txt.isEmpty()) {
+  float parseSpeedBadgeKmh(View v) {
+    if (!(v instanceof TextView) || v instanceof EditText) return -1f;
+    CharSequence cs = ((TextView) v).getText();
+    if (cs == null) return -1f;
+    String raw = cs.toString().trim().toLowerCase(java.util.Locale.ROOT);
+    if (raw.isEmpty() || raw.contains(":") || raw.contains("km/h") && raw.length() > 12) return -1f;
+    if (raw.contains("km/h") || raw.contains("mph") || (raw.matches("^\\d{1,3}$") && v == speedNum)) {
+      java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+(?:[.,]\\d+)?)").matcher(raw);
+      if (m.find()) {
         try {
-          float kmh = Float.parseFloat(txt);
-          if (kmh > 0.5f) {
-            spd = Math.max(spd, kmh / 3.6f);
+          float val = Float.parseFloat(m.group(1).replace(",", "."));
+          if (val >= 0f && val <= 260f) {
+            return raw.contains("mph") ? val * 1.60934f : val;
           }
         } catch (Exception ignored) {}
       }
     }
+    return -1f;
+  }
+
+  float findScreenSpeedMps(View v) {
+    if (v == null) return -1f;
+    if (v == winterCardView || (quick != null && v == quick)) return -1f;
+    float kmh = parseSpeedBadgeKmh(v);
+    if (kmh >= 0f) return kmh / 3.6f;
+    if (v instanceof ViewGroup) {
+      ViewGroup g = (ViewGroup) v;
+      float best = -1f;
+      for (int i = 0; i < g.getChildCount(); i++) {
+        float cSpd = findScreenSpeedMps(g.getChildAt(i));
+        if (cSpd > best) best = cSpd;
+      }
+      return best;
+    }
+    return -1f;
+  }
+
+  float readCurrentSpeedMpsFallback() {
+    float spd = 0f;
+    if (lastLoc != null) {
+      try {
+        if (lastLoc.hasSpeed() && lastLoc.getSpeed() > 0.22f) {
+          spd = Math.max(spd, lastLoc.getSpeed());
+        }
+      } catch (Exception ignored) {}
+    }
+    View content = findViewById(android.R.id.content);
+    float uiSpd = findScreenSpeedMps(content);
+    if (uiSpd >= 0f) {
+      spd = uiSpd;
+    } else if (lastMps > 0.22f) {
+      spd = Math.max(spd, lastMps);
+    }
+    if (spd <= 0.22f) return 0f;
     return spd;
   }
 
+  void syncLiveGpsAndScreenSpeed() {
+    if (simMotionActive) return;
+    float actualMps = readCurrentSpeedMpsFallback();
+    if (actualMps <= 0.22f) {
+      lastMps = 0f;
+      smoothedSpeedMps = 0f;
+      updateCarMotion(0f);
+    } else {
+      lastMps = actualMps;
+      updateCarMotion(actualMps);
+    }
+  }
+
   void syncCarMotionFromCurrentSpeed() {
-    updateCarMotion(readCurrentSpeedMpsFallback());
+    syncLiveGpsAndScreenSpeed();
   }
 
   void updateCarMotion(float mps) {
     float cleanMps = Math.max(0f, mps);
-    if (cleanMps <= 0.2f) {
+    if (cleanMps <= 0.22f) {
+      cleanMps = 0f;
       smoothedSpeedMps = 0f;
     } else {
-      smoothedSpeedMps += (cleanMps - smoothedSpeedMps) * 0.45f;
+      smoothedSpeedMps = cleanMps;
     }
-    float driveSpd = Math.max(cleanMps, smoothedSpeedMps);
-    boolean moving = driveSpd > 0.2f;
+    float driveSpd = cleanMps;
+    boolean moving = driveSpd > 0.22f;
     if (roadView != null) {
       roadView.setSpeedMps(driveSpd);
       roadView.setHeadlightGlow(moving);
@@ -1970,9 +2037,8 @@ def inject_home_features(src: str) -> str:
     }
 
     float effectiveMotionSpeed() {
-      float liveMps = Math.max(0f, lastMps);
-      float best = Math.max(speedMps, liveMps);
-      return best > 0.2f ? best : 0f;
+      float best = Math.max(speedMps, lastMps);
+      return best > 0.22f ? best : 0f;
     }
 
     boolean hasContinuousWeatherFx() {
@@ -1980,7 +2046,7 @@ def inject_home_features(src: str) -> str:
     }
 
     String getHorizonSpeedText() {
-      float mps = Math.max(0f, Math.max(speedMps, lastMps));
+      float mps = effectiveMotionSpeed();
       boolean useMph = false;
       try {
         android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
@@ -2080,7 +2146,7 @@ def inject_home_features(src: str) -> str:
       sideWhitePaint.setStrokeWidth(dp(3.4f));
       cv.drawLine(cx - topHalf * 0.98f, topY, cx - botHalf * 0.98f, botY, sideWhitePaint);
       cv.drawLine(cx + topHalf * 0.98f, topY, cx + botHalf * 0.98f, botY, sideWhitePaint);
-      if (effSpeed > 0.2f) {
+      if (effSpeed > 0.22f) {
         int pulseAlpha = Math.min(180, (int) (60f + Math.min(100f, effSpeed * 3.5f)));
         sideWhitePaint.setColor((pulseAlpha << 24) | 0xFFFFFF);
         sideWhitePaint.setStrokeWidth(dp(2.0f));
@@ -2092,7 +2158,7 @@ def inject_home_features(src: str) -> str:
     }
 
     void drawBackwardTaillightStreaks(Canvas cv, float cx, float topY, float botY, float tailStartY, float tailSpread, float effSpeed, float scrollPhase) {
-      if (effSpeed <= 0.2f) return;
+      if (effSpeed <= 0.22f) return;
       float stretchLen = dp(76f) + Math.min(dp(95f), effSpeed * dp(3.6f));
       float endY = Math.min(botY, tailStartY + stretchLen);
 
@@ -2168,7 +2234,7 @@ def inject_home_features(src: str) -> str:
       lastFrame = now;
 
       float effSpeed = effectiveMotionSpeed();
-      boolean drivingFast = effSpeed > 0.2f;
+      boolean drivingFast = effSpeed > 0.22f;
       boolean weatherAnim = hasContinuousWeatherFx();
 
       roadPath.reset();
@@ -2449,7 +2515,7 @@ def inject_home_features(src: str) -> str:
     if "protected void onCreate(" in src and "requestRuntimePermissionsOnce(true);" not in src:
         src = re.sub(
             r"(protected void onCreate\([^)]*\)\s*\{)",
-            r"\1\n    requestRuntimePermissionsOnce(true);\n    restoreTripStateFromPrefs();\n    restoreWeatherSnapshotIfNeeded();\n    ui.post(() -> applyLightweightLayoutOnce(true));\n    lightUiHandler.postDelayed(hourlyWeatherRunnable, 1200L);",
+            r"\1\n    requestRuntimePermissionsOnce(true);\n    restoreTripStateFromPrefs();\n    restoreWeatherSnapshotIfNeeded();\n    ui.post(() -> applyLightweightLayoutOnce(true));\n    lightUiHandler.postDelayed(hourlyWeatherRunnable, 1200L);\n    lightUiHandler.postDelayed(gpsSpeedSyncRunnable, 600L);",
             src,
             count=1,
         )
@@ -2457,14 +2523,14 @@ def inject_home_features(src: str) -> str:
     if "protected void onResume()" in src and "requestRuntimePermissionsOnce(false);" not in src:
         src = src.replace(
             "protected void onResume() {",
-            "protected void onResume() {\n    requestRuntimePermissionsOnce(false);\n    applyLightweightLayoutOnce(true);\n    refreshHomeMarkerOnMap();\n    syncNavVoiceToggleUi();\n    syncCarMotionFromCurrentSpeed();",
+            "protected void onResume() {\n    requestRuntimePermissionsOnce(false);\n    applyLightweightLayoutOnce(true);\n    refreshHomeMarkerOnMap();\n    syncNavVoiceToggleUi();\n    syncLiveGpsAndScreenSpeed();\n    lightUiHandler.removeCallbacks(gpsSpeedSyncRunnable);\n    lightUiHandler.postDelayed(gpsSpeedSyncRunnable, 600L);",
             1,
         )
 
     if "protected void onPause()" in src and "saveTripStateToPrefs(false);" not in src.split("protected void onPause()")[1].split("}")[0]:
         src = src.replace(
             "protected void onPause() {",
-            "protected void onPause() {\n    saveTripStateToPrefs(false);\n    persistWeatherSnapshot();",
+            "protected void onPause() {\n    lightUiHandler.removeCallbacks(gpsSpeedSyncRunnable);\n    saveTripStateToPrefs(false);\n    persistWeatherSnapshot();",
             1,
         )
 
@@ -2503,7 +2569,7 @@ def patch_car_motion_direct(src: str) -> str:
 
   float readCurrentSpeedMpsFallback() {
     float spd = Math.max(0f, lastMps);
-    if (spd <= 0.2f && speedNum != null && speedNum.getText() != null) {
+    if (spd <= 0.22f && speedNum != null && speedNum.getText() != null) {
       String txt = speedNum.getText().toString().replaceAll("[^0-9.,]", "").replace(",", ".").trim();
       if (!txt.isEmpty()) {
         try {
@@ -2514,7 +2580,7 @@ def patch_car_motion_direct(src: str) -> str:
         } catch (Exception ignored) {}
       }
     }
-    return spd;
+    return spd <= 0.22f ? 0f : spd;
   }
 
   void syncCarMotionFromCurrentSpeed() {
