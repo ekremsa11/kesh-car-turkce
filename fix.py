@@ -1772,6 +1772,9 @@ def inject_home_features(src: str) -> str:
           }
         } catch (Exception ignored) {}
       }
+      if (pts.isEmpty() && tryValhallaRoadRoute(fromPt, toPt, pts, steps, stats)) {
+        // Valhalla fallback succeeded
+      }
       final double fDist = stats[0], fDur = stats[1];
       ui.post(() -> {
         if (map == null) return;
@@ -1940,7 +1943,6 @@ def inject_home_features(src: str) -> str:
 
     road_motion = r"""
   RoadMotionView roadView;
-  CarLightsOverlayView carLightsView;
   boolean carMoving;
   android.location.Location lastMotionLocation;
   long lastMotionLocationElapsedNs = 0L;
@@ -2028,61 +2030,10 @@ def inject_home_features(src: str) -> str:
       roadView.setSpeedMps(driveSpd);
       roadView.setHeadlightGlow(moving);
     }
-    if (carLightsView != null) carLightsView.setVisibility(View.GONE);
     if (carImg != null) {
       carImg.setLayerType(View.LAYER_TYPE_NONE, null);
       carMoving = moving;
       applyCarImageState(moving);
-    }
-  }
-
-  class CarLightsOverlayView extends View {
-    final Paint tailLampPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint tailGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    boolean lightsOn = false;
-    float spdMps = 0f;
-
-    CarLightsOverlayView(Context c) {
-      super(c);
-      setLayerType(View.LAYER_TYPE_NONE, null);
-      tailLampPaint.setStyle(Paint.Style.FILL);
-      tailGlowPaint.setStyle(Paint.Style.FILL);
-    }
-
-    void setLightsActive(boolean on, float mps) {
-      float clamped = Math.max(0f, Math.min(MAX_SANE_SPEED_MPS, mps));
-      if (lightsOn != on || Math.abs(spdMps - clamped) > 0.35f) {
-        lightsOn = on;
-        spdMps = clamped;
-        invalidate();
-      }
-    }
-
-    @Override protected void onDraw(Canvas cv) {
-      if (!lightsOn) return;
-      float w = getWidth(), h = getHeight();
-      if (w <= 0 || h <= 0) return;
-
-      float cx = w * 0.5f;
-      float lampY = h * 0.615f;
-      float leftLampX = cx - w * 0.088f;
-      float rightLampX = cx + w * 0.088f;
-      float intensity = Math.min(1f, 0.70f + (spdMps / 25f) * 0.30f);
-      int glowR = Math.round(dp(24f) * intensity);
-
-      for (float lx : new float[]{leftLampX, rightLampX}) {
-        android.graphics.RadialGradient rg = new android.graphics.RadialGradient(
-            lx, lampY, Math.max(10, glowR),
-            new int[]{0xD8FF2A1F, 0x70FF1E1E, 0x00FF0000},
-            new float[]{0f, 0.52f, 1f},
-            android.graphics.Shader.TileMode.CLAMP
-        );
-        tailGlowPaint.setShader(rg);
-        cv.drawCircle(lx, lampY, glowR, tailGlowPaint);
-
-        tailLampPaint.setColor(0xFFFF3B30);
-        cv.drawRoundRect(lx - dp(7.5f), lampY - dp(3.8f), lx + dp(7.5f), lampY + dp(3.8f), dp(3f), dp(3f), tailLampPaint);
-      }
     }
   }
 
@@ -2093,7 +2044,6 @@ def inject_home_features(src: str) -> str:
     static final int FX_FOG = 3;
 
     final Paint roadFill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint tailWakePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint centerDashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint curbStonePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint curbShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -2121,7 +2071,6 @@ def inject_home_features(src: str) -> str:
       super(c);
       setLayerType(View.LAYER_TYPE_NONE, null);
       roadFill.setStyle(Paint.Style.FILL);
-      tailWakePaint.setStyle(Paint.Style.FILL);
       centerDashPaint.setStyle(Paint.Style.STROKE);
       centerDashPaint.setStrokeCap(Paint.Cap.ROUND);
       curbStonePaint.setStyle(Paint.Style.FILL);
@@ -2279,43 +2228,6 @@ def inject_home_features(src: str) -> str:
       }
     }
 
-    void drawBackwardTaillightStreaks(Canvas cv, float cx, float topY, float botY, float tailStartY, float tailSpread, float effSpeed, float scrollPhase) {
-      if (effSpeed <= 0.05f) return;
-      float stretchLen = dp(76f) + Math.min(dp(95f), effSpeed * dp(3.6f));
-      float endY = Math.min(botY, tailStartY + stretchLen);
-
-      for (int side : new int[]{-1, 1}) {
-        float laneX = cx + side * tailSpread * 0.36f;
-        android.graphics.LinearGradient wakeGrad = new android.graphics.LinearGradient(
-            laneX, tailStartY, laneX, endY,
-            new int[]{0x77EF4444, 0x33DC2626, 0x00991B1B},
-            new float[]{0f, 0.55f, 1f},
-            android.graphics.Shader.TileMode.CLAMP
-        );
-        tailWakePaint.setShader(wakeGrad);
-        cv.drawRect(laneX - dp(18f), tailStartY - dp(8f), laneX + dp(18f), endY, tailWakePaint);
-
-        for (int k = 0; k < 3; k++) {
-          float frac = ((k / 3f) + scrollPhase) % 1.0f;
-          float sy0 = tailStartY + (endY - tailStartY) * Math.max(0f, frac - 0.22f);
-          float sy1 = tailStartY + (endY - tailStartY) * frac;
-          float sx = laneX + (k - 1f) * dp(5.5f);
-          int a = (int) (Math.max(24f, (1f - frac) * 165f));
-          android.graphics.LinearGradient streakLg = new android.graphics.LinearGradient(
-              sx, sy0, sx, sy1,
-              new int[]{0x00EF4444, (a << 24) | 0xFF3B30},
-              new float[]{0f, 1f},
-              android.graphics.Shader.TileMode.CLAMP
-          );
-          sideWhitePaint.setShader(streakLg);
-          sideWhitePaint.setStrokeWidth(dp(2.6f) - k * dp(0.35f));
-          cv.drawLine(sx, sy0, sx, sy1, sideWhitePaint);
-        }
-      }
-      sideWhitePaint.setShader(null);
-      sideWhitePaint.setColor(0xFFF8FAFC);
-    }
-
     void setSpeedMps(float mps) {
       speedMps = Math.max(0f, Math.min(MAX_SANE_SPEED_MPS, mps));
       lastFrame = SystemClock.uptimeMillis();
@@ -2450,7 +2362,7 @@ def inject_home_features(src: str) -> str:
     if "stage.addView(roadView" not in src:
         src = re.sub(
             r"([ \t]*)stage\.addView\(\s*carImg\b([^\n]*\);)",
-            r"\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));\n\1stage.addView(carImg\2\n\1carLightsView = new CarLightsOverlayView(this);\n\1stage.addView(carLightsView, new FrameLayout.LayoutParams(-1, -1));\n\1carImg.setLayerType(View.LAYER_TYPE_NONE, null);\n\1applyCarImageState(false);",
+            r"\1roadView = new RoadMotionView(this);\n\1stage.addView(roadView, new FrameLayout.LayoutParams(-1, -1));\n\1stage.addView(carImg\2\n\1carImg.setLayerType(View.LAYER_TYPE_NONE, null);\n\1applyCarImageState(false);",
             src,
             count=1,
         )
@@ -2772,10 +2684,7 @@ def patch_wifi_bt_voice_fixes(src: str) -> str:
     return src
 
 
-
 def patch_navigation_and_car_java(src: str) -> str:
-    # If place lookup succeeds but OSRM servers fail, try the public Valhalla
-    # automobile router using its OSRM-compatible GeoJSON response.
     helper = r"""
   boolean tryValhallaRoadRoute(final GeoPoint fromPt, final GeoPoint toPt,
       final java.util.List<GeoPoint> pts, final java.util.List<NavStep> steps, final double[] stats) {
@@ -2819,8 +2728,9 @@ def patch_navigation_and_car_java(src: str) -> str:
 """
     if "tryValhallaRoadRoute(" not in src:
         m = re.search(r"void\s+fetchAndDrawOsrmRoute\s*\(", src)
-        if m: src = src[:m.start()] + helper + "\n" + src[m.start():]
-    # Ensure updates are applied even when inject_home_features detects an already-patched Home.java.
+        if m:
+            src = src[:m.start()] + helper + "\n" + src[m.start():]
+
     gps_helper = r"""
   float getLiveGpsSpeedMps() {
     android.location.Location best = null;
@@ -2836,18 +2746,45 @@ def patch_navigation_and_car_java(src: str) -> str:
 """
     if "float getLiveGpsSpeedMps()" not in src:
         m = re.search(r"void\s+updateCarMotion\s*\(", src)
-        if m: src = src[:m.start()] + gps_helper + "\n" + src[m.start():]
+        if m:
+            src = src[:m.start()] + gps_helper + "\n" + src[m.start():]
     if "lastMotionLocationElapsedNs" not in src:
         src = src.replace("  boolean carMoving;", "  boolean carMoving;\n  android.location.Location lastMotionLocation;\n  long lastMotionLocationElapsedNs = 0L;", 1)
     if "lastMps = getLiveGpsSpeedMps();" not in src:
         src = src.replace("updateCarMotion(lastMps);", "lastMps = getLiveGpsSpeedMps();\n      updateCarMotion(lastMps);", 1)
-    src = src.replace("      drawBackwardTaillightStreaks(cv, cx, topY, botY, h * 0.65f, w * 0.22f, effSpeed, phase);\n", "")
-    # Robustly disable the extra red taillight overlay, regardless of indentation.
-    src = re.sub(
-        r"if\s*\(\s*carLightsView\s*!=\s*null\s*\)\s*\{[\s\S]*?carLightsView\.invalidate\(\)\s*;?\s*\}",
-        "if (carLightsView != null) carLightsView.setVisibility(View.GONE);",
-        src,
-        count=1,
-    )
-    # The preceding block already hides the unwanted overlay; no second regex is needed.
-    src = src.replace("      final double fDist = s
+
+    # Kırmızı ışık / geri iz efektlerini temizle
+    src = re.sub(r"[ \t]*CarLightsOverlayView\s+carLightsView\s*;\s*\n", "", src)
+    src = re.sub(r"[ \t]*carLightsView\s*=\s*new\s+CarLightsOverlayView\([^)]*\);\s*\n", "", src)
+    src = re.sub(r"[ \t]*stage\.addView\(\s*carLightsView[^\n]*\n", "", src)
+    src = re.sub(r"[ \t]*if\s*\(\s*carLightsView\s*!=\s*null\s*\)[^\n]*\n", "", src)
+    src = re.sub(r"[ \t]*carLightsView\.[^\n]*\n", "", src)
+    src = re.sub(r"\n\s*class\s+CarLightsOverlayView\s+extends\s+View\s*\{[\s\S]*?\n  \}", "", src)
+    src = re.sub(r"\n\s*void\s+drawBackwardTaillightStreaks\([\s\S]*?\n    \}", "", src)
+    src = re.sub(r"[ \t]*drawBackwardTaillightStreaks\([^\n]*\);\s*\n", "", src)
+
+    return src
+
+
+def patch_home_java():
+    for path in ROOT.rglob("Home.java"):
+        if "build" in path.parts or ".git" in path.parts:
+            continue
+        src = path.read_text(encoding="utf-8", errors="ignore")
+        src = inject_home_features(src)
+        src = patch_wifi_bt_voice_fixes(src)
+        src = patch_navigation_and_car_java(src)
+        for old, new in PHRASE_REPLACEMENTS.items():
+            src = src.replace(old, new)
+        path.write_text(src, encoding="utf-8")
+
+
+def main():
+    patch_app_branding_and_permissions()
+    sync_car_assets()
+    patch_strings_xml()
+    patch_home_java()
+
+
+if __name__ == "__main__":
+    main()
