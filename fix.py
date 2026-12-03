@@ -2849,5 +2849,5 @@ def patch_navigation_and_car_java(src: str) -> str:
         src,
         count=1,
     )
-    # Also hide any separately-created overlay if the original block differs.
-    visibility_pattern = r"carLightsView\.setVisibility\(movin
+    # The preceding block already hides the unwanted overlay; no second regex is needed.
+    src = src.replace("      final double fDist = s
