@@ -2560,65 +2560,79 @@ def patch_wifi_bt_voice_fixes(src: str) -> str:
         src = re.sub(r"((?:protected|public)\s+void\s+onResume\s*\(\s*\)\s*\{)",
                      r"\1\n    enlargeWifiTileIcons(findViewById(android.R.id.content));", src, count=1)
 
-    # Remove an older generated voice-result block so this patch can repair it in-place.
-    marker = "// SAHIN_VOICE_SEARCH_RESULT_V2"
-    while marker in src:
-        mi = src.index(marker)
-        oi = src.find("if (requestCode == 9401)", mi)
-        if oi < 0:
-            src = src[:mi] + src[mi + len(marker):]
-            continue
-        brace = src.find("{", oi)
-        if brace < 0:
-            break
-        depth = 0
-        close = None
-        for j in range(brace, len(src)):
-            if src[j] == "{": depth += 1
-            elif src[j] == "}":
-                depth -= 1
-                if depth == 0:
-                    close = j + 1
-                    break
-        if close is None:
-            break
-        # Remove marker and the complete if block, leaving the containing method intact.
-        a = mi
-        while a > 0 and src[a-1] in " \t": a -= 1
-        b = close
-        while b < len(src) and src[b] in " \t": b += 1
-        if b < len(src) and src[b] == "\n": b += 1
-        src = src[:a] + src[b:]
+    # Remove any older generated voice-result blocks before inserting one clean callback.
+    for marker in ("// SAHIN_VOICE_SEARCH_RESULT_V2", "// SAHIN_VOICE_SEARCH_RESULT_V3", "// SAHIN_VOICE_SEARCH_RESULT_V4"):
+        while marker in src:
+            mi = src.index(marker)
+            oi = src.find("if (requestCode == 9401)", mi)
+            if oi < 0:
+                src = src[:mi] + src[mi + len(marker):]
+                continue
+            brace = src.find("{", oi)
+            if brace < 0:
+                break
+            depth = 0
+            close = None
+            for j in range(brace, len(src)):
+                if src[j] == "{": depth += 1
+                elif src[j] == "}":
+                    depth -= 1
+                    if depth == 0:
+                        close = j + 1
+                        break
+            if close is None:
+                break
+            a = mi
+            while a > 0 and src[a-1] in " \t": a -= 1
+            b = close
+            while b < len(src) and src[b] in " \t": b += 1
+            if b < len(src) and src[b] == "\n": b += 1
+            src = src[:a] + src[b:]
 
     voice = r"""
-    // SAHIN_VOICE_SEARCH_RESULT_V3
+    // SAHIN_VOICE_SEARCH_RESULT_V4
     if (requestCode == 9401) {
       if (resultCode == RESULT_OK && data != null) {
         java.util.ArrayList<String> voiceResults = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
         if (voiceResults != null && !voiceResults.isEmpty() && voiceResults.get(0) != null) {
           final String recognizedText = voiceResults.get(0).trim();
           if (!recognizedText.isEmpty()) {
+            // Save first so the text survives even if Android recreated the dialog/activity.
             lastSpokenNavQuery = recognizedText;
             getSharedPreferences("home", MODE_PRIVATE).edit().putString("last_nav_query", recognizedText).apply();
             runOnUiThread(() -> {
-              EditText target = activeNavInput;
-              if (target != null && target.getParent() != null) {
-                target.setText(recognizedText);
-                target.setSelection(target.length());
-                target.requestFocus();
-                Toast.makeText(this, "Algılandı: " + recognizedText, Toast.LENGTH_SHORT).show();
-              } else {
-                // Android bazı cihazlarda mikrofon ekranından dönerken Activity/dialog'u yeniden oluşturabilir.
-                activeNavInput = null;
-                openWhereToDialog();
-                Toast.makeText(this, "Algılandı: " + recognizedText, Toast.LENGTH_SHORT).show();
+              try {
+                EditText target = activeNavInput;
+                // Only write into the currently attached search field; otherwise rebuild the dialog.
+                if (target != null && target.getParent() != null) {
+                  target.setText(recognizedText);
+                  target.setSelection(target.getText().length());
+                  target.requestFocus();
+                  Toast.makeText(this, "Yazıldı: " + recognizedText, Toast.LENGTH_SHORT).show();
+                } else {
+                  // Recreate the destination dialog; openWhereToDialog preloads lastSpokenNavQuery.
+                  activeNavInput = null;
+                  openWhereToDialog();
+                  EditText reopenedTarget = activeNavInput;
+                  if (reopenedTarget != null) {
+                    reopenedTarget.setText(recognizedText);
+                    reopenedTarget.setSelection(reopenedTarget.getText().length());
+                    reopenedTarget.requestFocus();
+                  }
+                  Toast.makeText(this, "Yazıldı: " + recognizedText, Toast.LENGTH_SHORT).show();
+                }
+              } catch (Exception ex) {
+                Toast.makeText(this, "Ses algılandı ama kutuya yazılamadı", Toast.LENGTH_LONG).show();
               }
             });
           }
         } else {
           Toast.makeText(this, "Google konuşmayı metne çeviremedi", Toast.LENGTH_SHORT).show();
         }
+      } else {
+        Toast.makeText(this, "Sesli arama sonucu uygulamaya dönmedi", Toast.LENGTH_SHORT).show();
       }
+      // Intentionally do not search or navigate here. User presses Ara when ready.
       return;
     }
 """
@@ -2628,7 +2642,6 @@ def patch_wifi_bt_voice_fixes(src: str) -> str:
            r"(?:final\s+)?(?:android\.content\.)?Intent\s+(\w+)\s*\)\s*\{)")
     m = re.search(pat, src)
     if m:
-        # The callback's Intent variable may not be named data in the original project.
         voice_for_param = voice.replace("data.getStringArrayListExtra", m.group(2) + ".getStringArrayListExtra")
         src = src[:m.end()] + "\n" + voice_for_param + src[m.end():]
     else:
