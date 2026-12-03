@@ -2726,10 +2726,31 @@ def patch_navigation_and_car_java(src: str) -> str:
     finally { if(conn!=null) try { conn.disconnect(); } catch(Exception ignored) {} }
   }
 """
-    if "tryValhallaRoadRoute(" not in src:
-        m = re.search(r"void\s+fetchAndDrawOsrmRoute\s*\(", src)
+    if "boolean tryValhallaRoadRoute(" not in src:
+        m = re.search(r"\bvoid\s+fetchAndDrawOsrmRoute\s*\(", src)
         if m:
             src = src[:m.start()] + helper + "\n" + src[m.start():]
+        else:
+            last_brace = src.rfind("}")
+            if last_brace != -1:
+                src = src[:last_brace] + helper + "\n}\n"
+
+    # Eğer tryValhallaRoadRoute çağrısı varsa ama NavStep iç sınıfı yoksa ekle
+    if "tryValhallaRoadRoute(" in src and "class NavStep" not in src:
+        nav_step_cls = r"""
+  static class NavStep {
+    final GeoPoint loc;
+    final String instruction;
+    final double distM;
+    boolean announcedNear = false;
+    NavStep(GeoPoint loc, String instruction, double distM) {
+      this.loc = loc; this.instruction = instruction; this.distM = distM;
+    }
+  }
+"""
+        m_val = re.search(r"\bboolean\s+tryValhallaRoadRoute\s*\(", src)
+        if m_val:
+            src = src[:m_val.start()] + nav_step_cls + "\n" + src[m_val.start():]
 
     gps_helper = r"""
   float getLiveGpsSpeedMps() {
@@ -2745,15 +2766,15 @@ def patch_navigation_and_car_java(src: str) -> str:
   }
 """
     if "float getLiveGpsSpeedMps()" not in src:
-        m = re.search(r"void\s+updateCarMotion\s*\(", src)
+        m = re.search(r"\bvoid\s+updateCarMotion\s*\(", src)
         if m:
             src = src[:m.start()] + gps_helper + "\n" + src[m.start():]
-    if "lastMotionLocationElapsedNs" not in src:
+    if "lastMotionLocationElapsedNs" not in src and "  boolean carMoving;" in src:
         src = src.replace("  boolean carMoving;", "  boolean carMoving;\n  android.location.Location lastMotionLocation;\n  long lastMotionLocationElapsedNs = 0L;", 1)
     if "lastMps = getLiveGpsSpeedMps();" not in src:
         src = src.replace("updateCarMotion(lastMps);", "lastMps = getLiveGpsSpeedMps();\n      updateCarMotion(lastMps);", 1)
 
-    # Kırmızı ışık / geri iz efektlerini temizle
+    # Kırmızı ışık / geri iz efektlerini tamamen temizle
     src = re.sub(r"[ \t]*CarLightsOverlayView\s+carLightsView\s*;\s*\n", "", src)
     src = re.sub(r"[ \t]*carLightsView\s*=\s*new\s+CarLightsOverlayView\([^)]*\);\s*\n", "", src)
     src = re.sub(r"[ \t]*stage\.addView\(\s*carLightsView[^\n]*\n", "", src)
