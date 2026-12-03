@@ -2728,11 +2728,74 @@ def patch_wifi_bt_voice_fixes(src: str) -> str:
     return src
 
 
+
+def patch_navigation_and_car_java(src: str) -> str:
+    """Fix false straight-line routes and make car_on/car_off follow live GPS speed."""
+
+    src = re.sub(
+        r'if\s*\(cands\.isEmpty\(\)\)\s*\{[\s\S]*?applyDirectLocalRoute\(startPt,\s*fallbackPt,\s*cleanQ,\s*true\);\s*\}',
+        'if (cands.isEmpty()) {\n'
+        '          clearNavRoute();\n'
+        '          Toast.makeText(this, "Hedef bulunamadı. Yer adını veya adresi kontrol edin.", Toast.LENGTH_LONG).show();\n'
+        '          return;\n'
+        '        }',
+        src, count=1
+    )
+
+    src = re.sub(
+        r'if\s*\(pts\.isEmpty\(\)\)\s*\{\s*applyDirectLocalRoute\(fromPt,\s*toPt,\s*label,\s*true\);\s*return;\s*\}',
+        'if (pts.isEmpty()) {\n'
+        '          clearNavRoute();\n'
+        '          Toast.makeText(this, "Yol rotası alınamadı. İnternet veya rota sunucusu yanıt vermiyor; tekrar deneyin.", Toast.LENGTH_LONG).show();\n'
+        '          return;\n'
+        '        }',
+        src, count=1
+    )
+
+    src = src.replace(
+        'if (offlineFallback) {\n'
+        '      infoMsg = "Çevrimdışı/yerel rota: " + infoMsg;\n'
+        '    }',
+        'if (offlineFallback) {\n'
+        '      infoMsg = "Yaklaşık yön bilgisi (yol rotası değil): " + infoMsg;\n'
+        '    }'
+    )
+
+    src = src.replace('    if (new File(getFilesDir(), CAR_PHOTO).isFile()) return;\n', '')
+    src = src.replace(
+        '    boolean moving = driveSpd > 0.05f;',
+        '    boolean moving = carMoving ? driveSpd > 0.45f : driveSpd >= 0.90f;'
+    )
+
+    pattern = (
+        r'if\s*\(lastLoc\s*!=\s*null\)\s*\{\s*try\s*\{\s*float\s+locSpd\s*=\s*lastLoc\.getSpeed\(\);'
+        r'[\s\S]*?'
+        r'\s*updateCarMotion\(lastMps\);'
+    )
+    replacement = """
+            if (lastLoc != null) {
+              try {
+                float gpsNow = (lastLoc.hasSpeed() ? lastLoc.getSpeed() : 0f);
+                if (Float.isNaN(gpsNow) || Float.isInfinite(gpsNow)
+                    || gpsNow < 0f || gpsNow > MAX_SANE_SPEED_MPS) gpsNow = 0f;
+                lastMps = gpsNow;
+              } catch (Exception ignored) {
+                lastMps = 0f;
+              }
+            } else {
+              lastMps = 0f;
+            }
+            updateCarMotion(lastMps);"""
+    src, _ = re.subn(pattern, replacement, src, count=1)
+    return src
+
+
 def patch_home_java():
     for hf in [p for p in ROOT.rglob("Home.java") if "build" not in p.parts]:
         src = hf.read_text(encoding="utf-8", errors="ignore")
         src = inject_home_features(src)
         src = patch_wifi_bt_voice_fixes(src)
+        src = patch_navigation_and_car_java(src)
         hf.write_text(src, encoding="utf-8")
 
 
