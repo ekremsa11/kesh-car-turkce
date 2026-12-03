@@ -155,7 +155,6 @@ PHRASE_REPLACEMENTS = {
 }
 
 REQUIRED_PERMISSIONS = [
-    "android.permission.RECORD_AUDIO",
     "android.permission.ACCESS_FINE_LOCATION",
     "android.permission.ACCESS_COARSE_LOCATION",
     "android.permission.INTERNET",
@@ -434,6 +433,7 @@ def inject_home_features(src: str) -> str:
       if (speedNum != null) {
         speedNum.setText(String.valueOf(Math.round(spd * 3.6f)));
       }
+      saveTripStateToPrefs(false);
       lightUiHandler.postDelayed(this, 500L);
     }
   };
@@ -451,8 +451,7 @@ def inject_home_features(src: str) -> str:
     if (android.os.Build.VERSION.SDK_INT >= 23) {
       for (String p : new String[]{
           android.Manifest.permission.ACCESS_FINE_LOCATION,
-          android.Manifest.permission.ACCESS_COARSE_LOCATION,
-          android.Manifest.permission.RECORD_AUDIO
+          android.Manifest.permission.ACCESS_COARSE_LOCATION
       }) {
         if (checkSelfPermission(p) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
           needed.add(p);
@@ -478,12 +477,6 @@ def inject_home_features(src: str) -> str:
     try {
       requestPermissions(needed.toArray(new String[0]), 9501);
     } catch (Exception ignored) {}
-  }
-
-  boolean hasRecordAudioPermission() {
-    if (android.os.Build.VERSION.SDK_INT < 23) return true;
-    return checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
-        == android.content.pm.PackageManager.PERMISSION_GRANTED;
   }
 
   Double parseTemperatureCelsius() {
@@ -551,7 +544,7 @@ def inject_home_features(src: str) -> str:
     cachedWeatherSub = s;
     cachedWeatherVal = v;
     getSharedPreferences("weather_cache", MODE_PRIVATE).edit()
-        .putString("sub", s).putString("val", v).apply();
+        .putString("sub", s).putString("val", v).commit();
   }
 
   void restoreWeatherSnapshotIfNeeded() {
@@ -754,84 +747,84 @@ def inject_home_features(src: str) -> str:
     scroller.setFillViewport(true);
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
-    box.setPadding(dp(20), dp(14), dp(20), dp(14));
+    box.setPadding(dp(22), dp(16), dp(22), dp(16));
     scroller.addView(box, new android.widget.FrameLayout.LayoutParams(-1, -2));
     final AlertDialog[] dlgRef = new AlertDialog[1];
 
     TextView hSpeed = new TextView(this);
     hSpeed.setText("🚗 ARAÇ HAREKET TESTİ");
     hSpeed.setTextColor(0xFF38BDF8);
-    hSpeed.setTextSize(13);
+    hSpeed.setTextSize(16);
     hSpeed.setTypeface(hSpeed.getTypeface(), android.graphics.Typeface.BOLD);
     box.addView(hSpeed);
 
     LinearLayout rowSpeed = new LinearLayout(this);
     rowSpeed.setOrientation(LinearLayout.HORIZONTAL);
     LinearLayout.LayoutParams rsLp = new LinearLayout.LayoutParams(-1, -2);
-    rsLp.topMargin = dp(8);
-    rowSpeed.addView(makeNavChipBtn("🛑 Dur (0)", 0xFF334155, v -> applyTestCarSpeed(0f, false)), new LinearLayout.LayoutParams(0, dp(48), 1));
+    rsLp.topMargin = dp(10);
+    rowSpeed.addView(makeNavChipBtn("🛑 Dur (0)", 0xFF334155, v -> applyTestCarSpeed(0f, false)), new LinearLayout.LayoutParams(0, dp(60), 1));
     TextView b45 = makeNavChipBtn("▶ 45 km/h", 0xFF0369A1, v -> applyTestCarSpeed(12.5f, true));
-    LinearLayout.LayoutParams b45Lp = new LinearLayout.LayoutParams(0, dp(48), 1);
-    b45Lp.leftMargin = dp(8);
+    LinearLayout.LayoutParams b45Lp = new LinearLayout.LayoutParams(0, dp(60), 1);
+    b45Lp.leftMargin = dp(10);
     rowSpeed.addView(b45, b45Lp);
     TextView b110 = makeNavChipBtn("⚡ 110 km/h", 0xFF1D4ED8, v -> applyTestCarSpeed(30.5f, true));
-    LinearLayout.LayoutParams b110Lp = new LinearLayout.LayoutParams(0, dp(48), 1);
-    b110Lp.leftMargin = dp(8);
+    LinearLayout.LayoutParams b110Lp = new LinearLayout.LayoutParams(0, dp(60), 1);
+    b110Lp.leftMargin = dp(10);
     rowSpeed.addView(b110, b110Lp);
     box.addView(rowSpeed, rsLp);
 
     TextView hWeather = new TextView(this);
     hWeather.setText("⛅ HAVA DURUMU SEÇİMİ");
     hWeather.setTextColor(0xFFFDE047);
-    hWeather.setTextSize(13);
+    hWeather.setTextSize(16);
     hWeather.setTypeface(hWeather.getTypeface(), android.graphics.Typeface.BOLD);
     LinearLayout.LayoutParams hwLp = new LinearLayout.LayoutParams(-2, -2);
-    hwLp.topMargin = dp(16);
+    hwLp.topMargin = dp(18);
     box.addView(hWeather, hwLp);
 
     LinearLayout rowW1 = new LinearLayout(this);
     rowW1.setOrientation(LinearLayout.HORIZONTAL);
     LinearLayout.LayoutParams rw1Lp = new LinearLayout.LayoutParams(-1, -2);
-    rw1Lp.topMargin = dp(8);
+    rw1Lp.topMargin = dp(10);
     rowW1.addView(makeNavChipBtn("❄️ Karlı (-1°)", 0xFF0284C7, v ->
-        applyTestWeather("Karlı", "-1°", RoadMotionView.FX_SNOW, true)), new LinearLayout.LayoutParams(0, dp(48), 1));
+        applyTestWeather("Karlı", "-1°", RoadMotionView.FX_SNOW, true)), new LinearLayout.LayoutParams(0, dp(60), 1));
     TextView bRain = makeNavChipBtn("🌧️ Yağmurlu (2°)", 0xFF1E3A8A, v ->
         applyTestWeather("Yağmurlu", "2°", RoadMotionView.FX_RAIN, false));
-    LinearLayout.LayoutParams brLp = new LinearLayout.LayoutParams(0, dp(48), 1);
-    brLp.leftMargin = dp(8);
+    LinearLayout.LayoutParams brLp = new LinearLayout.LayoutParams(0, dp(60), 1);
+    brLp.leftMargin = dp(10);
     rowW1.addView(bRain, brLp);
     TextView bFog = makeNavChipBtn("🌫️ Sisli (0°)", 0xFF475569, v ->
         applyTestWeather("Sisli", "0°", RoadMotionView.FX_FOG, true));
-    LinearLayout.LayoutParams bfLp = new LinearLayout.LayoutParams(0, dp(48), 1);
-    bfLp.leftMargin = dp(8);
+    LinearLayout.LayoutParams bfLp = new LinearLayout.LayoutParams(0, dp(60), 1);
+    bfLp.leftMargin = dp(10);
     rowW1.addView(bFog, bfLp);
     box.addView(rowW1, rw1Lp);
 
     LinearLayout rowW2 = new LinearLayout(this);
     rowW2.setOrientation(LinearLayout.HORIZONTAL);
     LinearLayout.LayoutParams rw2Lp = new LinearLayout.LayoutParams(-1, -2);
-    rw2Lp.topMargin = dp(8);
+    rw2Lp.topMargin = dp(10);
     rowW2.addView(makeNavChipBtn("⛅ Parçalı (6°)", 0xFF334155, v ->
-        applyTestWeather("Parçalı Bulutlu", "6°", RoadMotionView.FX_NONE, false)), new LinearLayout.LayoutParams(0, dp(48), 1));
+        applyTestWeather("Parçalı Bulutlu", "6°", RoadMotionView.FX_NONE, false)), new LinearLayout.LayoutParams(0, dp(60), 1));
     TextView bSun = makeNavChipBtn("☀️ Açık (12°)", 0xFFB45309, v ->
         applyTestWeather("Açık", "12°", RoadMotionView.FX_NONE, false));
-    LinearLayout.LayoutParams bsLp = new LinearLayout.LayoutParams(0, dp(48), 1);
-    bsLp.leftMargin = dp(8);
+    LinearLayout.LayoutParams bsLp = new LinearLayout.LayoutParams(0, dp(60), 1);
+    bsLp.leftMargin = dp(10);
     rowW2.addView(bSun, bsLp);
     TextView bExitTest = makeNavChipBtn("⏹ Testten Çık", 0xFF065F46, v -> {
       exitTestModeCompletely();
       if (dlgRef[0] != null) dlgRef[0].dismiss();
     });
-    LinearLayout.LayoutParams beLp = new LinearLayout.LayoutParams(0, dp(48), 1);
-    beLp.leftMargin = dp(8);
+    LinearLayout.LayoutParams beLp = new LinearLayout.LayoutParams(0, dp(60), 1);
+    beLp.leftMargin = dp(10);
     rowW2.addView(bExitTest, beLp);
     box.addView(rowW2, rw2Lp);
 
     TextView bClose = makeNavChipBtn("✕ Kapat", 0xFF991B1B, v -> {
       if (dlgRef[0] != null) dlgRef[0].dismiss();
     });
-    LinearLayout.LayoutParams bcLp = new LinearLayout.LayoutParams(-1, dp(44));
-    bcLp.topMargin = dp(10);
+    LinearLayout.LayoutParams bcLp = new LinearLayout.LayoutParams(-1, dp(56));
+    bcLp.topMargin = dp(14);
     box.addView(bClose, bcLp);
 
     AlertDialog dlg = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -843,14 +836,87 @@ def inject_home_features(src: str) -> str:
     dlg.show();
   }
 
+  void persistVehicleSectionSnapshot() {
+    android.content.SharedPreferences.Editor ed = getSharedPreferences("vehicle_persist", MODE_PRIVATE).edit();
+    try {
+      android.content.SharedPreferences hsp = getSharedPreferences("home", MODE_PRIVATE);
+      for (java.util.Map.Entry<String, ?> entry : hsp.getAll().entrySet()) {
+        String k = entry.getKey();
+        Object val = entry.getValue();
+        if (k == null || val == null) continue;
+        String kl = k.toLowerCase(java.util.Locale.ROOT);
+        if (kl.contains("car") || kl.contains("vehicle") || kl.contains("plate") || kl.contains("plaka") || kl.contains("color") || kl.contains("renk") || kl.contains("photo")) {
+          if (val instanceof String) ed.putString("h_" + k, (String) val);
+          else if (val instanceof Integer) ed.putInt("h_" + k, (Integer) val);
+          else if (val instanceof Long) ed.putLong("h_" + k, (Long) val);
+          else if (val instanceof Float) ed.putFloat("h_" + k, (Float) val);
+          else if (val instanceof Boolean) ed.putBoolean("h_" + k, (Boolean) val);
+        }
+      }
+    } catch (Exception ignored) {}
+    for (java.lang.reflect.Field f : Home.class.getDeclaredFields()) {
+      try {
+        f.setAccessible(true);
+        String n = f.getName();
+        String nl = n.toLowerCase(java.util.Locale.ROOT);
+        if (nl.contains("car") || nl.contains("vehicle") || nl.contains("plate") || nl.contains("plaka")) {
+          Object v = f.get(this);
+          if (v instanceof String) ed.putString("f_" + n, (String) v);
+          else if (v instanceof Integer) ed.putInt("f_" + n, (Integer) v);
+          else if (v instanceof Long) ed.putLong("f_" + n, (Long) v);
+          else if (v instanceof Float) ed.putFloat("f_" + n, (Float) v);
+        }
+      } catch (Exception ignored) {}
+    }
+    ed.commit();
+  }
+
+  void restoreVehicleSectionSnapshot() {
+    android.content.SharedPreferences vsp = getSharedPreferences("vehicle_persist", MODE_PRIVATE);
+    if (vsp.getAll().isEmpty()) return;
+    try {
+      android.content.SharedPreferences.Editor hed = getSharedPreferences("home", MODE_PRIVATE).edit();
+      for (java.util.Map.Entry<String, ?> entry : vsp.getAll().entrySet()) {
+        String k = entry.getKey();
+        Object val = entry.getValue();
+        if (k != null && k.startsWith("h_") && val != null) {
+          String origKey = k.substring(2);
+          if (val instanceof String) hed.putString(origKey, (String) val);
+          else if (val instanceof Integer) hed.putInt(origKey, (Integer) val);
+          else if (val instanceof Long) hed.putLong(origKey, (Long) val);
+          else if (val instanceof Float) hed.putFloat(origKey, (Float) val);
+          else if (val instanceof Boolean) hed.putBoolean(origKey, (Boolean) val);
+        }
+      }
+      hed.commit();
+    } catch (Exception ignored) {}
+    for (java.lang.reflect.Field f : Home.class.getDeclaredFields()) {
+      try {
+        f.setAccessible(true);
+        String key = "f_" + f.getName();
+        if (!vsp.contains(key)) continue;
+        if (f.getType() == String.class) {
+          String sv = vsp.getString(key, null);
+          if (sv != null && !sv.isEmpty()) f.set(this, sv);
+        } else if (f.getType() == int.class) {
+          f.setInt(this, vsp.getInt(key, f.getInt(this)));
+        } else if (f.getType() == long.class) {
+          f.setLong(this, vsp.getLong(key, f.getLong(this)));
+        } else if (f.getType() == float.class) {
+          f.setFloat(this, vsp.getFloat(key, f.getFloat(this)));
+        }
+      } catch (Exception ignored) {}
+    }
+  }
+
   void saveTripStateToPrefs(boolean clearAll) {
     if (restoringTripState) return;
     long now = SystemClock.uptimeMillis();
-    if (!clearAll && (now - lastTripSaveMs) < 4000L) return;
+    if (!clearAll && (now - lastTripSaveMs) < 1500L) return;
     lastTripSaveMs = now;
     android.content.SharedPreferences.Editor ed = getSharedPreferences("trip_persist", MODE_PRIVATE).edit();
     if (clearAll) {
-      ed.clear().apply();
+      ed.clear().commit();
       return;
     }
     for (String fname : new String[]{"tripDist", "tripMeters", "tripKm", "distanceM", "distMeters"}) {
@@ -898,10 +964,12 @@ def inject_home_features(src: str) -> str:
         if (st > 0L) ed.putLong("f_tripStartMs", st);
       }
     } catch (Exception ignored) {}
-    ed.apply();
+    ed.commit();
+    persistVehicleSectionSnapshot();
   }
 
   void restoreTripStateFromPrefs() {
+    restoreVehicleSectionSnapshot();
     if (tripRestoredOnce) return;
     tripRestoredOnce = true;
     android.content.SharedPreferences sp = getSharedPreferences("trip_persist", MODE_PRIVATE);
@@ -1018,14 +1086,14 @@ def inject_home_features(src: str) -> str:
     TextView btn = new TextView(this);
     btn.setText("↺ Sıfırla");
     btn.setTextColor(0xFFFFFFFF);
-    btn.setTextSize(12);
+    btn.setTextSize(14);
     btn.setTypeface(btn.getTypeface(), android.graphics.Typeface.BOLD);
     btn.setGravity(Gravity.CENTER);
-    btn.setMinHeight(dp(36));
-    btn.setPadding(dp(12), dp(6), dp(12), dp(6));
+    btn.setMinHeight(dp(48));
+    btn.setPadding(dp(16), dp(10), dp(16), dp(10));
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(0x99334155);
-    bg.setCornerRadius(dp(12));
+    bg.setCornerRadius(dp(14));
     btn.setBackground(bg);
     press(btn);
     btn.setOnClickListener(v -> confirmResetTripStats());
@@ -1036,14 +1104,14 @@ def inject_home_features(src: str) -> str:
     TextView btn = new TextView(this);
     btn.setText("🧪 Test");
     btn.setTextColor(0xFFFFFFFF);
-    btn.setTextSize(12);
+    btn.setTextSize(14);
     btn.setTypeface(btn.getTypeface(), android.graphics.Typeface.BOLD);
     btn.setGravity(Gravity.CENTER);
-    btn.setMinHeight(dp(36));
-    btn.setPadding(dp(12), dp(6), dp(12), dp(6));
+    btn.setMinHeight(dp(48));
+    btn.setPadding(dp(16), dp(10), dp(16), dp(10));
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(0xAA0369A1);
-    bg.setCornerRadius(dp(12));
+    bg.setCornerRadius(dp(14));
     btn.setBackground(bg);
     press(btn);
     btn.setOnClickListener(v -> openSimulationTestMenu());
@@ -1062,18 +1130,41 @@ def inject_home_features(src: str) -> str:
           View b = buildResetTripBtn();
           b.setTag("reset_trip_next_edit");
           LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-          lp.rightMargin = dp(8);
+          lp.rightMargin = dp(10);
           parent.addView(b, Math.max(0, idx), lp);
           View tb = buildTestMenuBtn();
           tb.setTag("test_menu_next_reset");
           LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-2, -2);
-          tlp.rightMargin = dp(8);
+          tlp.rightMargin = dp(10);
           parent.addView(tb, Math.max(0, idx + 1), tlp);
           return;
         }
       }
       if (ch instanceof ViewGroup) {
         attachResetNextToEdit((ViewGroup) ch);
+      }
+    }
+  }
+
+  void tuneMediaPlayIconScale(View root) {
+    if (!(root instanceof ViewGroup)) return;
+    ViewGroup g = (ViewGroup) root;
+    g.setClipChildren(false);
+    g.setClipToPadding(false);
+    for (int i = 0; i < g.getChildCount(); i++) {
+      View c = g.getChildAt(i);
+      if (c instanceof ViewGroup) {
+        tuneMediaPlayIconScale(c);
+      } else if (c instanceof ImageView) {
+        ImageView iv = (ImageView) c;
+        ViewGroup.LayoutParams lp = iv.getLayoutParams();
+        if (lp != null && lp.width >= dp(36) && lp.width <= dp(76) && lp.height >= dp(36) && lp.height <= dp(76)) {
+          iv.setClipToOutline(false);
+          iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+          iv.setPadding(dp(6), dp(6), dp(6), dp(6));
+          iv.setScaleX(0.90f);
+          iv.setScaleY(0.90f);
+        }
       }
     }
   }
@@ -1096,13 +1187,6 @@ def inject_home_features(src: str) -> str:
       for (int i = 0; i < g.getChildCount(); i++) {
         if (subtreeHasWifiBluetoothLabel(g.getChildAt(i))) return true;
       }
-    }
-    return false;
-  }
-
-  boolean directChildHasWifiBluetoothLabel(ViewGroup g) {
-    for (int i = 0; i < g.getChildCount(); i++) {
-      if (subtreeHasWifiBluetoothLabel(g.getChildAt(i))) return true;
     }
     return false;
   }
@@ -1206,6 +1290,7 @@ def inject_home_features(src: str) -> str:
     View content = findViewById(android.R.id.content);
     if (content instanceof ViewGroup) {
       attachResetNextToEdit((ViewGroup) content);
+      tuneMediaPlayIconScale(content);
     }
     enlargeWifiBluetoothIcons(content);
     if (rightColumnLockedOnce && !force) {
@@ -1287,14 +1372,14 @@ def inject_home_features(src: str) -> str:
       navVoiceToggleTv.setText(navVoiceEnabled ? "🔊 Ses Açık" : "🔇 Ses Kapalı");
       GradientDrawable bg = new GradientDrawable();
       bg.setColor(navVoiceEnabled ? 0xFF0369A1 : 0xFF334155);
-      bg.setCornerRadius(dp(12));
+      bg.setCornerRadius(dp(14));
       navVoiceToggleTv.setBackground(bg);
     }
   }
 
   void toggleNavVoiceEnabled() {
     boolean next = !isNavVoiceEnabled();
-    getSharedPreferences("home", MODE_PRIVATE).edit().putBoolean("nav_voice_enabled", next).apply();
+    getSharedPreferences("home", MODE_PRIVATE).edit().putBoolean("nav_voice_enabled", next).commit();
     navVoiceEnabled = next;
     syncNavVoiceToggleUi();
     if (!next && navTts != null) {
@@ -1347,15 +1432,15 @@ def inject_home_features(src: str) -> str:
     if (homeMapMarker == null) {
       homeMapMarker = new org.osmdroid.views.overlay.Marker(map);
       homeMapMarker.setAnchor(org.osmdroid.views.overlay.Marker.ANCHOR_CENTER, org.osmdroid.views.overlay.Marker.ANCHOR_BOTTOM);
-      android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(dp(44), dp(44), android.graphics.Bitmap.Config.ARGB_8888);
+      android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(dp(48), dp(48), android.graphics.Bitmap.Config.ARGB_8888);
       Canvas c = new Canvas(bm);
       Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
       p.setColor(0xFF0284C7);
-      c.drawCircle(dp(22), dp(22), dp(20), p);
+      c.drawCircle(dp(24), dp(24), dp(22), p);
       p.setColor(0xFFFFFFFF);
-      p.setTextSize(dp(20));
+      p.setTextSize(dp(22));
       p.setTextAlign(Paint.Align.CENTER);
-      c.drawText("🏠", dp(22), dp(29), p);
+      c.drawText("🏠", dp(24), dp(32), p);
       homeMapMarker.setIcon(new android.graphics.drawable.BitmapDrawable(getResources(), bm));
       map.getOverlays().add(homeMapMarker);
     }
@@ -1371,7 +1456,7 @@ def inject_home_features(src: str) -> str:
         .putBoolean("home_saved", true)
         .putString("home_lat", String.valueOf(pt.getLatitude()))
         .putString("home_lon", String.valueOf(pt.getLongitude()))
-        .putString("home_label", clean).apply();
+        .putString("home_label", clean).commit();
     refreshHomeMarkerOnMap();
     if (map != null) {
       map.getController().animateTo(pt);
@@ -1437,7 +1522,7 @@ def inject_home_features(src: str) -> str:
     navBannerBox = new LinearLayout(this);
     navBannerBox.setOrientation(LinearLayout.HORIZONTAL);
     navBannerBox.setGravity(Gravity.CENTER_VERTICAL);
-    navBannerBox.setPadding(dp(16), dp(10), dp(12), dp(10));
+    navBannerBox.setPadding(dp(18), dp(12), dp(14), dp(12));
     navBannerBox.setVisibility(View.GONE);
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(0xF00F172A);
@@ -1448,20 +1533,20 @@ def inject_home_features(src: str) -> str:
 
     navBannerTv = new TextView(this);
     navBannerTv.setTextColor(0xFFFFFFFF);
-    navBannerTv.setTextSize(20);
+    navBannerTv.setTextSize(21);
     navBannerTv.setTypeface(navBannerTv.getTypeface(), android.graphics.Typeface.BOLD);
     navBannerTv.setMaxLines(2);
     navBannerBox.addView(navBannerTv, new LinearLayout.LayoutParams(0, -2, 1f));
 
     navVoiceToggleTv = new TextView(this);
     navVoiceToggleTv.setTextColor(0xFFFFFFFF);
-    navVoiceToggleTv.setTextSize(14);
+    navVoiceToggleTv.setTextSize(15);
     navVoiceToggleTv.setTypeface(navVoiceToggleTv.getTypeface(), android.graphics.Typeface.BOLD);
     navVoiceToggleTv.setGravity(Gravity.CENTER);
-    navVoiceToggleTv.setMinHeight(dp(44));
-    navVoiceToggleTv.setPadding(dp(12), dp(8), dp(12), dp(8));
+    navVoiceToggleTv.setMinHeight(dp(56));
+    navVoiceToggleTv.setPadding(dp(16), dp(10), dp(16), dp(10));
     LinearLayout.LayoutParams vtLp = new LinearLayout.LayoutParams(-2, -2);
-    vtLp.leftMargin = dp(10);
+    vtLp.leftMargin = dp(12);
     navBannerBox.addView(navVoiceToggleTv, vtLp);
     press(navVoiceToggleTv);
     navVoiceToggleTv.setOnClickListener(v -> toggleNavVoiceEnabled());
@@ -1524,52 +1609,41 @@ def inject_home_features(src: str) -> str:
     if (navBannerBox != null) navBannerBox.setVisibility(View.GONE);
   }
 
-  void openExternalNav(String queryText, GeoPoint pt) {
-    String uriStr = pt != null ? ("google.navigation:q=" + pt.getLatitude() + "," + pt.getLongitude())
-        : ("geo:0,0?q=" + android.net.Uri.encode(queryText));
-    start(Intent.createChooser(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uriStr)), "Navigasyon Seç"));
-  }
-
-  void startVoicePlaceInput(final EditText targetEdit) {
-    if (targetEdit != null) {
-      activeNavInput = targetEdit;
+  void applyDirectLocalRoute(final GeoPoint fromPt, final GeoPoint toPt, final String label, final boolean offlineFallback) {
+    if (map == null || fromPt == null || toPt == null) return;
+    java.util.List<GeoPoint> pts = new java.util.ArrayList<>();
+    pts.add(fromPt);
+    pts.add(toPt);
+    double distKm = fromPt.distanceToAsDouble(toPt) / 1000.0;
+    double durMin = Math.max(1.0, (distKm / 55.0) * 60.0);
+    navSteps.clear();
+    navSteps.add(new NavStep(toPt, "↑ " + label + " yönüne ilerleyin", distKm * 1000.0));
+    navStepIdx = 0;
+    lastNavSpoken = "";
+    if (navRouteLine != null) map.getOverlays().remove(navRouteLine);
+    navRouteLine = new org.osmdroid.views.overlay.Polyline();
+    navRouteLine.setPoints(pts);
+    navRouteLine.getOutlinePaint().setColor(0xFF38BDF8);
+    navRouteLine.getOutlinePaint().setStrokeWidth(dp(8f));
+    map.getOverlays().add(navRouteLine);
+    refreshHomeMarkerOnMap();
+    following = false;
+    map.zoomToBoundingBox(org.osmdroid.util.BoundingBox.fromGeoPoints(pts), true, dp(64));
+    map.invalidate();
+    updateLiveNavGuidance();
+    String infoMsg = String.format(java.util.Locale.getDefault(), "%s • %.1f km • ~%.0f dk", label, distKm, durMin);
+    if (offlineFallback) {
+      infoMsg = "Çevrimdışı/yerel rota: " + infoMsg;
     }
-    if (!hasRecordAudioPermission() && android.os.Build.VERSION.SDK_INT >= 23) {
-      requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 9502);
-      return;
-    }
-    try {
-      Intent intent = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-      intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-      intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "tr-TR");
-      intent.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Nereye gitmek istiyorsun?");
-      startActivityForResult(intent, 9401);
-    } catch (Exception e) {
-      Toast.makeText(this, "Sesli arama bu cihazda bulunamadı", Toast.LENGTH_SHORT).show();
-    }
-  }
-
-  void applySpokenQueryToInput(final String spoken) {
-    if (spoken == null) return;
-    final String clean = spoken.trim();
-    if (clean.isEmpty()) return;
-    lastSpokenNavQuery = clean;
-    getSharedPreferences("home", MODE_PRIVATE).edit().putString("last_nav_query", clean).apply();
-    if (activeNavInput != null) {
-      activeNavInput.post(() -> {
-        try {
-          activeNavInput.setText(clean);
-          activeNavInput.setSelection(clean.length());
-        } catch (Exception ignored) {}
-      });
-    }
+    speakNav(label + " rotası başlatıldı. Hedefe " + String.format(java.util.Locale.getDefault(), "%.1f kilometre", distKm), true);
+    Toast.makeText(this, infoMsg, Toast.LENGTH_LONG).show();
   }
 
   void searchAndNavigateQuery(final String q) {
     if (q == null || q.trim().isEmpty()) return;
     final String cleanQ = q.trim();
     lastSpokenNavQuery = cleanQ;
-    getSharedPreferences("home", MODE_PRIVATE).edit().putString("last_nav_query", cleanQ).apply();
+    getSharedPreferences("home", MODE_PRIVATE).edit().putString("last_nav_query", cleanQ).commit();
     if (activeNavInput != null) {
       try {
         activeNavInput.setText(cleanQ);
@@ -1582,7 +1656,10 @@ def inject_home_features(src: str) -> str:
       final java.util.List<PlaceCandidate> cands = searchPlacesNominatim(cleanQ, startPt);
       ui.post(() -> {
         if (cands.isEmpty()) {
-          openExternalNav(cleanQ, null);
+          GeoPoint fallbackPt = (map != null) ? new GeoPoint(map.getMapCenter().getLatitude(), map.getMapCenter().getLongitude()) : startPt;
+          navTargetPt = fallbackPt;
+          navTargetLabel = cleanQ;
+          applyDirectLocalRoute(startPt, fallbackPt, cleanQ, true);
         } else if (cands.size() == 1) {
           navTargetPt = cands.get(0).pt;
           navTargetLabel = cands.get(0).title;
@@ -1644,8 +1721,8 @@ def inject_home_features(src: str) -> str:
             fromPt.getLongitude(), fromPt.getLatitude(), toPt.getLongitude(), toPt.getLatitude());
         java.net.HttpURLConnection conn = (java.net.HttpURLConnection) new java.net.URL(urlStr).openConnection();
         conn.setRequestProperty("User-Agent", USER_AGENT);
-        conn.setConnectTimeout(7500);
-        conn.setReadTimeout(7500);
+        conn.setConnectTimeout(6500);
+        conn.setReadTimeout(6500);
         String body;
         try (InputStream in = conn.getInputStream(); Scanner sc = new Scanner(in, "UTF-8").useDelimiter("\\A")) {
           body = sc.hasNext() ? sc.next() : "";
@@ -1686,8 +1763,7 @@ def inject_home_features(src: str) -> str:
       ui.post(() -> {
         if (map == null) return;
         if (pts.isEmpty()) {
-          Toast.makeText(this, "Rota alınamadı, dış navigasyon açılıyor", Toast.LENGTH_SHORT).show();
-          openExternalNav(label, toPt);
+          applyDirectLocalRoute(fromPt, toPt, label, true);
           return;
         }
         navSteps.clear();
@@ -1698,11 +1774,11 @@ def inject_home_features(src: str) -> str:
         navRouteLine = new org.osmdroid.views.overlay.Polyline();
         navRouteLine.setPoints(pts);
         navRouteLine.getOutlinePaint().setColor(0xFF38BDF8);
-        navRouteLine.getOutlinePaint().setStrokeWidth(dp(7f));
+        navRouteLine.getOutlinePaint().setStrokeWidth(dp(8f));
         map.getOverlays().add(navRouteLine);
         refreshHomeMarkerOnMap();
         following = false;
-        map.zoomToBoundingBox(org.osmdroid.util.BoundingBox.fromGeoPoints(pts), true, dp(60));
+        map.zoomToBoundingBox(org.osmdroid.util.BoundingBox.fromGeoPoints(pts), true, dp(64));
         map.invalidate();
         updateLiveNavGuidance();
         speakNav(label + " rotası hazır. " + (!navSteps.isEmpty() ? navSteps.get(0).instruction : ""), true);
@@ -1726,7 +1802,6 @@ def inject_home_features(src: str) -> str:
           navTargetLabel = chosen.title;
           fetchAndDrawOsrmRoute(startPt, chosen.pt, chosen.title);
         })
-        .setNeutralButton("Dış Nav", (dlg, which) -> openExternalNav(rawQuery, null))
         .setNegativeButton(R.string.cancel, null)
         .create();
     pickDlg.setOnDismissListener(x -> immersive());
@@ -1737,14 +1812,14 @@ def inject_home_features(src: str) -> str:
     TextView tv = new TextView(this);
     tv.setText(label);
     tv.setTextColor(0xFFFFFFFF);
-    tv.setTextSize(14);
+    tv.setTextSize(17);
     tv.setTypeface(tv.getTypeface(), android.graphics.Typeface.BOLD);
     tv.setGravity(Gravity.CENTER);
-    tv.setMinHeight(dp(50));
-    tv.setPadding(dp(12), dp(10), dp(12), dp(10));
+    tv.setMinHeight(dp(64));
+    tv.setPadding(dp(18), dp(14), dp(18), dp(14));
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(bgColor);
-    bg.setCornerRadius(dp(14));
+    bg.setCornerRadius(dp(16));
     tv.setBackground(bg);
     press(tv);
     tv.setOnClickListener(onClick);
@@ -1753,9 +1828,12 @@ def inject_home_features(src: str) -> str:
 
   void openWhereToDialog() {
     android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
+    android.widget.ScrollView scroller = new android.widget.ScrollView(this);
+    scroller.setFillViewport(true);
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
-    box.setPadding(dp(20), dp(14), dp(20), dp(14));
+    box.setPadding(dp(26), dp(22), dp(26), dp(22));
+    scroller.addView(box, new android.widget.FrameLayout.LayoutParams(-1, -2));
     final AlertDialog[] dlgRef = new AlertDialog[1];
 
     LinearLayout searchRow = new LinearLayout(this);
@@ -1764,9 +1842,9 @@ def inject_home_features(src: str) -> str:
     final EditText input = new EditText(this);
     activeNavInput = input;
     input.setSingleLine(true);
-    input.setTextSize(16);
-    input.setMinHeight(dp(52));
-    input.setPadding(dp(12), dp(8), dp(12), dp(8));
+    input.setTextSize(20);
+    input.setMinHeight(dp(66));
+    input.setPadding(dp(16), dp(12), dp(16), dp(12));
     input.setHint("Yer ara veya adres gir...");
     String initialQ = !lastSpokenNavQuery.isEmpty() ? lastSpokenNavQuery : sp.getString("last_nav_query", "");
     input.setText(initialQ);
@@ -1779,17 +1857,9 @@ def inject_home_features(src: str) -> str:
       if (dlgRef[0] != null) dlgRef[0].dismiss();
       searchAndNavigateQuery(q);
     });
-    LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(-2, dp(52));
-    sLp.leftMargin = dp(8);
+    LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(-2, dp(66));
+    sLp.leftMargin = dp(14);
     searchRow.addView(searchBtn, sLp);
-
-    TextView micBtn = makeNavChipBtn("🎤 Sesle", 0xFF1E293B, v -> {
-      activeNavInput = input;
-      startVoicePlaceInput(input);
-    });
-    LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(-2, dp(52));
-    mLp.leftMargin = dp(8);
-    searchRow.addView(micBtn, mLp);
     box.addView(searchRow, new LinearLayout.LayoutParams(-1, -2));
 
     GeoPoint savedHome = getSavedHomePoint();
@@ -1815,34 +1885,40 @@ def inject_home_features(src: str) -> str:
       homeBtn.setText("🏠 Eve Git (" + getSavedHomeLabel() + ")");
       return true;
     });
-    LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(-1, dp(52));
-    hLp.topMargin = dp(12);
+    LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(-1, dp(66));
+    hLp.topMargin = dp(18);
     box.addView(homeBtn, hLp);
 
     LinearLayout bottomRow = new LinearLayout(this);
     bottomRow.setOrientation(LinearLayout.HORIZONTAL);
     LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(-1, -2);
-    bLp.topMargin = dp(10);
+    bLp.topMargin = dp(16);
     bottomRow.addView(makeNavChipBtn("📍 Ev Konumunu Güncelle", 0xFF334155, v -> {
       saveCurrentLocationAsHome();
       homeBtn.setText("🏠 Eve Git (" + getSavedHomeLabel() + ")");
-    }), new LinearLayout.LayoutParams(0, dp(48), 1f));
+    }), new LinearLayout.LayoutParams(0, dp(62), 1f));
     TextView closeBtn = makeNavChipBtn(navRouteLine != null ? "🗑 Rotayı Sil" : "✕ Kapat", 0xFF991B1B, v -> {
       if (navRouteLine != null) clearNavRoute();
       if (dlgRef[0] != null) dlgRef[0].dismiss();
     });
-    LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, dp(48), 0.75f);
-    cLp.leftMargin = dp(8);
+    LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, dp(62), 0.85f);
+    cLp.leftMargin = dp(14);
     bottomRow.addView(closeBtn, cLp);
     box.addView(bottomRow, bLp);
 
     AlertDialog dlg = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
         .setTitle("Nereye Gitmek İstiyorsun?")
-        .setView(box)
+        .setView(scroller)
         .create();
     dlgRef[0] = dlg;
     dlg.setOnDismissListener(x -> immersive());
     dlg.show();
+    if (dlg.getWindow() != null) {
+      int w = getResources().getDisplayMetrics().widthPixels;
+      if (w > 0) {
+        dlg.getWindow().setLayout(Math.min(w - dp(48), dp(720)), android.view.WindowManager.LayoutParams.WRAP_CONTENT);
+      }
+    }
   }
 """
     m = re.search(r"void\s+showSpeed\s*\(\s*\)\s*\{", src)
@@ -2415,7 +2491,7 @@ def inject_home_features(src: str) -> str:
           ResolveInfo r = apps.get(idx.get(which));
           getSharedPreferences("home", MODE_PRIVATE).edit()
               .putString("quick_app_pkg", r.activityInfo.packageName)
-              .putString("quick_app_act", r.activityInfo.name).apply();
+              .putString("quick_app_act", r.activityInfo.name).commit();
           refreshQuickPlus();
           open(r.activityInfo.packageName, r.activityInfo.name);
         })
@@ -2501,7 +2577,7 @@ def inject_home_features(src: str) -> str:
     if "protected void onResume()" in src and "requestRuntimePermissionsOnce(false);" not in src:
         src = src.replace(
             "protected void onResume() {",
-            "protected void onResume() {\n    requestRuntimePermissionsOnce(false);\n    applyLightweightLayoutOnce(true);\n    refreshHomeMarkerOnMap();\n    syncNavVoiceToggleUi();",
+            "protected void onResume() {\n    requestRuntimePermissionsOnce(false);\n    restoreTripStateFromPrefs();\n    applyLightweightLayoutOnce(true);\n    refreshHomeMarkerOnMap();\n    syncNavVoiceToggleUi();",
             1,
         )
 
@@ -2512,63 +2588,28 @@ def inject_home_features(src: str) -> str:
             1,
         )
 
+    if "protected void onStop()" not in src and "protected void onDestroy()" in src:
+        stop_cb = r"""
+  @Override
+  protected void onStop() {
+    saveTripStateToPrefs(false);
+    persistWeatherSnapshot();
+    super.onStop();
+  }
+"""
+        src = src.replace("protected void onDestroy()", stop_cb + "\n  @Override\n  protected void onDestroy()", 1)
+
     if "protected void onRequestPermissionsResult(" not in src and "protected void onDestroy()" in src:
         perm_cb = r"""
   @Override
   public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
     super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-    if (requestCode == 9502) {
-      if (hasRecordAudioPermission()) {
-        startVoicePlaceInput(activeNavInput);
-      } else {
-        Toast.makeText(this, "Sesli arama için mikrofon izni gerekli", Toast.LENGTH_SHORT).show();
-      }
-    } else if (requestCode == 9501) {
+    if (requestCode == 9501) {
       triggerWeatherRefreshFromGps(false);
     }
   }
 """
         src = src.replace("protected void onDestroy()", perm_cb + "\n  @Override\n  protected void onDestroy()", 1)
-
-    voice_result_snippet = r"""
-    // SAHIN_VOICE_SEARCH_RESULT_V2
-    if (requestCode == 9401) {
-      if (resultCode == RESULT_OK && data != null) {
-        java.util.ArrayList<String> results = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
-        if (results != null && !results.isEmpty()) {
-          String spoken = results.get(0);
-          if (spoken != null && !spoken.trim().isEmpty()) {
-            final String recognizedText = spoken.trim();
-            runOnUiThread(() -> {
-              EditText target = activeNavInput;
-              if (target != null) {
-                target.setText(recognizedText);
-                target.setSelection(target.length());
-                target.requestFocus();
-              }
-              applySpokenQueryToInput(recognizedText);
-            });
-          }
-        }
-      }
-      return;
-    }
-"""
-    if "SAHIN_VOICE_SEARCH_RESULT_V2" not in src:
-        activity_result_pattern = r"((?:public|protected)\s+void\s+onActivityResult\s*\(\s*int\s+requestCode\s*,\s*int\s+resultCode\s*,\s*Intent\s+data\s*\)\s*\{)"
-        if re.search(activity_result_pattern, src):
-            src = re.sub(activity_result_pattern, lambda m: m.group(1) + "\n" + voice_result_snippet,
-                         src, count=1)
-        else:
-            anchor = re.search(r"(?:protected|public)\s+void\s+onDestroy\s*\(\s*\)\s*\{", src)
-            if anchor:
-                hook = (
-                    "  @Override\n"
-                    "  protected void onActivityResult(int requestCode, int resultCode, Intent data) {\n"
-                    + voice_result_snippet
-                    + "\n    super.onActivityResult(requestCode, resultCode, data);\n  }\n\n"
-                )
-                src = src[:anchor.start()] + hook + src[anchor.start():]
 
     return src
 
@@ -2635,62 +2676,6 @@ def patch_wifi_bt_voice_fixes(src: str) -> str:
             if b < len(src) and src[b] == "\n": b += 1
             src = src[:a] + src[b:]
 
-    voice = r"""
-    // SAHIN_VOICE_SEARCH_RESULT_V4
-    if (requestCode == 9401) {
-      if (resultCode == RESULT_OK && data != null) {
-        java.util.ArrayList<String> voiceResults = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
-        if (voiceResults != null && !voiceResults.isEmpty() && voiceResults.get(0) != null) {
-          final String recognizedText = voiceResults.get(0).trim();
-          if (!recognizedText.isEmpty()) {
-            lastSpokenNavQuery = recognizedText;
-            getSharedPreferences("home", MODE_PRIVATE).edit().putString("last_nav_query", recognizedText).apply();
-            runOnUiThread(() -> {
-              try {
-                EditText target = activeNavInput;
-                if (target != null && target.getParent() != null) {
-                  target.setText(recognizedText);
-                  target.setSelection(target.getText().length());
-                  target.requestFocus();
-                  Toast.makeText(this, "Yazıldı: " + recognizedText, Toast.LENGTH_SHORT).show();
-                } else {
-                  activeNavInput = null;
-                  openWhereToDialog();
-                  EditText reopenedTarget = activeNavInput;
-                  if (reopenedTarget != null) {
-                    reopenedTarget.setText(recognizedText);
-                    reopenedTarget.setSelection(reopenedTarget.getText().length());
-                    reopenedTarget.requestFocus();
-                  }
-                  Toast.makeText(this, "Yazıldı: " + recognizedText, Toast.LENGTH_SHORT).show();
-                }
-              } catch (Exception ex) {
-                Toast.makeText(this, "Ses algılandı ama kutuya yazılamadı", Toast.LENGTH_LONG).show();
-              }
-            });
-          }
-        } else {
-          Toast.makeText(this, "Google konuşmayı metne çeviremedi", Toast.LENGTH_SHORT).show();
-        }
-      } else {
-        Toast.makeText(this, "Sesli arama sonucu uygulamaya dönmedi", Toast.LENGTH_SHORT).show();
-      }
-      return;
-    }
-"""
-    pat = (r"((?:public|protected)\s+void\s+onActivityResult\s*\(\s*int\s+requestCode\s*,"
-           r"\s*int\s+resultCode\s*,\s*(?:(?:@[\w.$]+(?:\([^)]*\))?\s*)*)"
-           r"(?:final\s+)?(?:android\.content\.)?Intent\s+(\w+)\s*\)\s*\{)")
-    m = re.search(pat, src)
-    if m:
-        voice_for_param = voice.replace("data.getStringArrayListExtra", m.group(2) + ".getStringArrayListExtra")
-        src = src[:m.end()] + "\n" + voice_for_param + src[m.end():]
-    else:
-        d = re.search(r"(?:protected|public)\s+void\s+onDestroy\s*\(\s*\)\s*\{", src)
-        if d:
-            hook = ("  @Override\n  protected void onActivityResult(int requestCode, int resultCode, Intent data) {\n"
-                    + voice + "\n    super.onActivityResult(requestCode, resultCode, data);\n  }\n\n")
-            src = src[:d.start()] + hook + src[d.start():]
     return src
 
 
