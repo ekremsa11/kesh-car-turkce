@@ -1028,10 +1028,17 @@ def inject_home_features(src: str) -> str:
   void styleQuickTextsOnce(View v) {
     if (v instanceof ViewGroup) {
       ViewGroup vg = (ViewGroup) v;
-      vg.setClipChildren(true);
-      vg.setClipToPadding(true);
+      vg.setClipChildren(false);
+      vg.setClipToPadding(false);
       for (int i = 0; i < vg.getChildCount(); i++) {
-        styleQuickTextsOnce(vg.getChildAt(i));
+        View child = vg.getChildAt(i);
+        ViewGroup.LayoutParams lp = child.getLayoutParams();
+        if (lp != null && lp.width > dp(42) && lp.height > dp(42) && lp.width == lp.height) {
+          lp.width = dp(42);
+          lp.height = dp(42);
+          child.setLayoutParams(lp);
+        }
+        styleQuickTextsOnce(child);
       }
     } else if (v instanceof TextView && !(v instanceof EditText)) {
       TextView tv = (TextView) v;
@@ -1041,7 +1048,7 @@ def inject_home_features(src: str) -> str:
       tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
       float spSize = tv.getTextSize() / getResources().getDisplayMetrics().scaledDensity;
       if (spSize > 11.5f) {
-        tv.setTextSize(10.5f);
+        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10.5f);
       }
     }
   }
@@ -1056,11 +1063,11 @@ def inject_home_features(src: str) -> str:
     }
     if (quick != null) {
       rightColumnLockedOnce = true;
-      int fixedQuickH = dp(88);
-      quick.setClipChildren(true);
-      quick.setClipToPadding(true);
+      int fixedQuickH = dp(105);
+      quick.setClipChildren(false);
+      quick.setClipToPadding(false);
       quick.setMinimumHeight(fixedQuickH);
-      quick.setPadding(dp(6), dp(4), dp(6), dp(4));
+      quick.setPadding(dp(6), dp(5), dp(6), dp(5));
       styleQuickTextsOnce(quick);
       ViewGroup.LayoutParams qlp = quick.getLayoutParams();
       if (qlp instanceof LinearLayout.LayoutParams) {
@@ -1374,7 +1381,9 @@ def inject_home_features(src: str) -> str:
   }
 
   void startVoicePlaceInput(final EditText targetEdit) {
-    activeNavInput = targetEdit;
+    if (targetEdit != null) {
+      activeNavInput = targetEdit;
+    }
     if (!hasRecordAudioPermission() && android.os.Build.VERSION.SDK_INT >= 23) {
       requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 9502);
       return;
@@ -1387,6 +1396,22 @@ def inject_home_features(src: str) -> str:
       startActivityForResult(intent, 9401);
     } catch (Exception e) {
       Toast.makeText(this, "Sesli arama bu cihazda bulunamadı", Toast.LENGTH_SHORT).show();
+    }
+  }
+
+  void applySpokenQueryToInput(final String spoken) {
+    if (spoken == null) return;
+    final String clean = spoken.trim();
+    if (clean.isEmpty()) return;
+    lastSpokenNavQuery = clean;
+    getSharedPreferences("home", MODE_PRIVATE).edit().putString("last_nav_query", clean).apply();
+    if (activeNavInput != null) {
+      activeNavInput.post(() -> {
+        try {
+          activeNavInput.setText(clean);
+          activeNavInput.setSelection(clean.length());
+        } catch (Exception ignored) {}
+      });
     }
   }
 
@@ -1609,7 +1634,7 @@ def inject_home_features(src: str) -> str:
     searchRow.addView(searchBtn, sLp);
 
     TextView micBtn = makeNavChipBtn("🎤 Sesle", 0xFF1E293B, v -> {
-      // Pencereyi KAPATMIYORUZ. Ses tanındıktan sonra yazı kutuda görünecek.
+      activeNavInput = input;
       startVoicePlaceInput(input);
     });
     LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(-2, dp(52));
@@ -2199,7 +2224,7 @@ def inject_home_features(src: str) -> str:
         src = src[:m_bs.start()] + winter_widget_method + "\n  " + src[m_bs.start():]
         src = re.sub(
             r"right\.addView\(quick,\s*new LinearLayout\.LayoutParams\(-1,\s*dp\(\d+\)\)\);",
-            "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(88)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(74));\n    wlp.topMargin = dp(8);\n    right.addView(buildWinterWidget(), wlp);",
+            "right.addView(quick, new LinearLayout.LayoutParams(-1, dp(105)));\n    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, dp(74));\n    wlp.topMargin = dp(8);\n    right.addView(buildWinterWidget(), wlp);",
             src,
             count=1,
         )
@@ -2259,7 +2284,7 @@ def inject_home_features(src: str) -> str:
     quickPlusIv.setBackground(circleBg(0x33FFFFFF));
     quickPlusIv.setElevation(dp(4));
     refreshQuickPlus();
-    q.addView(quickPlusIv, new LinearLayout.LayoutParams(dp(34), dp(34)));
+    q.addView(quickPlusIv, new LinearLayout.LayoutParams(dp(42), dp(42)));
     press(q);
     q.setOnClickListener(v -> {
       android.content.SharedPreferences sp = getSharedPreferences("home", MODE_PRIVATE);
@@ -2304,10 +2329,10 @@ def inject_home_features(src: str) -> str:
             out.append(f"{indent}updateLiveNavGuidance();\n")
     src = "".join(out)
 
-    # FIT PANEL SORUNU ÇÖZÜMÜ: Sağ panelin boyutlarını zorla sabitle
+    # FIT PANEL SORUNU ÇÖZÜMÜ: Sağ panelin boyutlarını 105dp olarak sabitle
     src = re.sub(
-        r"(void\s+fitPanel\s*\(\s*\)\s*\{[\s\S]*?)int quickH = shortScreen \? dp\(124\) : dp\(170\);",
-        r"\1int quickH = dp(88);",
+        r"(void\s+fitPanel\s*\(\s*\)\s*\{[\s\S]*?)int quickH = shortScreen \? dp\(\d+\) : dp\(\d+\);",
+        r"\1int quickH = dp(105);",
         src
     )
     src = re.sub(
@@ -2356,27 +2381,35 @@ def inject_home_features(src: str) -> str:
 """
         src = src.replace("protected void onDestroy()", perm_cb + "\n  @Override\n  protected void onDestroy()", 1)
 
-    if "protected void onActivityResult(int requestCode, int resultCode, Intent data)" not in src and "protected void onDestroy()" in src:
-        act_hooks = r"""
-  @Override
-  protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-    super.onActivityResult(requestCode, resultCode, data);
-    if (requestCode == 9401 && resultCode == RESULT_OK && data != null) {
-      java.util.ArrayList<String> res = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
-      if (res != null && !res.isEmpty()) {
-        String spoken = res.get(0);
-        if (spoken != null && !spoken.trim().isEmpty()) {
-          // Arama yapmıyoruz, sadece kutunun içine yazıyoruz ki kullanıcı görsün.
-          if (activeNavInput != null) {
-            activeNavInput.setText(spoken);
-            activeNavInput.setSelection(spoken.length());
+    voice_result_snippet = r"""
+    if (requestCode == 9401) {
+      if (resultCode == RESULT_OK && data != null) {
+        java.util.ArrayList<String> res = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+        if (res != null && !res.isEmpty()) {
+          String spoken = res.get(0);
+          if (spoken != null && !spoken.trim().isEmpty()) {
+            applySpokenQueryToInput(spoken.trim());
           }
         }
       }
+      return;
     }
-  }
 """
-        src = src.replace("protected void onDestroy()", act_hooks + "\n  @Override\n  protected void onDestroy()", 1)
+    if "applySpokenQueryToInput(spoken.trim());" not in src:
+        if "protected void onActivityResult(int requestCode, int resultCode, Intent data)" in src:
+            src = re.sub(
+                r"(protected void onActivityResult\(int requestCode, int resultCode, Intent data\)\s*\{)",
+                r"\1" + voice_result_snippet,
+                src,
+                count=1,
+            )
+        elif "protected void onDestroy()" in src:
+            act_hooks = (
+                "\n  @Override\n  protected void onActivityResult(int requestCode, int resultCode, Intent data) {\n"
+                + voice_result_snippet
+                + "\n    super.onActivityResult(requestCode, resultCode, data);\n  }\n"
+            )
+            src = src.replace("protected void onDestroy()", act_hooks + "\n  @Override\n  protected void onDestroy()", 1)
 
     return src
 
