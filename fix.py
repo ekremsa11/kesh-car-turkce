@@ -2850,5 +2850,4 @@ def patch_navigation_and_car_java(src: str) -> str:
         count=1,
     )
     # Also hide any separately-created overlay if the original block differs.
-    visibility_pattern = (
-        r"carLightsView\.setVisibil
+    visibility_pattern = r"carLightsView\.setVisibility\(movin
