@@ -367,9 +367,11 @@ def inject_home_features(src: str) -> str:
   float smoothedSpeedMps = 0f;
   long lastWeatherFetchMs = 0L;
   long lastTripSaveMs = 0L;
+  long lastMotionTickMs = 0L;
   long lastPermissionPromptMs = 0L;
   boolean tripRestoredOnce = false;
   boolean restoringTripState = false;
+  boolean manualResetInProgress = false;
   boolean rightColumnLockedOnce = false;
 
   TextView winterIconView;
@@ -385,30 +387,7 @@ def inject_home_features(src: str) -> str:
       if (!simMotionActive) return;
       float spd = Math.max(1.0f, simSpeedMps);
       lastMps = spd;
-      double stepM = spd * 0.5;
-      for (String fname : new String[]{"tripDist", "tripMeters", "distanceM", "distMeters"}) {
-        try {
-          java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
-          f.setAccessible(true);
-          if (f.getType() == double.class) f.setDouble(Home.this, f.getDouble(Home.this) + stepM);
-          else if (f.getType() == float.class) f.setFloat(Home.this, f.getFloat(Home.this) + (float) stepM);
-        } catch (Exception ignored) {}
-      }
-      for (String fname : new String[]{"maxSpeedMps", "topSpeedMps"}) {
-        try {
-          java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
-          f.setAccessible(true);
-          if (f.getType() == float.class && f.getFloat(Home.this) < spd) f.setFloat(Home.this, spd);
-          else if (f.getType() == double.class && f.getDouble(Home.this) < (double) spd) f.setDouble(Home.this, (double) spd);
-        } catch (Exception ignored) {}
-      }
-      for (String fname : new String[]{"driveMs", "movingMs", "tripMs", "elapsedMs"}) {
-        try {
-          java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
-          f.setAccessible(true);
-          if (f.getType() == long.class) f.setLong(Home.this, f.getLong(Home.this) + 500L);
-        } catch (Exception ignored) {}
-      }
+      recordMotionAndPersistTrip(spd, 0.5);
       updateCarMotion(spd);
       if (speedNum != null) {
         speedNum.setText(String.valueOf(Math.round(spd * 3.6f)));
@@ -688,9 +667,13 @@ def inject_home_features(src: str) -> str:
   void applyTestCarSpeed(float mps, boolean enableMotion) {
     simMotionActive = enableMotion && mps > 0.2f;
     simSpeedMps = simMotionActive ? mps : 0f;
+    lastMotionTickMs = SystemClock.uptimeMillis();
     lightUiHandler.removeCallbacks(simMotionRunnable);
     lastMps = simMotionActive ? mps : 0f;
     smoothedSpeedMps = lastMps;
+    if (simMotionActive) {
+      recordMotionAndPersistTrip(lastMps, 0.2);
+    }
     updateCarMotion(lastMps);
     if (speedNum != null) {
       speedNum.setText(String.valueOf(Math.round(lastMps * 3.6f)));
@@ -703,6 +686,7 @@ def inject_home_features(src: str) -> str:
   void exitTestModeCompletely() {
     simMotionActive = false;
     simSpeedMps = 0f;
+    lastMotionTickMs = 0L;
     testWeatherOverride = false;
     lightUiHandler.removeCallbacks(simMotionRunnable);
     lastMps = 0f;
@@ -710,6 +694,7 @@ def inject_home_features(src: str) -> str:
     updateCarMotion(0f);
     if (speedNum != null) speedNum.setText("0");
     restoreWeatherSnapshotIfNeeded();
+    restoreTripStateFromPrefs();
     if (wSub != null) syncWeatherFxFromLabel(wSub.getText());
     syncLiveGpsAndScreenSpeed();
     Toast.makeText(this, "Test modu kapatıldı, gerçek sensör aktif", Toast.LENGTH_SHORT).show();
@@ -827,131 +812,261 @@ def inject_home_features(src: str) -> str:
     dlg.show();
   }
 
-  void saveTripStateToPrefs(boolean clearAll) {
-    if (restoringTripState) return;
+  void invokeTripRefreshMethods() {
+    for (String mname : new String[]{"updateTrip", "showTrip", "showSpeed", "renderTrip", "refreshStats", "updateStats"}) {
+      try {
+        java.lang.reflect.Method m = Home.class.getDeclaredMethod(mname);
+        m.setAccessible(true);
+        m.invoke(this);
+      } catch (Exception ignored) {}
+    }
+  }
+
+  void writePersistedTripTotals(double distMeters, double totalMeters, long driveMs, float topSpeedMps, long startMs, boolean forceWrite) {
+    if (restoringTripState || manualResetInProgress) return;
     long now = SystemClock.uptimeMillis();
-    if (!clearAll && (now - lastTripSaveMs) < 4000L) return;
+    if (!forceWrite && (now - lastTripSaveMs) < 1200L) return;
     lastTripSaveMs = now;
-    android.content.SharedPreferences.Editor ed = getSharedPreferences("trip_persist", MODE_PRIVATE).edit();
-    if (clearAll) {
-      ed.clear().apply();
+    android.content.SharedPreferences sp = getSharedPreferences("trip_persist", MODE_PRIVATE);
+    double prevDist = 0.0, prevTotal = 0.0, prevTop = 0.0;
+    long prevDrive = 0L, prevStart = 0L;
+    try { prevDist = Double.parseDouble(sp.getString("trip_meters", "0")); } catch (Exception ignored) {}
+    try { prevTotal = Double.parseDouble(sp.getString("total_meters", "0")); } catch (Exception ignored) {}
+    try { prevTop = Double.parseDouble(sp.getString("top_speed_mps", "0")); } catch (Exception ignored) {}
+    prevDrive = sp.getLong("drive_ms", 0L);
+    prevStart = sp.getLong("trip_start_ms", 0L);
+
+    double finalDist = Math.max(prevDist, Math.max(0.0, distMeters));
+    double finalTotal = Math.max(prevTotal, Math.max(finalDist, totalMeters));
+    long finalDrive = Math.max(prevDrive, Math.max(0L, driveMs));
+    double finalTop = Math.max(prevTop, Math.max(0.0, topSpeedMps));
+    long finalStart = prevStart > 0L ? prevStart : (startMs > 0L ? startMs : System.currentTimeMillis());
+
+    sp.edit()
+        .putBoolean("has_data", finalDist > 0.0 || finalTotal > 0.0 || finalDrive > 0L || finalTop > 0.0)
+        .putString("trip_meters", String.valueOf(finalDist))
+        .putString("total_meters", String.valueOf(finalTotal))
+        .putLong("drive_ms", finalDrive)
+        .putString("top_speed_mps", String.valueOf(finalTop))
+        .putLong("trip_start_ms", finalStart)
+        .apply();
+  }
+
+  void recordMotionAndPersistTrip(float speedMps, double dtSec) {
+    if (restoringTripState || manualResetInProgress) return;
+    float spd = Math.max(0f, speedMps);
+    if (spd <= 0.22f) {
+      saveTripStateToPrefs(false);
       return;
     }
-    for (String fname : new String[]{"tripDist", "tripMeters", "tripKm", "distanceM", "distMeters"}) {
+    double clampedDt = Math.max(0.1, Math.min(5.0, dtSec));
+    double stepMeters = spd * clampedDt;
+    long stepMs = Math.max(100L, Math.round(clampedDt * 1000.0));
+
+    boolean updatedAnyField = false;
+    for (java.lang.reflect.Field f : Home.class.getDeclaredFields()) {
       try {
-        java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
         f.setAccessible(true);
-        double d = (f.getType() == double.class) ? f.getDouble(this)
-            : (f.getType() == float.class) ? f.getFloat(this) : 0.0;
-        if (d > 0.0) ed.putString("f_" + fname, String.valueOf(d));
+        String n = f.getName().toLowerCase(java.util.Locale.ROOT);
+        if (n.contains("total") && (n.contains("dist") || n.contains("meter") || n.contains("km"))) {
+          if (f.getType() == double.class) {
+            f.setDouble(this, f.getDouble(this) + stepMeters);
+            updatedAnyField = true;
+          } else if (f.getType() == float.class) {
+            f.setFloat(this, f.getFloat(this) + (float) stepMeters);
+            updatedAnyField = true;
+          }
+        } else if ((n.contains("trip") || n.contains("dist") || n.contains("meter")) && !n.contains("start") && !n.contains("ms")) {
+          if (f.getType() == double.class) {
+            f.setDouble(this, f.getDouble(this) + stepMeters);
+            updatedAnyField = true;
+          } else if (f.getType() == float.class) {
+            f.setFloat(this, f.getFloat(this) + (float) stepMeters);
+            updatedAnyField = true;
+          }
+        } else if ((n.contains("topspeed") || n.contains("maxspeed")) && !n.contains("kmh")) {
+          if (f.getType() == float.class && f.getFloat(this) < spd) {
+            f.setFloat(this, spd);
+            updatedAnyField = true;
+          } else if (f.getType() == double.class && f.getDouble(this) < (double) spd) {
+            f.setDouble(this, (double) spd);
+            updatedAnyField = true;
+          }
+        } else if ((n.contains("topspeedkmh") || n.contains("maxspeedkmh"))) {
+          float kmh = spd * 3.6f;
+          if (f.getType() == float.class && f.getFloat(this) < kmh) {
+            f.setFloat(this, kmh);
+            updatedAnyField = true;
+          } else if (f.getType() == double.class && f.getDouble(this) < (double) kmh) {
+            f.setDouble(this, (double) kmh);
+            updatedAnyField = true;
+          }
+        } else if (n.contains("drivems") || n.contains("movingms") || n.contains("tripms") || n.contains("elapsedms")) {
+          if (f.getType() == long.class) {
+            f.setLong(this, f.getLong(this) + stepMs);
+            updatedAnyField = true;
+          }
+        }
       } catch (Exception ignored) {}
     }
-    for (String fname : new String[]{"maxSpeedMps", "topSpeedMps", "topSpeedKmh", "maxSpeedKmh"}) {
-      try {
-        java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
-        f.setAccessible(true);
-        float fl = (f.getType() == float.class) ? f.getFloat(this)
-            : (f.getType() == double.class) ? (float) f.getDouble(this) : 0f;
-        if (fl > 0f) ed.putString("f_" + fname, String.valueOf(fl));
-      } catch (Exception ignored) {}
-    }
-    for (String fname : new String[]{"driveMs", "movingMs", "tripMs", "elapsedMs"}) {
-      try {
-        java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
-        f.setAccessible(true);
-        long lv = (f.getType() == long.class) ? f.getLong(this) : 0L;
-        if (lv > 0L) ed.putLong("f_" + fname, lv);
-      } catch (Exception ignored) {}
-    }
-    try {
-      java.lang.reflect.Field fStart = Home.class.getDeclaredField("tripStartMs");
-      fStart.setAccessible(true);
-      if (fStart.getType() == long.class) {
-        long st = fStart.getLong(this);
-        if (st > 0L) ed.putLong("f_tripStartMs", st);
+
+    android.content.SharedPreferences sp = getSharedPreferences("trip_persist", MODE_PRIVATE);
+    double curDist = 0.0, curTotal = 0.0, curTop = spd;
+    long curDrive = 0L, curStart = System.currentTimeMillis();
+    try { curDist = Double.parseDouble(sp.getString("trip_meters", "0")); } catch (Exception ignored) {}
+    try { curTotal = Double.parseDouble(sp.getString("total_meters", "0")); } catch (Exception ignored) {}
+    try { curTop = Math.max(curTop, Double.parseDouble(sp.getString("top_speed_mps", "0"))); } catch (Exception ignored) {}
+    curDrive = sp.getLong("drive_ms", 0L);
+    long savedStart = sp.getLong("trip_start_ms", 0L);
+    if (savedStart > 0L) curStart = savedStart;
+
+    if (!updatedAnyField) {
+      curDist += stepMeters;
+      curTotal += stepMeters;
+      curDrive += stepMs;
+    } else {
+      for (java.lang.reflect.Field f : Home.class.getDeclaredFields()) {
+        try {
+          f.setAccessible(true);
+          String n = f.getName().toLowerCase(java.util.Locale.ROOT);
+          if (n.contains("total") && (n.contains("dist") || n.contains("meter"))) {
+            double v = (f.getType() == double.class) ? f.getDouble(this) : (f.getType() == float.class ? f.getFloat(this) : 0.0);
+            if (v > curTotal) curTotal = v;
+          } else if ((n.contains("trip") || n.contains("dist") || n.contains("meter")) && !n.contains("start") && !n.contains("ms")) {
+            double v = (f.getType() == double.class) ? f.getDouble(this) : (f.getType() == float.class ? f.getFloat(this) : 0.0);
+            if (v > curDist) curDist = v;
+          } else if ((n.contains("topspeed") || n.contains("maxspeed")) && !n.contains("kmh")) {
+            double v = (f.getType() == float.class) ? f.getFloat(this) : (f.getType() == double.class ? f.getDouble(this) : 0.0);
+            if (v > curTop) curTop = v;
+          } else if (n.contains("drivems") || n.contains("movingms") || n.contains("tripms")) {
+            if (f.getType() == long.class && f.getLong(this) > curDrive) curDrive = f.getLong(this);
+          }
+        } catch (Exception ignored) {}
       }
-    } catch (Exception ignored) {}
-    ed.apply();
+    }
+    writePersistedTripTotals(curDist, Math.max(curTotal, curDist), curDrive, (float) curTop, curStart, false);
+    invokeTripRefreshMethods();
+  }
+
+  void saveTripStateToPrefs(boolean clearAll) {
+    if (restoringTripState) return;
+    if (clearAll) {
+      getSharedPreferences("trip_persist", MODE_PRIVATE).edit().clear().apply();
+      return;
+    }
+    if (manualResetInProgress) return;
+    android.content.SharedPreferences sp = getSharedPreferences("trip_persist", MODE_PRIVATE);
+    double dist = 0.0, total = 0.0, top = 0.0;
+    long drive = 0L, start = sp.getLong("trip_start_ms", 0L);
+    try { dist = Double.parseDouble(sp.getString("trip_meters", "0")); } catch (Exception ignored) {}
+    try { total = Double.parseDouble(sp.getString("total_meters", "0")); } catch (Exception ignored) {}
+    try { top = Double.parseDouble(sp.getString("top_speed_mps", "0")); } catch (Exception ignored) {}
+    drive = sp.getLong("drive_ms", 0L);
+
+    for (java.lang.reflect.Field f : Home.class.getDeclaredFields()) {
+      try {
+        f.setAccessible(true);
+        String n = f.getName().toLowerCase(java.util.Locale.ROOT);
+        if (n.contains("total") && (n.contains("dist") || n.contains("meter"))) {
+          double v = (f.getType() == double.class) ? f.getDouble(this) : (f.getType() == float.class ? f.getFloat(this) : 0.0);
+          if (v > total) total = v;
+        } else if ((n.contains("trip") || n.contains("dist") || n.contains("meter")) && !n.contains("start") && !n.contains("ms")) {
+          double v = (f.getType() == double.class) ? f.getDouble(this) : (f.getType() == float.class ? f.getFloat(this) : 0.0);
+          if (v > dist) dist = v;
+        } else if ((n.contains("topspeed") || n.contains("maxspeed")) && !n.contains("kmh")) {
+          double v = (f.getType() == float.class) ? f.getFloat(this) : (f.getType() == double.class ? f.getDouble(this) : 0.0);
+          if (v > top) top = v;
+        } else if ((n.contains("topspeedkmh") || n.contains("maxspeedkmh"))) {
+          double v = ((f.getType() == float.class) ? f.getFloat(this) : (f.getType() == double.class ? f.getDouble(this) : 0.0)) / 3.6;
+          if (v > top) top = v;
+        } else if (n.contains("drivems") || n.contains("movingms") || n.contains("tripms") || n.contains("elapsedms")) {
+          if (f.getType() == long.class && f.getLong(this) > drive) drive = f.getLong(this);
+        } else if (n.contains("tripstartms") && f.getType() == long.class && f.getLong(this) > 0L) {
+          start = f.getLong(this);
+        }
+      } catch (Exception ignored) {}
+    }
+    if (dist > 0.0 || total > 0.0 || drive > 0L || top > 0.0) {
+      writePersistedTripTotals(dist, Math.max(total, dist), drive, (float) top, start, true);
+    }
   }
 
   void restoreTripStateFromPrefs() {
-    if (tripRestoredOnce) return;
-    tripRestoredOnce = true;
+    if (manualResetInProgress) return;
     android.content.SharedPreferences sp = getSharedPreferences("trip_persist", MODE_PRIVATE);
-    if (sp.getAll().isEmpty()) return;
+    if (!sp.getBoolean("has_data", false)) return;
+    double savedDist = 0.0, savedTotal = 0.0, savedTop = 0.0;
+    long savedDrive = 0L, savedStart = 0L;
+    try { savedDist = Double.parseDouble(sp.getString("trip_meters", "0")); } catch (Exception ignored) {}
+    try { savedTotal = Double.parseDouble(sp.getString("total_meters", "0")); } catch (Exception ignored) {}
+    try { savedTop = Double.parseDouble(sp.getString("top_speed_mps", "0")); } catch (Exception ignored) {}
+    savedDrive = sp.getLong("drive_ms", 0L);
+    savedStart = sp.getLong("trip_start_ms", 0L);
+
     restoringTripState = true;
     try {
-      for (String fname : new String[]{"tripDist", "tripMeters", "tripKm", "distanceM", "distMeters"}) {
-        String raw = sp.getString("f_" + fname, null);
-        if (raw != null) {
-          try {
-            double saved = Double.parseDouble(raw);
-            java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
-            f.setAccessible(true);
-            if (f.getType() == double.class && f.getDouble(this) < saved) f.setDouble(this, saved);
-            else if (f.getType() == float.class && f.getFloat(this) < (float) saved) f.setFloat(this, (float) saved);
-          } catch (Exception ignored) {}
-        }
-      }
-      for (String fname : new String[]{"maxSpeedMps", "topSpeedMps", "topSpeedKmh", "maxSpeedKmh"}) {
-        String raw = sp.getString("f_" + fname, null);
-        if (raw != null) {
-          try {
-            float saved = Float.parseFloat(raw);
-            java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
-            f.setAccessible(true);
-            if (f.getType() == float.class && f.getFloat(this) < saved) f.setFloat(this, saved);
-            else if (f.getType() == double.class && f.getDouble(this) < (double) saved) f.setDouble(this, (double) saved);
-          } catch (Exception ignored) {}
-        }
-      }
-      for (String fname : new String[]{"driveMs", "movingMs", "tripMs", "elapsedMs"}) {
-        long saved = sp.getLong("f_" + fname, 0L);
-        if (saved > 0L) {
-          try {
-            java.lang.reflect.Field f = Home.class.getDeclaredField(fname);
-            f.setAccessible(true);
-            if (f.getType() == long.class && f.getLong(this) < saved) f.setLong(this, saved);
-          } catch (Exception ignored) {}
-        }
-      }
-      long savedStart = sp.getLong("f_tripStartMs", 0L);
-      if (savedStart > 0L) {
+      for (java.lang.reflect.Field f : Home.class.getDeclaredFields()) {
         try {
-          java.lang.reflect.Field fStart = Home.class.getDeclaredField("tripStartMs");
-          fStart.setAccessible(true);
-          if (fStart.getType() == long.class) fStart.setLong(this, savedStart);
+          f.setAccessible(true);
+          String n = f.getName().toLowerCase(java.util.Locale.ROOT);
+          if (n.contains("total") && (n.contains("dist") || n.contains("meter"))) {
+            if (f.getType() == double.class && f.getDouble(this) < savedTotal) f.setDouble(this, savedTotal);
+            else if (f.getType() == float.class && f.getFloat(this) < (float) savedTotal) f.setFloat(this, (float) savedTotal);
+          } else if ((n.contains("trip") || n.contains("dist") || n.contains("meter")) && !n.contains("start") && !n.contains("ms")) {
+            if (f.getType() == double.class && f.getDouble(this) < savedDist) f.setDouble(this, savedDist);
+            else if (f.getType() == float.class && f.getFloat(this) < (float) savedDist) f.setFloat(this, (float) savedDist);
+          } else if ((n.contains("topspeed") || n.contains("maxspeed")) && !n.contains("kmh")) {
+            if (f.getType() == float.class && f.getFloat(this) < (float) savedTop) f.setFloat(this, (float) savedTop);
+            else if (f.getType() == double.class && f.getDouble(this) < savedTop) f.setDouble(this, savedTop);
+          } else if ((n.contains("topspeedkmh") || n.contains("maxspeedkmh"))) {
+            float topKmh = (float) (savedTop * 3.6);
+            if (f.getType() == float.class && f.getFloat(this) < topKmh) f.setFloat(this, topKmh);
+            else if (f.getType() == double.class && f.getDouble(this) < (double) topKmh) f.setDouble(this, (double) topKmh);
+          } else if (n.contains("drivems") || n.contains("movingms") || n.contains("tripms") || n.contains("elapsedms")) {
+            if (f.getType() == long.class && f.getLong(this) < savedDrive) f.setLong(this, savedDrive);
+          } else if (n.contains("tripstartms") && savedStart > 0L && f.getType() == long.class) {
+            f.setLong(this, savedStart);
+          }
         } catch (Exception ignored) {}
       }
+      invokeTripRefreshMethods();
     } finally {
       restoringTripState = false;
     }
   }
 
   void zeroTripFieldsAndViews(ViewGroup rootGroup) {
-    exitTestModeCompletely();
-    saveTripStateToPrefs(true);
-    for (java.lang.reflect.Field f : Home.class.getDeclaredFields()) {
-      try {
-        f.setAccessible(true);
-        String n = f.getName().toLowerCase(java.util.Locale.ROOT);
-        if (n.contains("trip") || n.contains("topspeed") || n.contains("maxspeed")
-            || n.contains("drivems") || n.contains("movingms") || n.contains("elapsed")) {
-          if (n.contains("start")) {
-            if (f.getType() == long.class) f.setLong(this, System.currentTimeMillis());
-          } else if (f.getType() == double.class) f.setDouble(this, 0.0);
-          else if (f.getType() == float.class) f.setFloat(this, 0f);
-          else if (f.getType() == long.class) f.setLong(this, 0L);
-          else if (f.getType() == int.class) f.setInt(this, 0);
-        }
-      } catch (Exception ignored) {}
-    }
-    for (String mname : new String[]{"resetTrip", "resetStats", "clearTrip", "showTrip", "showSpeed", "updateTrip"}) {
-      try {
-        java.lang.reflect.Method m = Home.class.getDeclaredMethod(mname);
-        m.setAccessible(true);
-        m.invoke(this);
-      } catch (Exception ignored) {}
+    manualResetInProgress = true;
+    try {
+      simMotionActive = false;
+      simSpeedMps = 0f;
+      lastMotionTickMs = 0L;
+      testWeatherOverride = false;
+      lightUiHandler.removeCallbacks(simMotionRunnable);
+      lastMps = 0f;
+      smoothedSpeedMps = 0f;
+      saveTripStateToPrefs(true);
+      for (java.lang.reflect.Field f : Home.class.getDeclaredFields()) {
+        try {
+          f.setAccessible(true);
+          String n = f.getName().toLowerCase(java.util.Locale.ROOT);
+          if (n.contains("trip") || n.contains("totaldist") || n.contains("totalmeter")
+              || n.contains("topspeed") || n.contains("maxspeed")
+              || n.contains("drivems") || n.contains("movingms") || n.contains("elapsed")) {
+            if (n.contains("start")) {
+              if (f.getType() == long.class) f.setLong(this, System.currentTimeMillis());
+            } else if (f.getType() == double.class) f.setDouble(this, 0.0);
+            else if (f.getType() == float.class) f.setFloat(this, 0f);
+            else if (f.getType() == long.class) f.setLong(this, 0L);
+            else if (f.getType() == int.class) f.setInt(this, 0);
+          }
+        } catch (Exception ignored) {}
+      }
+      updateCarMotion(0f);
+      if (speedNum != null) speedNum.setText("0");
+      invokeTripRefreshMethods();
+    } finally {
+      manualResetInProgress = false;
     }
   }
 
@@ -1810,7 +1925,7 @@ def inject_home_features(src: str) -> str:
     CharSequence cs = ((TextView) v).getText();
     if (cs == null) return -1f;
     String raw = cs.toString().trim().toLowerCase(java.util.Locale.ROOT);
-    if (raw.isEmpty() || raw.contains(":") || raw.contains("km/h") && raw.length() > 12) return -1f;
+    if (raw.isEmpty() || raw.contains(":") || (raw.contains("km/h") && raw.length() > 12)) return -1f;
     if (raw.contains("km/h") || raw.contains("mph") || (raw.matches("^\\d{1,3}$") && v == speedNum)) {
       java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+(?:[.,]\\d+)?)").matcher(raw);
       if (m.find()) {
@@ -1868,9 +1983,15 @@ def inject_home_features(src: str) -> str:
     if (actualMps <= 0.22f) {
       lastMps = 0f;
       smoothedSpeedMps = 0f;
+      lastMotionTickMs = 0L;
       updateCarMotion(0f);
+      saveTripStateToPrefs(false);
     } else {
+      long now = SystemClock.uptimeMillis();
+      double dt = lastMotionTickMs > 0L ? Math.min(3.0, (now - lastMotionTickMs) / 1000.0) : 0.6;
+      lastMotionTickMs = now;
       lastMps = actualMps;
+      recordMotionAndPersistTrip(actualMps, dt);
       updateCarMotion(actualMps);
     }
   }
@@ -2523,7 +2644,7 @@ def inject_home_features(src: str) -> str:
     if "protected void onResume()" in src and "requestRuntimePermissionsOnce(false);" not in src:
         src = src.replace(
             "protected void onResume() {",
-            "protected void onResume() {\n    requestRuntimePermissionsOnce(false);\n    applyLightweightLayoutOnce(true);\n    refreshHomeMarkerOnMap();\n    syncNavVoiceToggleUi();\n    syncLiveGpsAndScreenSpeed();\n    lightUiHandler.removeCallbacks(gpsSpeedSyncRunnable);\n    lightUiHandler.postDelayed(gpsSpeedSyncRunnable, 600L);",
+            "protected void onResume() {\n    requestRuntimePermissionsOnce(false);\n    restoreTripStateFromPrefs();\n    applyLightweightLayoutOnce(true);\n    refreshHomeMarkerOnMap();\n    syncNavVoiceToggleUi();\n    syncLiveGpsAndScreenSpeed();\n    lightUiHandler.removeCallbacks(gpsSpeedSyncRunnable);\n    lightUiHandler.postDelayed(gpsSpeedSyncRunnable, 600L);",
             1,
         )
 
