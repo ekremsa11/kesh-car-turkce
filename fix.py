@@ -2842,4 +2842,12 @@ def patch_navigation_and_car_java(src: str) -> str:
     if "lastMps = getLiveGpsSpeedMps();" not in src:
         src = src.replace("updateCarMotion(lastMps);", "lastMps = getLiveGpsSpeedMps();\n      updateCarMotion(lastMps);", 1)
     src = src.replace("      drawBackwardTaillightStreaks(cv, cx, topY, botY, h * 0.65f, w * 0.22f, effSpeed, phase);\n", "")
-    src = src.replace("if (carLightsView != null) {\n      carLightsView.setVisibility(moving ? View.VISIBLE : View.INVISIBLE);\n      carLightsView.setLightsActive(moving, driveSpd);\n      carLightsView.setScaleX(1.0f);\n      carLightsView.setScaleY(1.0f);\n      carLightsView.setTranslationX(0f);\n      carLightsView.setTranslationY(0f);\n      carLightsView.bringToFront();\n      carLightsView.invalidate();\n    }", "if (carLightsView != null) carLigh
+    # Robustly disable the extra red taillight overlay, regardless of indentation.
+    src = re.sub(
+        r"if\s*\(\s*carLightsView\s*!=\s*null\s*\)\s*\{[\s\S]*?carLightsView\.invalidate\(\)\s*;?\s*\}",
+        "if (carLightsView != null) carLightsView.setVisibility(View.GONE);",
+        src,
+        count=1,
+    )
+    # Also hide any separately-created overlay if the original block differs.
+    src = src.replace("carLightsView.setVisibility(moving ? Vi
