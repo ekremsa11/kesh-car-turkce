@@ -1942,6 +1942,8 @@ def inject_home_features(src: str) -> str:
   RoadMotionView roadView;
   CarLightsOverlayView carLightsView;
   boolean carMoving;
+  android.location.Location lastMotionLocation;
+  long lastMotionLocationElapsedNs = 0L;
 
   void applyCarImageState(boolean moving) {
     if (carImg == null) return;
@@ -1963,11 +1965,62 @@ def inject_home_features(src: str) -> str:
     }
   }
 
+  float getLiveGpsSpeedMps() {
+    android.location.Location best = null;
+    long nowNs = android.os.SystemClock.elapsedRealtimeNanos();
+    try {
+      if (lastLoc != null) {
+        long ageMs = (nowNs - lastLoc.getElapsedRealtimeNanos()) / 1000000L;
+        if (ageMs >= 0L && ageMs <= 12000L && lastLoc.hasSpeed()) best = new android.location.Location(lastLoc);
+      }
+    } catch (Exception ignored) {}
+    if (best == null) {
+      try {
+        boolean granted = android.os.Build.VERSION.SDK_INT < 23
+            || checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            || checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        if (granted) {
+          android.location.LocationManager lm = (android.location.LocationManager) getSystemService(Context.LOCATION_SERVICE);
+          if (lm != null) {
+            android.location.Location gps = null, net = null;
+            try { gps = lm.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER); } catch (Exception ignored) {}
+            try { net = lm.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER); } catch (Exception ignored) {}
+            if (gps != null && gps.hasSpeed()) best = gps;
+            if (net != null && net.hasSpeed()) {
+              long gpsAge = best == null ? Long.MAX_VALUE : Math.abs(nowNs - best.getElapsedRealtimeNanos());
+              long netAge = Math.abs(nowNs - net.getElapsedRealtimeNanos());
+              if (best == null || (netAge < gpsAge && netAge < 12000000000L)) best = net;
+            }
+          }
+        }
+      } catch (Exception ignored) {}
+    }
+    if (best == null) return 0f;
+    try {
+      long ageMs = (nowNs - best.getElapsedRealtimeNanos()) / 1000000L;
+      if (ageMs < 0L || ageMs > 12000L) return 0f;
+      long sampleNs = best.getElapsedRealtimeNanos();
+      float speed = best.hasSpeed() ? best.getSpeed() : 0f;
+      if (speed < 0.35f && lastMotionLocation != null && sampleNs > lastMotionLocationElapsedNs) {
+        long deltaNs = sampleNs - lastMotionLocationElapsedNs;
+        float deltaSec = deltaNs / 1000000000f;
+        float movedM = lastMotionLocation.distanceTo(best);
+        if (deltaSec >= 0.4f && deltaSec <= 12f && movedM >= 2.0f) speed = movedM / deltaSec;
+      }
+      if (sampleNs > lastMotionLocationElapsedNs) {
+        lastMotionLocation = new android.location.Location(best);
+        lastMotionLocationElapsedNs = sampleNs;
+      }
+      if (Float.isNaN(speed) || Float.isInfinite(speed) || speed < 0f || speed > MAX_SANE_SPEED_MPS) return 0f;
+      return speed;
+    } catch (Exception ignored) { return 0f; }
+  }
+
   void updateCarMotion(float mps) {
     float cleanMps = Math.max(0f, Math.min(MAX_SANE_SPEED_MPS, mps));
     smoothedSpeedMps += (cleanMps - smoothedSpeedMps) * 0.45f;
     float driveSpd = Math.max(cleanMps, smoothedSpeedMps);
-    boolean moving = driveSpd > 0.05f;
+    boolean moving = driveSpd >= 0.65f;
     if (moving && cleanMps <= 0.05f) {
       driveSpd = Math.max(driveSpd, 1.5f);
     }
@@ -1975,16 +2028,7 @@ def inject_home_features(src: str) -> str:
       roadView.setSpeedMps(driveSpd);
       roadView.setHeadlightGlow(moving);
     }
-    if (carLightsView != null) {
-      carLightsView.setVisibility(moving ? View.VISIBLE : View.INVISIBLE);
-      carLightsView.setLightsActive(moving, driveSpd);
-      carLightsView.setScaleX(1.0f);
-      carLightsView.setScaleY(1.0f);
-      carLightsView.setTranslationX(0f);
-      carLightsView.setTranslationY(0f);
-      carLightsView.bringToFront();
-      carLightsView.invalidate();
-    }
+    if (carLightsView != null) carLightsView.setVisibility(View.GONE);
     if (carImg != null) {
       carImg.setLayerType(View.LAYER_TYPE_NONE, null);
       carMoving = moving;
@@ -2336,7 +2380,6 @@ def inject_home_features(src: str) -> str:
       cv.save();
       cv.clipPath(roadPath);
 
-      drawBackwardTaillightStreaks(cv, cx, topY, botY, h * 0.65f, w * 0.22f, effSpeed, phase);
       drawCenterDashedLane(cv, cx, topY, botY, phase, frostyRoad || weatherMode == FX_SNOW);
       drawStraightWhiteSideLines(cv, cx, topY, botY, topHalf, botHalf, effSpeed, phase);
 
@@ -2584,6 +2627,7 @@ def inject_home_features(src: str) -> str:
             out.append(f"{indent}    if (sv > lastMps && sv <= MAX_SANE_SPEED_MPS) lastMps = sv;\n")
             out.append(f"{indent}  }} catch (Exception ignored) {{}}\n")
             out.append(f"{indent}}}\n")
+            out.append(f"{indent}lastMps = getLiveGpsSpeedMps();\n")
             out.append(line)
             out.append(f"{indent}restoreTripStateFromPrefs();\n")
             out.append(f"{indent}saveTripStateToPrefs(false);\n")
@@ -2730,121 +2774,72 @@ def patch_wifi_bt_voice_fixes(src: str) -> str:
 
 
 def patch_navigation_and_car_java(src: str) -> str:
-    """Fix false straight-line routes and make car_on/car_off follow live GPS speed."""
-
-    src = re.sub(
-        r'if\s*\(cands\.isEmpty\(\)\)\s*\{[\s\S]*?applyDirectLocalRoute\(startPt,\s*fallbackPt,\s*cleanQ,\s*true\);\s*\}',
-        'if (cands.isEmpty()) {\n'
-        '          clearNavRoute();\n'
-        '          Toast.makeText(this, "Hedef bulunamadı. Yer adını veya adresi kontrol edin.", Toast.LENGTH_LONG).show();\n'
-        '          return;\n'
-        '        }',
-        src, count=1
-    )
-
-    src = re.sub(
-        r'if\s*\(pts\.isEmpty\(\)\)\s*\{\s*applyDirectLocalRoute\(fromPt,\s*toPt,\s*label,\s*true\);\s*return;\s*\}',
-        'if (pts.isEmpty()) {\n'
-        '          clearNavRoute();\n'
-        '          Toast.makeText(this, "Yol rotası alınamadı. İnternet veya rota sunucusu yanıt vermiyor; tekrar deneyin.", Toast.LENGTH_LONG).show();\n'
-        '          return;\n'
-        '        }',
-        src, count=1
-    )
-
-    src = src.replace(
-        'if (offlineFallback) {\n'
-        '      infoMsg = "Çevrimdışı/yerel rota: " + infoMsg;\n'
-        '    }',
-        'if (offlineFallback) {\n'
-        '      infoMsg = "Yaklaşık yön bilgisi (yol rotası değil): " + infoMsg;\n'
-        '    }'
-    )
-
-    src = src.replace('    if (new File(getFilesDir(), CAR_PHOTO).isFile()) return;\n', '')
-    src = src.replace(
-        '    boolean moving = driveSpd > 0.05f;',
-        '    boolean moving = carMoving ? driveSpd > 0.45f : driveSpd >= 0.90f;'
-    )
-
-    pattern = (
-        r'if\s*\(lastLoc\s*!=\s*null\)\s*\{\s*try\s*\{\s*float\s+locSpd\s*=\s*lastLoc\.getSpeed\(\);'
-        r'[\s\S]*?'
-        r'\s*updateCarMotion\(lastMps\);'
-    )
-    replacement = """
-            if (lastLoc != null) {
-              try {
-                float gpsNow = (lastLoc.hasSpeed() ? lastLoc.getSpeed() : 0f);
-                if (Float.isNaN(gpsNow) || Float.isInfinite(gpsNow)
-                    || gpsNow < 0f || gpsNow > MAX_SANE_SPEED_MPS) gpsNow = 0f;
-                lastMps = gpsNow;
-              } catch (Exception ignored) {
-                lastMps = 0f;
-              }
-            } else {
-              lastMps = 0f;
-            }
-            updateCarMotion(lastMps);"""
-    src, _ = re.subn(pattern, replacement, src, count=1)
-    return src
-
-
-def patch_home_java():
-    for hf in [p for p in ROOT.rglob("Home.java") if "build" not in p.parts]:
-        src = hf.read_text(encoding="utf-8", errors="ignore")
-        src = inject_home_features(src)
-        src = patch_wifi_bt_voice_fixes(src)
-        src = patch_navigation_and_car_java(src)
-        hf.write_text(src, encoding="utf-8")
-
-
-def patch_map_limits():
-    for path in ROOT.rglob("*"):
-        if not path.is_file() or path.suffix.lower() not in {".java", ".kt"}:
-            continue
-        if "build" in path.parts or ".git" in path.parts:
-            continue
-        txt = path.read_text(encoding="utf-8", errors="ignore")
-        new_txt = txt
-        new_txt = re.sub(r"\b(MAX_TILES|maxTiles)\s*=\s*\d+", r"\1 = 400000", new_txt)
-        new_txt = re.sub(r"\btiles\s*>\s*250\b", "tiles > 1500", new_txt)
-        new_txt = re.sub(r"\btiles\s*>\s*5000\b", "tiles > 200000", new_txt)
-        new_txt = re.sub(r"\btiles\s*>\s*15000\b", "tiles > 400000", new_txt)
-        new_txt = re.sub(r"\btiles\s*>\s*25000\b", "tiles > 400000", new_txt)
-        if new_txt != txt:
-            path.write_text(new_txt, encoding="utf-8")
-
-
-def patch_remaining_strings(present_keys: set):
-    for path in ROOT.rglob("*"):
-        if not path.is_file() or path.suffix.lower() not in {".java", ".kt"}:
-            continue
-        if "build" in path.parts or ".git" in path.parts:
-            continue
-        txt = path.read_text(encoding="utf-8", errors="ignore")
-        new_txt = txt
-        for k, tr in TR_STRINGS.items():
-            if k not in present_keys:
-                escaped = tr.replace("\\", "\\\\").replace('"', '\\"')
-                new_txt = re.sub(rf"\bgetString\(\s*R\.string\.{re.escape(k)}\s*\)", f'"{escaped}"', new_txt)
-                new_txt = re.sub(rf"\bR\.string\.{re.escape(k)}\b", f'"{escaped}"', new_txt)
-        for eng, tr in PHRASE_REPLACEMENTS.items():
-            eng_esc = re.escape(eng).replace(r"\ ", r"\s+")
-            tr_esc = tr.replace("\\", "\\\\").replace('"', '\\"')
-            new_txt = re.sub(rf'"{eng_esc}"', f'"{tr_esc}"', new_txt)
-        if new_txt != txt:
-            path.write_text(new_txt, encoding="utf-8")
-
-
-def main():
-    patch_app_branding_and_permissions()
-    sync_car_assets()
-    present_keys = patch_strings_xml()
-    patch_home_java()
-    patch_map_limits()
-    patch_remaining_strings(present_keys)
-
-
-if __name__ == "__main__":
-    main()
+    # If place lookup succeeds but OSRM servers fail, try the public Valhalla
+    # automobile router using its OSRM-compatible GeoJSON response.
+    helper = r"""
+  boolean tryValhallaRoadRoute(final GeoPoint fromPt, final GeoPoint toPt,
+      final java.util.List<GeoPoint> pts, final java.util.List<NavStep> steps, final double[] stats) {
+    java.net.HttpURLConnection conn = null;
+    try {
+      conn = (java.net.HttpURLConnection) new java.net.URL("https://valhalla1.openstreetmap.de/route").openConnection();
+      conn.setRequestMethod("POST"); conn.setDoOutput(true);
+      conn.setConnectTimeout(12000); conn.setReadTimeout(18000);
+      conn.setRequestProperty("User-Agent", "SahinLauncher/1.0 (Android navigation)");
+      conn.setRequestProperty("X-Client-Id", "sahin-launcher-android");
+      conn.setRequestProperty("Accept", "application/json");
+      conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+      JSONObject req = new JSONObject(); org.json.JSONArray locs = new org.json.JSONArray();
+      JSONObject a = new JSONObject(); a.put("lat", fromPt.getLatitude()); a.put("lon", fromPt.getLongitude()); locs.put(a);
+      JSONObject b = new JSONObject(); b.put("lat", toPt.getLatitude()); b.put("lon", toPt.getLongitude()); locs.put(b);
+      req.put("locations", locs); req.put("costing", "auto"); req.put("format", "osrm");
+      req.put("shape_format", "geojson"); req.put("directions_type", "instructions"); req.put("units", "kilometers");
+      try (java.io.OutputStream os = conn.getOutputStream()) { os.write(req.toString().getBytes("UTF-8")); os.flush(); }
+      int code = conn.getResponseCode();
+      java.io.InputStream stream = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
+      if (stream == null) return false; String body;
+      try (InputStream in = stream; Scanner sc = new Scanner(in, "UTF-8").useDelimiter("\\A")) { body = sc.hasNext() ? sc.next() : ""; }
+      if (code < 200 || code >= 300 || body.isEmpty()) return false;
+      JSONObject root = new JSONObject(body); org.json.JSONArray routes = root.optJSONArray("routes");
+      if (routes == null || routes.length() == 0) return false; JSONObject route = routes.getJSONObject(0);
+      stats[0] = route.optDouble("distance", 0.0) / 1000.0; stats[1] = route.optDouble("duration", 0.0) / 60.0;
+      JSONObject geom = route.optJSONObject("geometry"); org.json.JSONArray coords = geom != null ? geom.optJSONArray("coordinates") : null;
+      if (coords == null || coords.length() < 2) return false;
+      for (int i=0;i<coords.length();i++) { org.json.JSONArray c=coords.getJSONArray(i); if(c.length()>=2) pts.add(new GeoPoint(c.getDouble(1),c.getDouble(0))); }
+      org.json.JSONArray legs=route.optJSONArray("legs");
+      if(legs!=null && legs.length()>0){ org.json.JSONArray arr=legs.getJSONObject(0).optJSONArray("steps");
+        if(arr!=null) for(int i=0;i<arr.length();i++){ JSONObject st=arr.getJSONObject(i); JSONObject man=st.optJSONObject("maneuver"); GeoPoint point=toPt;
+          org.json.JSONArray loc=man!=null?man.optJSONArray("location"):null; if(loc!=null&&loc.length()>=2) point=new GeoPoint(loc.getDouble(1),loc.getDouble(0));
+          steps.add(new NavStep(point,translateManeuverTr(man!=null?man.optString("type",""):"",man!=null?man.optString("modifier",""):"",st.optString("name","")),st.optDouble("distance",0.0)));
+        }
+      }
+      return pts.size() >= 2;
+    } catch (Exception ignored) { return false; }
+    finally { if(conn!=null) try { conn.disconnect(); } catch(Exception ignored) {} }
+  }
+"""
+    if "tryValhallaRoadRoute(" not in src:
+        m = re.search(r"void\s+fetchAndDrawOsrmRoute\s*\(", src)
+        if m: src = src[:m.start()] + helper + "\n" + src[m.start():]
+    # Ensure updates are applied even when inject_home_features detects an already-patched Home.java.
+    gps_helper = r"""
+  float getLiveGpsSpeedMps() {
+    android.location.Location best = null;
+    long nowNs = android.os.SystemClock.elapsedRealtimeNanos();
+    try { if (lastLoc != null) { long age=(nowNs-lastLoc.getElapsedRealtimeNanos())/1000000L; if(age>=0L&&age<=12000L&&lastLoc.hasSpeed()) best=new android.location.Location(lastLoc); } } catch(Exception ignored) {}
+    if(best==null) try {
+      boolean granted=android.os.Build.VERSION.SDK_INT<23 || checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED || checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED;
+      if(granted){ android.location.LocationManager lm=(android.location.LocationManager)getSystemService(Context.LOCATION_SERVICE); if(lm!=null){ android.location.Location g=null,n=null; try{g=lm.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER);}catch(Exception ignored){} try{n=lm.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER);}catch(Exception ignored){} if(g!=null&&g.hasSpeed())best=g; if(n!=null&&n.hasSpeed()&&(best==null||Math.abs(nowNs-n.getElapsedRealtimeNanos())<Math.abs(nowNs-best.getElapsedRealtimeNanos())))best=n; } }
+    } catch(Exception ignored) {}
+    if(best==null)return 0f;
+    try { long age=(nowNs-best.getElapsedRealtimeNanos())/1000000L; if(age<0L||age>12000L)return 0f; long sample=best.getElapsedRealtimeNanos(); float speed=best.hasSpeed()?best.getSpeed():0f; if(speed<0.35f&&lastMotionLocation!=null&&sample>lastMotionLocationElapsedNs){float sec=(sample-lastMotionLocationElapsedNs)/1000000000f;float meters=lastMotionLocation.distanceTo(best);if(sec>=0.4f&&sec<=12f&&meters>=2f)speed=meters/sec;} if(sample>lastMotionLocationElapsedNs){lastMotionLocation=new android.location.Location(best);lastMotionLocationElapsedNs=sample;} if(Float.isNaN(speed)||Float.isInfinite(speed)||speed<0f||speed>MAX_SANE_SPEED_MPS)return 0f; return speed; } catch(Exception ignored){return 0f;}
+  }
+"""
+    if "float getLiveGpsSpeedMps()" not in src:
+        m = re.search(r"void\s+updateCarMotion\s*\(", src)
+        if m: src = src[:m.start()] + gps_helper + "\n" + src[m.start():]
+    if "lastMotionLocationElapsedNs" not in src:
+        src = src.replace("  boolean carMoving;", "  boolean carMoving;\n  android.location.Location lastMotionLocation;\n  long lastMotionLocationElapsedNs = 0L;", 1)
+    if "lastMps = getLiveGpsSpeedMps();" not in src:
+        src = src.replace("updateCarMotion(lastMps);", "lastMps = getLiveGpsSpeedMps();\n      updateCarMotion(lastMps);", 1)
+    src = src.replace("      drawBackwardTaillightStreaks(cv, cx, topY, botY, h * 0.65f, w * 0.22f, effSpeed, phase);\n", "")
+    src = src.replace("if (carLightsView != null) {\n      carLightsView.setVisibility(moving ? View.VISIBLE : View.INVISIBLE);\n      carLightsView.setLightsActive(moving, driveSpd);\n      carLightsView.setScaleX(1.0f);\n      carLightsView.setScaleY(1.0f);\n      carLightsView.setTranslationX(0f);\n      carLightsView.setTranslationY(0f);\n      carLightsView.bringToFront();\n      carLightsView.invalidate();\n    }", "if (carLightsView != null) carLigh
