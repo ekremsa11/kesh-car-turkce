@@ -1714,52 +1714,65 @@ def inject_home_features(src: str) -> str:
     new Thread(() -> {
       final java.util.List<GeoPoint> pts = new java.util.ArrayList<>();
       final java.util.List<NavStep> steps = new java.util.ArrayList<>();
-      double distKm = 0, durMin = 0;
-      try {
-        String urlStr = String.format(java.util.Locale.US,
-            "https://router.project-osrm.org/route/v1/driving/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson&steps=true",
-            fromPt.getLongitude(), fromPt.getLatitude(), toPt.getLongitude(), toPt.getLatitude());
-        java.net.HttpURLConnection conn = (java.net.HttpURLConnection) new java.net.URL(urlStr).openConnection();
-        conn.setRequestProperty("User-Agent", USER_AGENT);
-        conn.setConnectTimeout(6500);
-        conn.setReadTimeout(6500);
-        String body;
-        try (InputStream in = conn.getInputStream(); Scanner sc = new Scanner(in, "UTF-8").useDelimiter("\\A")) {
-          body = sc.hasNext() ? sc.next() : "";
-        }
-        org.json.JSONArray routes = new JSONObject(body).optJSONArray("routes");
-        if (routes != null && routes.length() > 0) {
-          JSONObject r0 = routes.getJSONObject(0);
-          distKm = r0.optDouble("distance", 0.0) / 1000.0;
-          durMin = r0.optDouble("duration", 0.0) / 60.0;
-          JSONObject geom = r0.optJSONObject("geometry");
-          org.json.JSONArray coords = geom != null ? geom.optJSONArray("coordinates") : null;
-          if (coords != null) {
-            for (int i = 0; i < coords.length(); i++) {
-              org.json.JSONArray c = coords.getJSONArray(i);
-              pts.add(new GeoPoint(c.getDouble(1), c.getDouble(0)));
-            }
+      final double[] stats = new double[]{0.0, 0.0};
+      String[] endpoints = new String[]{
+          "https://router.project-osrm.org/route/v1/driving/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson&steps=true",
+          "https://routing.openstreetmap.de/routed-car/route/v1/driving/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson&steps=true"
+      };
+      for (String tpl : endpoints) {
+        if (!pts.isEmpty()) break;
+        try {
+          String urlStr = String.format(java.util.Locale.US, tpl,
+              fromPt.getLongitude(), fromPt.getLatitude(), toPt.getLongitude(), toPt.getLatitude());
+          java.net.HttpURLConnection conn = (java.net.HttpURLConnection) new java.net.URL(urlStr).openConnection();
+          conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) SahinLauncher/1.0");
+          conn.setConnectTimeout(9000);
+          conn.setReadTimeout(9000);
+          int code = conn.getResponseCode();
+          if (code < 200 || code >= 300) {
+            conn.disconnect();
+            continue;
           }
-          org.json.JSONArray legs = r0.optJSONArray("legs");
-          if (legs != null && legs.length() > 0) {
-            org.json.JSONArray stArr = legs.getJSONObject(0).optJSONArray("steps");
-            if (stArr != null) {
-              for (int s = 0; s < stArr.length(); s++) {
-                JSONObject st = stArr.getJSONObject(s);
-                JSONObject man = st.optJSONObject("maneuver");
-                GeoPoint sPt = toPt;
-                org.json.JSONArray locArr = man != null ? man.optJSONArray("location") : null;
-                if (locArr != null && locArr.length() >= 2) sPt = new GeoPoint(locArr.getDouble(1), locArr.getDouble(0));
-                steps.add(new NavStep(sPt,
-                    translateManeuverTr(man != null ? man.optString("type", "") : "",
-                        man != null ? man.optString("modifier", "") : "", st.optString("name", "")),
-                    st.optDouble("distance", 0.0)));
+          String body;
+          try (InputStream in = conn.getInputStream(); Scanner sc = new Scanner(in, "UTF-8").useDelimiter("\\A")) {
+            body = sc.hasNext() ? sc.next() : "";
+          }
+          conn.disconnect();
+          org.json.JSONArray routes = new JSONObject(body).optJSONArray("routes");
+          if (routes != null && routes.length() > 0) {
+            JSONObject r0 = routes.getJSONObject(0);
+            stats[0] = r0.optDouble("distance", 0.0) / 1000.0;
+            stats[1] = r0.optDouble("duration", 0.0) / 60.0;
+            JSONObject geom = r0.optJSONObject("geometry");
+            org.json.JSONArray coords = geom != null ? geom.optJSONArray("coordinates") : null;
+            if (coords != null) {
+              for (int i = 0; i < coords.length(); i++) {
+                org.json.JSONArray c = coords.getJSONArray(i);
+                pts.add(new GeoPoint(c.getDouble(1), c.getDouble(0)));
+              }
+            }
+            steps.clear();
+            org.json.JSONArray legs = r0.optJSONArray("legs");
+            if (legs != null && legs.length() > 0) {
+              org.json.JSONArray stArr = legs.getJSONObject(0).optJSONArray("steps");
+              if (stArr != null) {
+                for (int s = 0; s < stArr.length(); s++) {
+                  JSONObject st = stArr.getJSONObject(s);
+                  JSONObject man = st.optJSONObject("maneuver");
+                  GeoPoint sPt = toPt;
+                  org.json.JSONArray locArr = man != null ? man.optJSONArray("location") : null;
+                  if (locArr != null && locArr.length() >= 2) sPt = new GeoPoint(locArr.getDouble(1), locArr.getDouble(0));
+                  steps.add(new NavStep(sPt,
+                      translateManeuverTr(man != null ? man.optString("type", "") : "",
+                          man != null ? man.optString("modifier", "") : "", st.optString("name", "")),
+                      st.optDouble("distance", 0.0)));
+                }
               }
             }
           }
-        }
-      } catch (Exception ignored) {}
-      final double fDist = distKm, fDur = durMin;
+        } catch (Exception ignored) {}
+      }
+      final double fDist = stats[0], fDur = stats[1];
       ui.post(() -> {
         if (map == null) return;
         if (pts.isEmpty()) {
@@ -1941,7 +1954,13 @@ def inject_home_features(src: str) -> str:
     if (resId == 0) {
       resId = getResources().getIdentifier(moving ? "car_off" : "car_on", "drawable", getPackageName());
     }
-    carImg.setImageResource(resId != 0 ? resId : R.drawable.car_generic);
+    if (resId != 0) {
+      carImg.setImageDrawable(null);
+      carImg.setImageResource(resId);
+      carImg.invalidate();
+    } else {
+      carImg.setImageResource(R.drawable.car_generic);
+    }
   }
 
   void updateCarMotion(float mps) {
@@ -1949,16 +1968,21 @@ def inject_home_features(src: str) -> str:
     smoothedSpeedMps += (cleanMps - smoothedSpeedMps) * 0.45f;
     float driveSpd = Math.max(cleanMps, smoothedSpeedMps);
     boolean moving = driveSpd > 0.05f;
+    if (moving && cleanMps <= 0.05f) {
+      driveSpd = Math.max(driveSpd, 1.5f);
+    }
     if (roadView != null) {
       roadView.setSpeedMps(driveSpd);
       roadView.setHeadlightGlow(moving);
     }
     if (carLightsView != null) {
+      carLightsView.setVisibility(moving ? View.VISIBLE : View.INVISIBLE);
       carLightsView.setLightsActive(moving, driveSpd);
       carLightsView.setScaleX(1.0f);
       carLightsView.setScaleY(1.0f);
       carLightsView.setTranslationX(0f);
       carLightsView.setTranslationY(0f);
+      carLightsView.bringToFront();
       carLightsView.invalidate();
     }
     if (carImg != null) {
@@ -2531,6 +2555,14 @@ def inject_home_features(src: str) -> str:
             continue
         if "updateCarMotion(lastMps);" in line:
             indent = re.match(r"^[ \t]*", line).group(0)
+            out.append(f"{indent}if (lastLoc != null) {{\n")
+            out.append(f"{indent}  try {{\n")
+            out.append(f"{indent}    float locSpd = lastLoc.getSpeed();\n")
+            out.append(f"{indent}    if (locSpd > 0.05f && locSpd <= MAX_SANE_SPEED_MPS && locSpd > lastMps) {{\n")
+            out.append(f"{indent}      lastMps = locSpd;\n")
+            out.append(f"{indent}    }}\n")
+            out.append(f"{indent}  }} catch (Exception ignored) {{}}\n")
+            out.append(f"{indent}}}\n")
             out.append(f"{indent}if (speedNum != null && speedNum.getText() != null) {{\n")
             out.append(f'{indent}  String rawSpd = speedNum.getText().toString().replaceAll("[^0-9.,]", "").replace(",", ".").trim();\n')
             out.append(f"{indent}  if (!rawSpd.isEmpty()) {{\n")
