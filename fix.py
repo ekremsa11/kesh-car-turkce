@@ -374,6 +374,9 @@ def inject_home_features(src: str) -> str:
   boolean manualResetInProgress = false;
   boolean rightColumnLockedOnce = false;
 
+  static final float MAX_SANE_SPEED_MPS = 61.1f; // ~220 km/h üst limit
+  static final float MAX_SANE_SPEED_KMH = 220.0f;
+
   TextView winterIconView;
   TextView weatherAlertView;
   TextView weatherRefreshBtnTv;
@@ -385,7 +388,7 @@ def inject_home_features(src: str) -> str:
     @Override
     public void run() {
       if (!simMotionActive) return;
-      float spd = Math.max(1.0f, simSpeedMps);
+      float spd = clampSpeedMps(Math.max(1.0f, simSpeedMps));
       lastMps = spd;
       recordMotionAndPersistTrip(spd, 0.5);
       updateCarMotion(spd);
@@ -413,6 +416,24 @@ def inject_home_features(src: str) -> str:
       lightUiHandler.postDelayed(this, 600L);
     }
   };
+
+  float clampSpeedMps(float rawMps) {
+    if (Float.isNaN(rawMps) || Float.isInfinite(rawMps) || rawMps <= 0.22f) return 0f;
+    return Math.min(rawMps, MAX_SANE_SPEED_MPS);
+  }
+
+  float sanitizeTopSpeedMps(double rawVal, boolean alreadyKmh) {
+    if (Double.isNaN(rawVal) || Double.isInfinite(rawVal) || rawVal <= 0.0) return 0f;
+    double kmh = alreadyKmh ? rawVal : (rawVal * 3.6);
+    if (kmh > MAX_SANE_SPEED_KMH) {
+      if (!alreadyKmh && (rawVal / 3.6) <= MAX_SANE_SPEED_KMH) {
+        kmh = rawVal / 3.6;
+      } else {
+        return 0f;
+      }
+    }
+    return (float) (kmh / 3.6);
+  }
 
   java.util.List<String> getMissingRuntimePermissions() {
     java.util.List<String> needed = new java.util.ArrayList<>();
@@ -666,10 +687,10 @@ def inject_home_features(src: str) -> str:
 
   void applyTestCarSpeed(float mps, boolean enableMotion) {
     simMotionActive = enableMotion && mps > 0.2f;
-    simSpeedMps = simMotionActive ? mps : 0f;
+    simSpeedMps = simMotionActive ? clampSpeedMps(mps) : 0f;
     lastMotionTickMs = SystemClock.uptimeMillis();
     lightUiHandler.removeCallbacks(simMotionRunnable);
-    lastMps = simMotionActive ? mps : 0f;
+    lastMps = simMotionActive ? simSpeedMps : 0f;
     smoothedSpeedMps = lastMps;
     if (simMotionActive) {
       recordMotionAndPersistTrip(lastMps, 0.2);
@@ -832,18 +853,19 @@ def inject_home_features(src: str) -> str:
     long prevDrive = 0L, prevStart = 0L;
     try { prevDist = Double.parseDouble(sp.getString("trip_meters", "0")); } catch (Exception ignored) {}
     try { prevTotal = Double.parseDouble(sp.getString("total_meters", "0")); } catch (Exception ignored) {}
-    try { prevTop = Double.parseDouble(sp.getString("top_speed_mps", "0")); } catch (Exception ignored) {}
+    try { prevTop = sanitizeTopSpeedMps(Double.parseDouble(sp.getString("top_speed_mps", "0")), false); } catch (Exception ignored) {}
     prevDrive = sp.getLong("drive_ms", 0L);
     prevStart = sp.getLong("trip_start_ms", 0L);
 
     double finalDist = Math.max(prevDist, Math.max(0.0, distMeters));
     double finalTotal = Math.max(prevTotal, Math.max(finalDist, totalMeters));
     long finalDrive = Math.max(prevDrive, Math.max(0L, driveMs));
-    double finalTop = Math.max(prevTop, Math.max(0.0, topSpeedMps));
+    float finalTop = Math.max((float) prevTop, sanitizeTopSpeedMps(topSpeedMps, false));
     long finalStart = prevStart > 0L ? prevStart : (startMs > 0L ? startMs : System.currentTimeMillis());
 
     sp.edit()
-        .putBoolean("has_data", finalDist > 0.0 || finalTotal > 0.0 || finalDrive > 0L || finalTop > 0.0)
+        .putInt("persist_v", 2)
+        .putBoolean("has_data", finalDist > 0.0 || finalTotal > 0.0 || finalDrive > 0L || finalTop > 0f)
         .putString("trip_meters", String.valueOf(finalDist))
         .putString("total_meters", String.valueOf(finalTotal))
         .putLong("drive_ms", finalDrive)
@@ -854,7 +876,7 @@ def inject_home_features(src: str) -> str:
 
   void recordMotionAndPersistTrip(float speedMps, double dtSec) {
     if (restoringTripState || manualResetInProgress) return;
-    float spd = Math.max(0f, speedMps);
+    float spd = clampSpeedMps(speedMps);
     if (spd <= 0.22f) {
       saveTripStateToPrefs(false);
       return;
@@ -885,20 +907,27 @@ def inject_home_features(src: str) -> str:
             updatedAnyField = true;
           }
         } else if ((n.contains("topspeed") || n.contains("maxspeed")) && !n.contains("kmh")) {
-          if (f.getType() == float.class && f.getFloat(this) < spd) {
-            f.setFloat(this, spd);
+          float curTopMps = (f.getType() == float.class) ? f.getFloat(this)
+              : (f.getType() == double.class ? (float) f.getDouble(this) : 0f);
+          float saneTopMps = sanitizeTopSpeedMps(curTopMps, false);
+          float nextTopMps = Math.max(saneTopMps, spd);
+          if (f.getType() == float.class) {
+            f.setFloat(this, nextTopMps);
             updatedAnyField = true;
-          } else if (f.getType() == double.class && f.getDouble(this) < (double) spd) {
-            f.setDouble(this, (double) spd);
+          } else if (f.getType() == double.class) {
+            f.setDouble(this, (double) nextTopMps);
             updatedAnyField = true;
           }
         } else if ((n.contains("topspeedkmh") || n.contains("maxspeedkmh"))) {
-          float kmh = spd * 3.6f;
-          if (f.getType() == float.class && f.getFloat(this) < kmh) {
-            f.setFloat(this, kmh);
+          float curTopKmh = (f.getType() == float.class) ? f.getFloat(this)
+              : (f.getType() == double.class ? (float) f.getDouble(this) : 0f);
+          float saneTopMps = sanitizeTopSpeedMps(curTopKmh, true);
+          float nextTopKmh = Math.max(saneTopMps * 3.6f, spd * 3.6f);
+          if (f.getType() == float.class) {
+            f.setFloat(this, nextTopKmh);
             updatedAnyField = true;
-          } else if (f.getType() == double.class && f.getDouble(this) < (double) kmh) {
-            f.setDouble(this, (double) kmh);
+          } else if (f.getType() == double.class) {
+            f.setDouble(this, (double) nextTopKmh);
             updatedAnyField = true;
           }
         } else if (n.contains("drivems") || n.contains("movingms") || n.contains("tripms") || n.contains("elapsedms")) {
@@ -911,11 +940,12 @@ def inject_home_features(src: str) -> str:
     }
 
     android.content.SharedPreferences sp = getSharedPreferences("trip_persist", MODE_PRIVATE);
-    double curDist = 0.0, curTotal = 0.0, curTop = spd;
+    double curDist = 0.0, curTotal = 0.0;
+    float curTop = spd;
     long curDrive = 0L, curStart = System.currentTimeMillis();
     try { curDist = Double.parseDouble(sp.getString("trip_meters", "0")); } catch (Exception ignored) {}
     try { curTotal = Double.parseDouble(sp.getString("total_meters", "0")); } catch (Exception ignored) {}
-    try { curTop = Math.max(curTop, Double.parseDouble(sp.getString("top_speed_mps", "0"))); } catch (Exception ignored) {}
+    try { curTop = Math.max(curTop, sanitizeTopSpeedMps(Double.parseDouble(sp.getString("top_speed_mps", "0")), false)); } catch (Exception ignored) {}
     curDrive = sp.getLong("drive_ms", 0L);
     long savedStart = sp.getLong("trip_start_ms", 0L);
     if (savedStart > 0L) curStart = savedStart;
@@ -937,14 +967,15 @@ def inject_home_features(src: str) -> str:
             if (v > curDist) curDist = v;
           } else if ((n.contains("topspeed") || n.contains("maxspeed")) && !n.contains("kmh")) {
             double v = (f.getType() == float.class) ? f.getFloat(this) : (f.getType() == double.class ? f.getDouble(this) : 0.0);
-            if (v > curTop) curTop = v;
+            float sv = sanitizeTopSpeedMps(v, false);
+            if (sv > curTop) curTop = sv;
           } else if (n.contains("drivems") || n.contains("movingms") || n.contains("tripms")) {
             if (f.getType() == long.class && f.getLong(this) > curDrive) curDrive = f.getLong(this);
           }
         } catch (Exception ignored) {}
       }
     }
-    writePersistedTripTotals(curDist, Math.max(curTotal, curDist), curDrive, (float) curTop, curStart, false);
+    writePersistedTripTotals(curDist, Math.max(curTotal, curDist), curDrive, curTop, curStart, false);
     invokeTripRefreshMethods();
   }
 
@@ -956,11 +987,12 @@ def inject_home_features(src: str) -> str:
     }
     if (manualResetInProgress) return;
     android.content.SharedPreferences sp = getSharedPreferences("trip_persist", MODE_PRIVATE);
-    double dist = 0.0, total = 0.0, top = 0.0;
+    double dist = 0.0, total = 0.0;
+    float top = 0f;
     long drive = 0L, start = sp.getLong("trip_start_ms", 0L);
     try { dist = Double.parseDouble(sp.getString("trip_meters", "0")); } catch (Exception ignored) {}
     try { total = Double.parseDouble(sp.getString("total_meters", "0")); } catch (Exception ignored) {}
-    try { top = Double.parseDouble(sp.getString("top_speed_mps", "0")); } catch (Exception ignored) {}
+    try { top = sanitizeTopSpeedMps(Double.parseDouble(sp.getString("top_speed_mps", "0")), false); } catch (Exception ignored) {}
     drive = sp.getLong("drive_ms", 0L);
 
     for (java.lang.reflect.Field f : Home.class.getDeclaredFields()) {
@@ -975,10 +1007,12 @@ def inject_home_features(src: str) -> str:
           if (v > dist) dist = v;
         } else if ((n.contains("topspeed") || n.contains("maxspeed")) && !n.contains("kmh")) {
           double v = (f.getType() == float.class) ? f.getFloat(this) : (f.getType() == double.class ? f.getDouble(this) : 0.0);
-          if (v > top) top = v;
+          float sv = sanitizeTopSpeedMps(v, false);
+          if (sv > top) top = sv;
         } else if ((n.contains("topspeedkmh") || n.contains("maxspeedkmh"))) {
-          double v = ((f.getType() == float.class) ? f.getFloat(this) : (f.getType() == double.class ? f.getDouble(this) : 0.0)) / 3.6;
-          if (v > top) top = v;
+          double v = (f.getType() == float.class) ? f.getFloat(this) : (f.getType() == double.class ? f.getDouble(this) : 0.0);
+          float sv = sanitizeTopSpeedMps(v, true);
+          if (sv > top) top = sv;
         } else if (n.contains("drivems") || n.contains("movingms") || n.contains("tripms") || n.contains("elapsedms")) {
           if (f.getType() == long.class && f.getLong(this) > drive) drive = f.getLong(this);
         } else if (n.contains("tripstartms") && f.getType() == long.class && f.getLong(this) > 0L) {
@@ -986,8 +1020,8 @@ def inject_home_features(src: str) -> str:
         }
       } catch (Exception ignored) {}
     }
-    if (dist > 0.0 || total > 0.0 || drive > 0L || top > 0.0) {
-      writePersistedTripTotals(dist, Math.max(total, dist), drive, (float) top, start, true);
+    if (dist > 0.0 || total > 0.0 || drive > 0L || top > 0f) {
+      writePersistedTripTotals(dist, Math.max(total, dist), drive, top, start, true);
     }
   }
 
@@ -995,11 +1029,16 @@ def inject_home_features(src: str) -> str:
     if (manualResetInProgress) return;
     android.content.SharedPreferences sp = getSharedPreferences("trip_persist", MODE_PRIVATE);
     if (!sp.getBoolean("has_data", false)) return;
-    double savedDist = 0.0, savedTotal = 0.0, savedTop = 0.0;
+    int ver = sp.getInt("persist_v", 1);
+    double savedDist = 0.0, savedTotal = 0.0;
+    float savedTop = 0f;
     long savedDrive = 0L, savedStart = 0L;
     try { savedDist = Double.parseDouble(sp.getString("trip_meters", "0")); } catch (Exception ignored) {}
     try { savedTotal = Double.parseDouble(sp.getString("total_meters", "0")); } catch (Exception ignored) {}
-    try { savedTop = Double.parseDouble(sp.getString("top_speed_mps", "0")); } catch (Exception ignored) {}
+    try {
+      double rawTop = Double.parseDouble(sp.getString("top_speed_mps", "0"));
+      savedTop = (ver < 2 && rawTop > MAX_SANE_SPEED_MPS) ? 0f : sanitizeTopSpeedMps(rawTop, false);
+    } catch (Exception ignored) {}
     savedDrive = sp.getLong("drive_ms", 0L);
     savedStart = sp.getLong("trip_start_ms", 0L);
 
@@ -1016,18 +1055,28 @@ def inject_home_features(src: str) -> str:
             if (f.getType() == double.class && f.getDouble(this) < savedDist) f.setDouble(this, savedDist);
             else if (f.getType() == float.class && f.getFloat(this) < (float) savedDist) f.setFloat(this, (float) savedDist);
           } else if ((n.contains("topspeed") || n.contains("maxspeed")) && !n.contains("kmh")) {
-            if (f.getType() == float.class && f.getFloat(this) < (float) savedTop) f.setFloat(this, (float) savedTop);
-            else if (f.getType() == double.class && f.getDouble(this) < savedTop) f.setDouble(this, savedTop);
+            float cur = (f.getType() == float.class) ? f.getFloat(this)
+                : (f.getType() == double.class ? (float) f.getDouble(this) : 0f);
+            if (cur > MAX_SANE_SPEED_MPS) cur = 0f;
+            float target = Math.max(cur, savedTop);
+            if (f.getType() == float.class) f.setFloat(this, target);
+            else if (f.getType() == double.class) f.setDouble(this, (double) target);
           } else if ((n.contains("topspeedkmh") || n.contains("maxspeedkmh"))) {
-            float topKmh = (float) (savedTop * 3.6);
-            if (f.getType() == float.class && f.getFloat(this) < topKmh) f.setFloat(this, topKmh);
-            else if (f.getType() == double.class && f.getDouble(this) < (double) topKmh) f.setDouble(this, (double) topKmh);
+            float curKmh = (f.getType() == float.class) ? f.getFloat(this)
+                : (f.getType() == double.class ? (float) f.getDouble(this) : 0f);
+            if (curKmh > MAX_SANE_SPEED_KMH) curKmh = 0f;
+            float targetKmh = Math.max(curKmh, savedTop * 3.6f);
+            if (f.getType() == float.class) f.setFloat(this, targetKmh);
+            else if (f.getType() == double.class) f.setDouble(this, (double) targetKmh);
           } else if (n.contains("drivems") || n.contains("movingms") || n.contains("tripms") || n.contains("elapsedms")) {
             if (f.getType() == long.class && f.getLong(this) < savedDrive) f.setLong(this, savedDrive);
           } else if (n.contains("tripstartms") && savedStart > 0L && f.getType() == long.class) {
             f.setLong(this, savedStart);
           }
         } catch (Exception ignored) {}
+      }
+      if (ver < 2) {
+        sp.edit().putInt("persist_v", 2).putString("top_speed_mps", String.valueOf(savedTop)).apply();
       }
       invokeTripRefreshMethods();
     } finally {
@@ -1931,7 +1980,7 @@ def inject_home_features(src: str) -> str:
       if (m.find()) {
         try {
           float val = Float.parseFloat(m.group(1).replace(",", "."));
-          if (val >= 0f && val <= 260f) {
+          if (val >= 0f && val <= MAX_SANE_SPEED_KMH) {
             return raw.contains("mph") ? val * 1.60934f : val;
           }
         } catch (Exception ignored) {}
@@ -1962,18 +2011,17 @@ def inject_home_features(src: str) -> str:
     if (lastLoc != null) {
       try {
         if (lastLoc.hasSpeed() && lastLoc.getSpeed() > 0.22f) {
-          spd = Math.max(spd, lastLoc.getSpeed());
+          spd = Math.max(spd, clampSpeedMps(lastLoc.getSpeed()));
         }
       } catch (Exception ignored) {}
     }
     View content = findViewById(android.R.id.content);
     float uiSpd = findScreenSpeedMps(content);
     if (uiSpd >= 0f) {
-      spd = uiSpd;
+      spd = clampSpeedMps(uiSpd);
     } else if (lastMps > 0.22f) {
-      spd = Math.max(spd, lastMps);
+      spd = Math.max(spd, clampSpeedMps(lastMps));
     }
-    if (spd <= 0.22f) return 0f;
     return spd;
   }
 
@@ -2001,7 +2049,7 @@ def inject_home_features(src: str) -> str:
   }
 
   void updateCarMotion(float mps) {
-    float cleanMps = Math.max(0f, mps);
+    float cleanMps = clampSpeedMps(mps);
     if (cleanMps <= 0.22f) {
       cleanMps = 0f;
       smoothedSpeedMps = 0f;
@@ -2050,7 +2098,7 @@ def inject_home_features(src: str) -> str:
     }
 
     void setLightsActive(boolean on, float mps) {
-      float clamped = Math.max(0f, mps);
+      float clamped = clampSpeedMps(mps);
       if (lightsOn != on || Math.abs(spdMps - clamped) > 0.35f) {
         lightsOn = on;
         spdMps = clamped;
@@ -2159,7 +2207,7 @@ def inject_home_features(src: str) -> str:
 
     float effectiveMotionSpeed() {
       float best = Math.max(speedMps, lastMps);
-      return best > 0.22f ? best : 0f;
+      return best > 0.22f ? clampSpeedMps(best) : 0f;
     }
 
     boolean hasContinuousWeatherFx() {
@@ -2316,7 +2364,7 @@ def inject_home_features(src: str) -> str:
     }
 
     void setSpeedMps(float mps) {
-      speedMps = Math.max(0f, mps);
+      speedMps = clampSpeedMps(mps);
       lastFrame = SystemClock.uptimeMillis();
       invalidate();
     }
@@ -2621,7 +2669,6 @@ def inject_home_features(src: str) -> str:
             out.append(f"{indent}syncCarMotionFromCurrentSpeed();\n")
     src = "".join(out)
 
-    # FIT PANEL SORUNU ÇÖZÜMÜ: Sağ panelin boyutlarını 105dp olarak sabitle
     src = re.sub(
         r"(void\s+fitPanel\s*\(\s*\)\s*\{[\s\S]*?)int quickH = shortScreen \? dp\(\d+\) : dp\(\d+\);",
         r"\1int quickH = dp(105);",
@@ -2671,7 +2718,6 @@ def inject_home_features(src: str) -> str:
 
 
 def patch_car_motion_direct(src: str) -> str:
-    """Ensure existing Home.java files also get reliable car_on/car_off switching."""
     if "resolveCarDrawableId(boolean moving)" not in src and "void applyCarImageState(boolean moving)" in src:
         helper = r"""
   boolean carImageInitialized = false;
@@ -2695,13 +2741,13 @@ def patch_car_motion_direct(src: str) -> str:
       if (!txt.isEmpty()) {
         try {
           float kmh = Float.parseFloat(txt);
-          if (kmh > 0.5f) {
+          if (kmh > 0.5f && kmh <= 220f) {
             spd = Math.max(spd, kmh / 3.6f);
           }
         } catch (Exception ignored) {}
       }
     }
-    return spd <= 0.22f ? 0f : spd;
+    return spd <= 0.22f ? 0f : Math.min(spd, 61.1f);
   }
 
   void syncCarMotionFromCurrentSpeed() {
@@ -2715,7 +2761,6 @@ def patch_car_motion_direct(src: str) -> str:
 
 
 def patch_wifi_bt_fixes(src: str) -> str:
-    """Apply the Wi-Fi/Bluetooth icon fix to existing Home.java files."""
     if "SAHIN_WIFI_BT_ICON_SIZE_V2" not in src:
         helper = r"""
   // SAHIN_WIFI_BT_ICON_SIZE_V2
