@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+İ#!/usr/bin/env python3
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -245,7 +245,7 @@ def clean_transparent_bg(img_path: Path):
 
 def sync_car_assets():
     targets = []
-    for name in ("car_off.png", "car_on.png", "car_generic.png"):
+    for name in ("car_off.png", "car-off.png", "car_on.png", "car-on.png", "car_generic.png"):
         for p in ROOT.rglob(name):
             if "build" not in p.parts and p not in targets:
                 targets.append(p)
@@ -255,8 +255,14 @@ def sync_car_assets():
     for p in targets:
         clean_transparent_bg(p)
     drawable_dirs = [p for p in ROOT.rglob("drawable*") if p.is_dir() and "build" not in p.parts]
-    off_src = next((p for p in targets if p.name == "car_off.png" and p.is_file()), None)
-    on_src = next((p for p in targets if p.name == "car_on.png" and p.is_file()), None)
+    off_src = next(
+        (p for p in targets if p.name in {"car_off.png", "car-off.png"} and p.is_file()),
+        None,
+    )
+    on_src = next(
+        (p for p in targets if p.name in {"car_on.png", "car-on.png"} and p.is_file()),
+        None,
+    )
     gen_src = next((p for p in targets if p.name == "car_generic.png" and p.is_file()), None)
     for dd in drawable_dirs:
         if off_src:
@@ -1740,6 +1746,19 @@ def inject_home_features(src: str) -> str:
   RoadMotionView roadView;
   CarLightsOverlayView carLightsView;
   boolean carMoving;
+  boolean carImageInitialized = false;
+
+  int resolveCarDrawableId(boolean moving) {
+    String pkg = getPackageName();
+    String[] candidates = moving
+        ? new String[]{"car_on", "car-on", "car_off", "car-off", "car_generic"}
+        : new String[]{"car_off", "car-off", "car_on", "car-on", "car_generic"};
+    for (String name : candidates) {
+      int id = getResources().getIdentifier(name, "drawable", pkg);
+      if (id != 0) return id;
+    }
+    return R.drawable.car_generic;
+  }
 
   void applyCarImageState(boolean moving) {
     if (carImg == null) return;
@@ -1747,17 +1766,60 @@ def inject_home_features(src: str) -> str:
     carImg.setScaleY(1.0f);
     carImg.setTranslationX(0f);
     carImg.setTranslationY(0f);
-    if (new File(getFilesDir(), CAR_PHOTO).isFile()) return;
-    int resId = getResources().getIdentifier(moving ? "car_on" : "car_off", "drawable", getPackageName());
-    if (resId == 0) {
-      resId = getResources().getIdentifier(moving ? "car_off" : "car_on", "drawable", getPackageName());
+    if (new File(getFilesDir(), CAR_PHOTO).isFile()) {
+      carImg.invalidate();
+      return;
     }
-    carImg.setImageResource(resId != 0 ? resId : R.drawable.car_generic);
+    int targetResId = resolveCarDrawableId(moving);
+    android.graphics.drawable.Drawable desired = null;
+    try {
+      desired = getResources().getDrawable(targetResId, getTheme());
+    } catch (Exception ignored) {
+      try {
+        desired = getResources().getDrawable(targetResId);
+      } catch (Exception ignored2) {}
+    }
+    android.graphics.drawable.Drawable current = carImg.getDrawable();
+    boolean sameState = carImageInitialized
+        && current != null
+        && desired != null
+        && current.getConstantState() != null
+        && current.getConstantState().equals(desired.getConstantState());
+    if (!sameState) {
+      carImg.setImageDrawable(null);
+      carImg.setImageResource(targetResId);
+      carImageInitialized = true;
+    }
+    carImg.invalidate();
+  }
+
+  float readCurrentSpeedMpsFallback() {
+    float spd = Math.max(0f, lastMps);
+    if (spd <= 0.2f && speedNum != null && speedNum.getText() != null) {
+      String txt = speedNum.getText().toString().replaceAll("[^0-9.,]", "").replace(",", ".").trim();
+      if (!txt.isEmpty()) {
+        try {
+          float kmh = Float.parseFloat(txt);
+          if (kmh > 0.5f) {
+            spd = Math.max(spd, kmh / 3.6f);
+          }
+        } catch (Exception ignored) {}
+      }
+    }
+    return spd;
+  }
+
+  void syncCarMotionFromCurrentSpeed() {
+    updateCarMotion(readCurrentSpeedMpsFallback());
   }
 
   void updateCarMotion(float mps) {
     float cleanMps = Math.max(0f, mps);
-    smoothedSpeedMps += (cleanMps - smoothedSpeedMps) * 0.45f;
+    if (cleanMps <= 0.2f) {
+      smoothedSpeedMps = 0f;
+    } else {
+      smoothedSpeedMps += (cleanMps - smoothedSpeedMps) * 0.45f;
+    }
     float driveSpd = Math.max(cleanMps, smoothedSpeedMps);
     boolean moving = driveSpd > 0.2f;
     if (roadView != null) {
@@ -1773,7 +1835,7 @@ def inject_home_features(src: str) -> str:
     }
     if (carImg != null) {
       carImg.setLayerType(View.LAYER_TYPE_NONE, null);
-      if (moving != carMoving || carImg.getDrawable() == null) {
+      if (moving != carMoving || !carImageInitialized || carImg.getDrawable() == null) {
         carMoving = moving;
         applyCarImageState(moving);
       } else {
@@ -1784,7 +1846,8 @@ def inject_home_features(src: str) -> str:
       }
     }
   }
-
+"""
+    road_motion += r"""
   class CarLightsOverlayView extends View {
     final Paint tailLampPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint tailGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -2364,6 +2427,9 @@ def inject_home_features(src: str) -> str:
             out.append(f"{indent}restoreTripStateFromPrefs();\n")
             out.append(f"{indent}saveTripStateToPrefs(false);\n")
             out.append(f"{indent}updateLiveNavGuidance();\n")
+        elif "speedNum.setText(" in line:
+            indent = re.match(r"^[ \t]*", line).group(0)
+            out.append(f"{indent}syncCarMotionFromCurrentSpeed();\n")
     src = "".join(out)
 
     # FIT PANEL SORUNU ÇÖZÜMÜ: Sağ panelin boyutlarını 105dp olarak sabitle
@@ -2389,7 +2455,7 @@ def inject_home_features(src: str) -> str:
     if "protected void onResume()" in src and "requestRuntimePermissionsOnce(false);" not in src:
         src = src.replace(
             "protected void onResume() {",
-            "protected void onResume() {\n    requestRuntimePermissionsOnce(false);\n    applyLightweightLayoutOnce(true);\n    refreshHomeMarkerOnMap();\n    syncNavVoiceToggleUi();",
+            "protected void onResume() {\n    requestRuntimePermissionsOnce(false);\n    applyLightweightLayoutOnce(true);\n    refreshHomeMarkerOnMap();\n    syncNavVoiceToggleUi();\n    syncCarMotionFromCurrentSpeed();",
             1,
         )
 
@@ -2412,6 +2478,50 @@ def inject_home_features(src: str) -> str:
 """
         src = src.replace("protected void onDestroy()", perm_cb + "\n  @Override\n  protected void onDestroy()", 1)
 
+    return src
+
+
+def patch_car_motion_direct(src: str) -> str:
+    """Ensure existing Home.java files also get reliable car_on/car_off switching."""
+    if "resolveCarDrawableId(boolean moving)" not in src and "void applyCarImageState(boolean moving)" in src:
+        helper = r"""
+  boolean carImageInitialized = false;
+
+  int resolveCarDrawableId(boolean moving) {
+    String pkg = getPackageName();
+    String[] candidates = moving
+        ? new String[]{"car_on", "car-on", "car_off", "car-off", "car_generic"}
+        : new String[]{"car_off", "car-off", "car_on", "car-on", "car_generic"};
+    for (String name : candidates) {
+      int id = getResources().getIdentifier(name, "drawable", pkg);
+      if (id != 0) return id;
+    }
+    return R.drawable.car_generic;
+  }
+
+  float readCurrentSpeedMpsFallback() {
+    float spd = Math.max(0f, lastMps);
+    if (spd <= 0.2f && speedNum != null && speedNum.getText() != null) {
+      String txt = speedNum.getText().toString().replaceAll("[^0-9.,]", "").replace(",", ".").trim();
+      if (!txt.isEmpty()) {
+        try {
+          float kmh = Float.parseFloat(txt);
+          if (kmh > 0.5f) {
+            spd = Math.max(spd, kmh / 3.6f);
+          }
+        } catch (Exception ignored) {}
+      }
+    }
+    return spd;
+  }
+
+  void syncCarMotionFromCurrentSpeed() {
+    updateCarMotion(readCurrentSpeedMpsFallback());
+  }
+"""
+        src = src.replace("void applyCarImageState(boolean moving)", helper + "\n  void applyCarImageState(boolean moving)", 1)
+    if "syncCarMotionFromCurrentSpeed();" not in src and "void onResume()" in src:
+        src = src.replace("void onResume() {", "void onResume() {\n    syncCarMotionFromCurrentSpeed();", 1)
     return src
 
 
@@ -2456,6 +2566,7 @@ def patch_home_java():
     for hf in [p for p in ROOT.rglob("Home.java") if "build" not in p.parts]:
         src = hf.read_text(encoding="utf-8", errors="ignore")
         src = inject_home_features(src)
+        src = patch_car_motion_direct(src)
         src = patch_wifi_bt_fixes(src)
         hf.write_text(src, encoding="utf-8")
 
