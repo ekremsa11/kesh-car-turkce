@@ -1025,6 +1025,103 @@ def inject_home_features(src: str) -> str:
     }
   }
 
+  // SAHIN_WIFI_BT_ICON_SIZE_V2
+  boolean subtreeHasWifiBluetoothLabel(View v) {
+    if (v == null) return false;
+    if (v instanceof TextView) {
+      CharSequence cs = ((TextView) v).getText();
+      String t = cs == null ? "" : cs.toString().toLowerCase(java.util.Locale.ROOT);
+      if (t.contains("wi-fi") || t.contains("wifi") || t.contains("bluetooth") || t.equals("bt")) return true;
+    }
+    CharSequence desc = v.getContentDescription();
+    if (desc != null) {
+      String d = desc.toString().toLowerCase(java.util.Locale.ROOT);
+      if (d.contains("wi-fi") || d.contains("wifi") || d.contains("bluetooth")) return true;
+    }
+    if (v instanceof ViewGroup) {
+      ViewGroup g = (ViewGroup) v;
+      for (int i = 0; i < g.getChildCount(); i++) {
+        if (subtreeHasWifiBluetoothLabel(g.getChildAt(i))) return true;
+      }
+    }
+    return false;
+  }
+
+  boolean directChildHasWifiBluetoothLabel(ViewGroup g) {
+    for (int i = 0; i < g.getChildCount(); i++) {
+      if (subtreeHasWifiBluetoothLabel(g.getChildAt(i))) return true;
+    }
+    return false;
+  }
+
+  void enlargeIconsInsideStatusTile(View v, boolean[] foundImage) {
+    if (v == null) return;
+    if (v instanceof ImageView) {
+      ImageView iv = (ImageView) v;
+      if (iv.getDrawable() != null) {
+        ViewGroup.LayoutParams lp = iv.getLayoutParams();
+        if (lp != null) {
+          lp.width = Math.max(lp.width > 0 ? lp.width : 0, dp(34));
+          lp.height = Math.max(lp.height > 0 ? lp.height : 0, dp(34));
+          iv.setLayoutParams(lp);
+        }
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        iv.setPadding(dp(2), dp(2), dp(2), dp(2));
+        foundImage[0] = true;
+      }
+      return;
+    }
+    if (v instanceof ViewGroup) {
+      ViewGroup g = (ViewGroup) v;
+      for (int i = 0; i < g.getChildCount(); i++) enlargeIconsInsideStatusTile(g.getChildAt(i), foundImage);
+    }
+  }
+
+  void enlargeTextGlyphsInsideStatusTile(View v) {
+    if (v == null) return;
+    if (v instanceof TextView && !(v instanceof EditText)) {
+      TextView tv = (TextView) v;
+      String t = tv.getText() == null ? "" : tv.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+      boolean label = t.equals("wi-fi") || t.equals("wifi") || t.equals("bluetooth") || t.equals("bt");
+      if (!label && !t.isEmpty() && t.length() <= 4) {
+        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 27f);
+        tv.setIncludeFontPadding(false);
+        tv.setGravity(Gravity.CENTER);
+      }
+      return;
+    }
+    if (v instanceof ViewGroup) {
+      ViewGroup g = (ViewGroup) v;
+      for (int i = 0; i < g.getChildCount(); i++) enlargeTextGlyphsInsideStatusTile(g.getChildAt(i));
+    }
+  }
+
+  void findAndEnlargeWifiBluetoothTiles(View v) {
+    if (!(v instanceof ViewGroup)) return;
+    ViewGroup g = (ViewGroup) v;
+    if (!subtreeHasWifiBluetoothLabel(g)) return;
+    boolean nestedLabelContainer = false;
+    for (int i = 0; i < g.getChildCount(); i++) {
+      View child = g.getChildAt(i);
+      if (child instanceof ViewGroup && subtreeHasWifiBluetoothLabel(child)) {
+        nestedLabelContainer = true;
+        findAndEnlargeWifiBluetoothTiles(child);
+      }
+    }
+    // Stop at the smallest container holding the label; its icon is usually a sibling.
+    if (!nestedLabelContainer) {
+      boolean[] imageFound = new boolean[]{false};
+      enlargeIconsInsideStatusTile(g, imageFound);
+      if (!imageFound[0]) enlargeTextGlyphsInsideStatusTile(g);
+      g.setClipChildren(false);
+      g.setClipToPadding(false);
+    }
+  }
+
+  void enlargeWifiBluetoothIcons(View root) {
+    if (root != null) findAndEnlargeWifiBluetoothTiles(root);
+  }
+
   void styleQuickTextsOnce(View v) {
     if (v instanceof ViewGroup) {
       ViewGroup vg = (ViewGroup) v;
@@ -1058,6 +1155,7 @@ def inject_home_features(src: str) -> str:
     if (content instanceof ViewGroup) {
       attachResetNextToEdit((ViewGroup) content);
     }
+    enlargeWifiBluetoothIcons(content);
     if (rightColumnLockedOnce && !force) {
       return;
     }
@@ -2382,42 +2480,120 @@ def inject_home_features(src: str) -> str:
         src = src.replace("protected void onDestroy()", perm_cb + "\n  @Override\n  protected void onDestroy()", 1)
 
     voice_result_snippet = r"""
+    // SAHIN_VOICE_SEARCH_RESULT_V2
     if (requestCode == 9401) {
       if (resultCode == RESULT_OK && data != null) {
-        java.util.ArrayList<String> res = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
-        if (res != null && !res.isEmpty()) {
-          String spoken = res.get(0);
+        java.util.ArrayList<String> results = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+        if (results != null && !results.isEmpty()) {
+          String spoken = results.get(0);
           if (spoken != null && !spoken.trim().isEmpty()) {
-            applySpokenQueryToInput(spoken.trim());
+            final String recognizedText = spoken.trim();
+            runOnUiThread(() -> {
+              EditText target = activeNavInput;
+              if (target != null) {
+                target.setText(recognizedText);
+                target.setSelection(target.length());
+                target.requestFocus();
+              }
+              applySpokenQueryToInput(recognizedText);
+            });
           }
         }
       }
       return;
     }
 """
-    if "applySpokenQueryToInput(spoken.trim());" not in src:
-        if "protected void onActivityResult(int requestCode, int resultCode, Intent data)" in src:
-            src = re.sub(
-                r"(protected void onActivityResult\(int requestCode, int resultCode, Intent data\)\s*\{)",
-                r"\1" + voice_result_snippet,
-                src,
-                count=1,
-            )
-        elif "protected void onDestroy()" in src:
-            act_hooks = (
-                "\n  @Override\n  protected void onActivityResult(int requestCode, int resultCode, Intent data) {\n"
-                + voice_result_snippet
-                + "\n    super.onActivityResult(requestCode, resultCode, data);\n  }\n"
-            )
-            src = src.replace("protected void onDestroy()", act_hooks + "\n  @Override\n  protected void onDestroy()", 1)
+    if "SAHIN_VOICE_SEARCH_RESULT_V2" not in src:
+        # Match either public or protected overrides, including whitespace/newline variations.
+        activity_result_pattern = r"((?:public|protected)\s+void\s+onActivityResult\s*\(\s*int\s+requestCode\s*,\s*int\s+resultCode\s*,\s*Intent\s+data\s*\)\s*\{)"
+        if re.search(activity_result_pattern, src):
+            src = re.sub(activity_result_pattern, lambda m: m.group(1) + "\n" + voice_result_snippet,
+                         src, count=1)
+        else:
+            # Add a complete override when the project does not already define one.
+            anchor = re.search(r"(?:protected|public)\s+void\s+onDestroy\s*\(\s*\)\s*\{", src)
+            if anchor:
+                hook = (
+                    "  @Override\n"
+                    "  protected void onActivityResult(int requestCode, int resultCode, Intent data) {\n"
+                    + voice_result_snippet
+                    + "\n    super.onActivityResult(requestCode, resultCode, data);\n  }\n\n"
+                )
+                src = src[:anchor.start()] + hook + src[anchor.start():]
+
 
     return src
 
+
+def patch_wifi_bt_voice_fixes(src: str) -> str:
+    """Apply the Wi-Fi/Bluetooth icon and voice-search fixes to existing Home.java files."""
+    if "SAHIN_WIFI_BT_ICON_SIZE_V2" not in src:
+        helper = r"""
+  // SAHIN_WIFI_BT_ICON_SIZE_V2
+  boolean subtreeHasWifiBluetoothLabel(View v) {
+    if (v == null) return false;
+    if (v instanceof TextView) {
+      String t = ((TextView) v).getText() == null ? "" : ((TextView) v).getText().toString().toLowerCase(java.util.Locale.ROOT);
+      if (t.contains("wi-fi") || t.contains("wifi") || t.contains("bluetooth") || t.equals("bt")) return true;
+    }
+    CharSequence d = v.getContentDescription();
+    if (d != null) { String x = d.toString().toLowerCase(java.util.Locale.ROOT); if (x.contains("wi-fi") || x.contains("wifi") || x.contains("bluetooth")) return true; }
+    if (v instanceof ViewGroup) { ViewGroup g=(ViewGroup)v; for(int i=0;i<g.getChildCount();i++) if(subtreeHasWifiBluetoothLabel(g.getChildAt(i))) return true; }
+    return false;
+  }
+  void enlargeWifiTileIcons(View v) {
+    if (!(v instanceof ViewGroup) || !subtreeHasWifiBluetoothLabel(v)) return;
+    ViewGroup g=(ViewGroup)v; boolean nested=false;
+    for(int i=0;i<g.getChildCount();i++) { View c=g.getChildAt(i); if(c instanceof ViewGroup && subtreeHasWifiBluetoothLabel(c)) { nested=true; enlargeWifiTileIcons(c); } }
+    if(!nested) enlargeWifiTileGlyphs(g);
+  }
+  void enlargeWifiTileGlyphs(View v) {
+    if(v instanceof ImageView) { ImageView iv=(ImageView)v; if(iv.getDrawable()!=null) { ViewGroup.LayoutParams p=iv.getLayoutParams(); if(p!=null){p.width=Math.max(p.width>0?p.width:0,dp(34));p.height=Math.max(p.height>0?p.height:0,dp(34));iv.setLayoutParams(p);} iv.setScaleType(ImageView.ScaleType.FIT_CENTER); } return; }
+    if(v instanceof TextView && !(v instanceof EditText)) { TextView t=(TextView)v; String x=t.getText()==null?"":t.getText().toString().trim().toLowerCase(java.util.Locale.ROOT); if(!x.equals("wi-fi")&&!x.equals("wifi")&&!x.equals("bluetooth")&&!x.equals("bt")&&!x.isEmpty()&&x.length()<=4){t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,27f);t.setGravity(Gravity.CENTER);} return; }
+    if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)enlargeWifiTileGlyphs(g.getChildAt(i));}
+  }
+"""
+        m = re.search(r"(?:protected|public)\s+void\s+onResume\s*\(\s*\)\s*\{", src)
+        if m:
+            src = src[:m.start()] + helper + "\n" + src[m.start():]
+    if "enlargeWifiTileIcons(" in src and "enlargeWifiTileIcons(findViewById(android.R.id.content))" not in src:
+        src = re.sub(r"((?:protected|public)\s+void\s+onResume\s*\(\s*\)\s*\{)",
+                     r"\1\n    enlargeWifiTileIcons(findViewById(android.R.id.content));", src, count=1)
+    if "SAHIN_VOICE_SEARCH_RESULT_V2" not in src:
+        voice = r"""
+    // SAHIN_VOICE_SEARCH_RESULT_V2
+    if (requestCode == 9401) {
+      if (resultCode == RESULT_OK && data != null) {
+        java.util.ArrayList<String> results = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+        if (results != null && !results.isEmpty() && results.get(0) != null) {
+          final String recognizedText = results.get(0).trim();
+          if (!recognizedText.isEmpty()) runOnUiThread(() -> {
+            if (activeNavInput != null) { activeNavInput.setText(recognizedText); activeNavInput.setSelection(activeNavInput.length()); activeNavInput.requestFocus(); }
+            applySpokenQueryToInput(recognizedText);
+          });
+        }
+      }
+      return;
+    }
+"""
+        pat = r"((?:public|protected)\s+void\s+onActivityResult\s*\(\s*int\s+requestCode\s*,\s*int\s+resultCode\s*,\s*Intent\s+data\s*\)\s*\{)"
+        if re.search(pat, src):
+            src = re.sub(pat, lambda m: m.group(1) + "\n" + voice, src, count=1)
+        else:
+            d = re.search(r"(?:protected|public)\s+void\s+onDestroy\s*\(\s*\)\s*\{", src)
+            if d:
+                hook = ("  @Override\n  protected void onActivityResult(int requestCode, int resultCode, Intent data) {\n"
+                        + voice + "\n    super.onActivityResult(requestCode, resultCode, data);\n  }\n\n")
+                src = src[:d.start()] + hook + src[d.start():]
+    return src
 
 def patch_home_java():
     for hf in [p for p in ROOT.rglob("Home.java") if "build" not in p.parts]:
         src = hf.read_text(encoding="utf-8", errors="ignore")
         src = inject_home_features(src)
+        # If Home.java already contained the navigation dialog, inject_home_features may
+        # intentionally skip its large feature block. Apply the two focused fixes here too.
+        src = patch_wifi_bt_voice_fixes(src)
         hf.write_text(src, encoding="utf-8")
 
 
