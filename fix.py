@@ -66,9 +66,9 @@ TR_STRINGS = {
     "server_osm_short": "OSM Varsayılanı",
     "server_change": "Sunucuyu Değiştir",
     "server_title": "Sunucu URL",
-    "offline_streets": "ÇEVRİMDIŞİ SOKAK İSİMLERİ",
+    "offline_streets": "ÇEVRİMDİŞİ SOKAK İSİMLERİ",
     "offline_streets_desc": "İnternet olmadan sokak isimlerini göstermek için bölgeniz için oluşturulmuş streets.bin dosyasını yükleyin (README'ye bakın).",
-    "settings_streets": "ÇEVRİMDIŞİ SOKAK İSİMLERİ",
+    "settings_streets": "ÇEVRİMDİŞİ SOKAK İSİMLERİ",
     "settings_streets_hint": "İnternet olmadan sokak isimlerini göstermek için bölgeniz için oluşturulmuş streets.bin dosyasını yükleyin (README'ye bakın).",
     "settings_streets_import": "streets.bin İçe Aktar...",
     "import_streets_bin": "streets.bin İçe Aktar...",
@@ -155,7 +155,6 @@ PHRASE_REPLACEMENTS = {
 }
 
 REQUIRED_PERMISSIONS = [
-    "android.permission.RECORD_AUDIO",
     "android.permission.ACCESS_FINE_LOCATION",
     "android.permission.ACCESS_COARSE_LOCATION",
     "android.permission.INTERNET",
@@ -425,8 +424,7 @@ def inject_home_features(src: str) -> str:
     if (android.os.Build.VERSION.SDK_INT >= 23) {
       for (String p : new String[]{
           android.Manifest.permission.ACCESS_FINE_LOCATION,
-          android.Manifest.permission.ACCESS_COARSE_LOCATION,
-          android.Manifest.permission.RECORD_AUDIO
+          android.Manifest.permission.ACCESS_COARSE_LOCATION
       }) {
         if (checkSelfPermission(p) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
           needed.add(p);
@@ -452,12 +450,6 @@ def inject_home_features(src: str) -> str:
     try {
       requestPermissions(needed.toArray(new String[0]), 9501);
     } catch (Exception ignored) {}
-  }
-
-  boolean hasRecordAudioPermission() {
-    if (android.os.Build.VERSION.SDK_INT < 23) return true;
-    return checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
-        == android.content.pm.PackageManager.PERMISSION_GRANTED;
   }
 
   Double parseTemperatureCelsius() {
@@ -1025,6 +1017,95 @@ def inject_home_features(src: str) -> str:
     }
   }
 
+  // SAHIN_WIFI_BT_ICON_SIZE_V2
+  boolean subtreeHasWifiBluetoothLabel(View v) {
+    if (v == null) return false;
+    if (v instanceof TextView) {
+      CharSequence cs = ((TextView) v).getText();
+      String t = cs == null ? "" : cs.toString().toLowerCase(java.util.Locale.ROOT);
+      if (t.contains("wi-fi") || t.contains("wifi") || t.contains("bluetooth") || t.equals("bt")) return true;
+    }
+    CharSequence desc = v.getContentDescription();
+    if (desc != null) {
+      String d = desc.toString().toLowerCase(java.util.Locale.ROOT);
+      if (d.contains("wi-fi") || d.contains("wifi") || d.contains("bluetooth")) return true;
+    }
+    if (v instanceof ViewGroup) {
+      ViewGroup g = (ViewGroup) v;
+      for (int i = 0; i < g.getChildCount(); i++) {
+        if (subtreeHasWifiBluetoothLabel(g.getChildAt(i))) return true;
+      }
+    }
+    return false;
+  }
+
+  void enlargeIconsInsideStatusTile(View v, boolean[] foundImage) {
+    if (v == null) return;
+    if (v instanceof ImageView) {
+      ImageView iv = (ImageView) v;
+      if (iv.getDrawable() != null) {
+        ViewGroup.LayoutParams lp = iv.getLayoutParams();
+        if (lp != null) {
+          lp.width = Math.max(lp.width > 0 ? lp.width : 0, dp(34));
+          lp.height = Math.max(lp.height > 0 ? lp.height : 0, dp(34));
+          iv.setLayoutParams(lp);
+        }
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        iv.setPadding(dp(2), dp(2), dp(2), dp(2));
+        foundImage[0] = true;
+      }
+      return;
+    }
+    if (v instanceof ViewGroup) {
+      ViewGroup g = (ViewGroup) v;
+      for (int i = 0; i < g.getChildCount(); i++) enlargeIconsInsideStatusTile(g.getChildAt(i), foundImage);
+    }
+  }
+
+  void enlargeTextGlyphsInsideStatusTile(View v) {
+    if (v == null) return;
+    if (v instanceof TextView && !(v instanceof EditText)) {
+      TextView tv = (TextView) v;
+      String t = tv.getText() == null ? "" : tv.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+      boolean label = t.equals("wi-fi") || t.equals("wifi") || t.equals("bluetooth") || t.equals("bt");
+      if (!label && !t.isEmpty() && t.length() <= 4) {
+        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 27f);
+        tv.setIncludeFontPadding(false);
+        tv.setGravity(Gravity.CENTER);
+      }
+      return;
+    }
+    if (v instanceof ViewGroup) {
+      ViewGroup g = (ViewGroup) v;
+      for (int i = 0; i < g.getChildCount(); i++) enlargeTextGlyphsInsideStatusTile(g.getChildAt(i));
+    }
+  }
+
+  void findAndEnlargeWifiBluetoothTiles(View v) {
+    if (!(v instanceof ViewGroup)) return;
+    ViewGroup g = (ViewGroup) v;
+    if (!subtreeHasWifiBluetoothLabel(g)) return;
+    boolean nestedLabelContainer = false;
+    for (int i = 0; i < g.getChildCount(); i++) {
+      View child = g.getChildAt(i);
+      if (child instanceof ViewGroup && subtreeHasWifiBluetoothLabel(child)) {
+        nestedLabelContainer = true;
+        findAndEnlargeWifiBluetoothTiles(child);
+      }
+    }
+    if (!nestedLabelContainer) {
+      boolean[] imageFound = new boolean[]{false};
+      enlargeIconsInsideStatusTile(g, imageFound);
+      if (!imageFound[0]) enlargeTextGlyphsInsideStatusTile(g);
+      g.setClipChildren(false);
+      g.setClipToPadding(false);
+    }
+  }
+
+  void enlargeWifiBluetoothIcons(View root) {
+    if (root != null) findAndEnlargeWifiBluetoothTiles(root);
+  }
+
   void styleQuickTextsOnce(View v) {
     if (v instanceof ViewGroup) {
       ViewGroup vg = (ViewGroup) v;
@@ -1058,6 +1139,7 @@ def inject_home_features(src: str) -> str:
     if (content instanceof ViewGroup) {
       attachResetNextToEdit((ViewGroup) content);
     }
+    enlargeWifiBluetoothIcons(content);
     if (rightColumnLockedOnce && !force) {
       return;
     }
@@ -1114,7 +1196,6 @@ def inject_home_features(src: str) -> str:
   org.osmdroid.views.overlay.Marker homeMapMarker;
   GeoPoint navTargetPt;
   String navTargetLabel = "";
-  String lastSpokenNavQuery = "";
   final java.util.List<NavStep> navSteps = new java.util.ArrayList<>();
   int navStepIdx = 0;
   long lastNavVoiceMs = 0L;
@@ -1126,7 +1207,6 @@ def inject_home_features(src: str) -> str:
   TextView navBannerTv;
   TextView navVoiceToggleTv;
   EditText activeNavInput;
-  AlertDialog activeNavDialog;
 
   boolean isNavVoiceEnabled() {
     return getSharedPreferences("home", MODE_PRIVATE).getBoolean("nav_voice_enabled", true);
@@ -1381,52 +1461,9 @@ def inject_home_features(src: str) -> str:
     start(Intent.createChooser(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uriStr)), "Navigasyon Seç"));
   }
 
-  void startVoicePlaceInput(final EditText targetEdit) {
-    if (targetEdit != null) {
-      activeNavInput = targetEdit;
-    }
-    if (!hasRecordAudioPermission() && android.os.Build.VERSION.SDK_INT >= 23) {
-      requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 9502);
-      return;
-    }
-    try {
-      if (activeNavDialog != null && activeNavDialog.isShowing()) {
-        activeNavDialog.dismiss();
-      }
-    } catch (Exception ignored) {}
-    try {
-      Intent intent = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-      intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-      intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "tr-TR");
-      intent.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Nereye gitmek istiyorsun?");
-      startActivityForResult(intent, 9401);
-    } catch (Exception e) {
-      Toast.makeText(this, "Sesli arama bu cihazda bulunamadı", Toast.LENGTH_SHORT).show();
-    }
-  }
-
-  void applySpokenQueryToInput(final String spoken) {
-    if (spoken == null) return;
-    final String clean = spoken.trim();
-    if (clean.isEmpty()) return;
-    lastSpokenNavQuery = clean;
-    getSharedPreferences("home", MODE_PRIVATE).edit().putString("last_nav_query", clean).apply();
-    ui.post(() -> {
-      if (activeNavDialog != null && activeNavDialog.isShowing()
-          && activeNavInput != null && activeNavInput.isAttachedToWindow()) {
-        activeNavInput.setText(clean);
-        activeNavInput.setSelection(clean.length());
-        activeNavInput.requestFocus();
-      } else {
-        openWhereToDialog();
-      }
-    });
-  }
-
   void searchAndNavigateQuery(final String q) {
     if (q == null || q.trim().isEmpty()) return;
     final String cleanQ = q.trim();
-    lastSpokenNavQuery = cleanQ;
     getSharedPreferences("home", MODE_PRIVATE).edit().putString("last_nav_query", cleanQ).apply();
     if (activeNavInput != null) {
       try {
@@ -1626,13 +1663,9 @@ def inject_home_features(src: str) -> str:
     input.setMinHeight(dp(52));
     input.setPadding(dp(12), dp(8), dp(12), dp(8));
     input.setHint("Yer ara veya adres gir...");
-    String initialQ = !lastSpokenNavQuery.isEmpty() ? lastSpokenNavQuery : sp.getString("last_nav_query", "");
-    lastSpokenNavQuery = "";
+    String initialQ = sp.getString("last_nav_query", "");
     input.setText(initialQ);
-    if (!initialQ.isEmpty()) {
-      input.setSelection(initialQ.length());
-      input.requestFocus();
-    }
+    if (!initialQ.isEmpty()) input.setSelection(initialQ.length());
     searchRow.addView(input, new LinearLayout.LayoutParams(0, -2, 1f));
 
     TextView searchBtn = makeNavChipBtn("Ara", 0xFF2563EB, v -> {
@@ -1644,14 +1677,6 @@ def inject_home_features(src: str) -> str:
     LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(-2, dp(52));
     sLp.leftMargin = dp(8);
     searchRow.addView(searchBtn, sLp);
-
-    TextView micBtn = makeNavChipBtn("🎤 Sesle", 0xFF1E293B, v -> {
-      activeNavInput = input;
-      startVoicePlaceInput(input);
-    });
-    LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(-2, dp(52));
-    mLp.leftMargin = dp(8);
-    searchRow.addView(micBtn, mLp);
     box.addView(searchRow, new LinearLayout.LayoutParams(-1, -2));
 
     GeoPoint savedHome = getSavedHomePoint();
@@ -1703,14 +1728,7 @@ def inject_home_features(src: str) -> str:
         .setView(box)
         .create();
     dlgRef[0] = dlg;
-    activeNavDialog = dlg;
-    dlg.setOnDismissListener(x -> {
-      if (activeNavDialog == dlg) {
-        activeNavDialog = null;
-        activeNavInput = null;
-      }
-      immersive();
-    });
+    dlg.setOnDismissListener(x -> immersive());
     dlg.show();
   }
 """
@@ -2348,6 +2366,7 @@ def inject_home_features(src: str) -> str:
             out.append(f"{indent}updateLiveNavGuidance();\n")
     src = "".join(out)
 
+    # FIT PANEL SORUNU ÇÖZÜMÜ: Sağ panelin boyutlarını 105dp olarak sabitle
     src = re.sub(
         r"(void\s+fitPanel\s*\(\s*\)\s*\{[\s\S]*?)int quickH = shortScreen \? dp\(\d+\) : dp\(\d+\);",
         r"\1int quickH = dp(105);",
@@ -2386,49 +2405,50 @@ def inject_home_features(src: str) -> str:
   @Override
   public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
     super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-    if (requestCode == 9502) {
-      if (hasRecordAudioPermission()) {
-        startVoicePlaceInput(activeNavInput);
-      } else {
-        Toast.makeText(this, "Sesli arama için mikrofon izni gerekli", Toast.LENGTH_SHORT).show();
-      }
-    } else if (requestCode == 9501) {
+    if (requestCode == 9501) {
       triggerWeatherRefreshFromGps(false);
     }
   }
 """
         src = src.replace("protected void onDestroy()", perm_cb + "\n  @Override\n  protected void onDestroy()", 1)
 
-    voice_result_snippet = r"""
-    if (requestCode == 9401) {
-      if (resultCode == RESULT_OK && data != null) {
-        java.util.ArrayList<String> res = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
-        if (res != null && !res.isEmpty()) {
-          String spoken = res.get(0);
-          if (spoken != null && !spoken.trim().isEmpty()) {
-            applySpokenQueryToInput(spoken.trim());
-          }
-        }
-      }
-      return;
-    }
-"""
-    if "applySpokenQueryToInput(spoken.trim());" not in src:
-        if "protected void onActivityResult(int requestCode, int resultCode, Intent data)" in src:
-            src = re.sub(
-                r"(protected void onActivityResult\(int requestCode, int resultCode, Intent data\)\s*\{)",
-                r"\1" + voice_result_snippet,
-                src,
-                count=1,
-            )
-        elif "protected void onDestroy()" in src:
-            act_hooks = (
-                "\n  @Override\n  protected void onActivityResult(int requestCode, int resultCode, Intent data) {\n"
-                + voice_result_snippet
-                + "\n    super.onActivityResult(requestCode, resultCode, data);\n  }\n"
-            )
-            src = src.replace("protected void onDestroy()", act_hooks + "\n  @Override\n  protected void onDestroy()", 1)
+    return src
 
+
+def patch_wifi_bt_fixes(src: str) -> str:
+    """Apply the Wi-Fi/Bluetooth icon fix to existing Home.java files."""
+    if "SAHIN_WIFI_BT_ICON_SIZE_V2" not in src:
+        helper = r"""
+  // SAHIN_WIFI_BT_ICON_SIZE_V2
+  boolean subtreeHasWifiBluetoothLabel(View v) {
+    if (v == null) return false;
+    if (v instanceof TextView) {
+      String t = ((TextView) v).getText() == null ? "" : ((TextView) v).getText().toString().toLowerCase(java.util.Locale.ROOT);
+      if (t.contains("wi-fi") || t.contains("wifi") || t.contains("bluetooth") || t.equals("bt")) return true;
+    }
+    CharSequence d = v.getContentDescription();
+    if (d != null) { String x = d.toString().toLowerCase(java.util.Locale.ROOT); if (x.contains("wi-fi") || x.contains("wifi") || x.contains("bluetooth")) return true; }
+    if (v instanceof ViewGroup) { ViewGroup g=(ViewGroup)v; for(int i=0;i<g.getChildCount();i++) if(subtreeHasWifiBluetoothLabel(g.getChildAt(i))) return true; }
+    return false;
+  }
+  void enlargeWifiTileIcons(View v) {
+    if (!(v instanceof ViewGroup) || !subtreeHasWifiBluetoothLabel(v)) return;
+    ViewGroup g=(ViewGroup)v; boolean nested=false;
+    for(int i=0;i<g.getChildCount();i++) { View c=g.getChildAt(i); if(c instanceof ViewGroup && subtreeHasWifiBluetoothLabel(c)) { nested=true; enlargeWifiTileIcons(c); } }
+    if(!nested) enlargeWifiTileGlyphs(g);
+  }
+  void enlargeWifiTileGlyphs(View v) {
+    if(v instanceof ImageView) { ImageView iv=(ImageView)v; if(iv.getDrawable()!=null) { ViewGroup.LayoutParams p=iv.getLayoutParams(); if(p!=null){p.width=Math.max(p.width>0?p.width:0,dp(34));p.height=Math.max(p.height>0?p.height:0,dp(34));iv.setLayoutParams(p);} iv.setScaleType(ImageView.ScaleType.FIT_CENTER); } return; }
+    if(v instanceof TextView && !(v instanceof EditText)) { TextView t=(TextView)v; String x=t.getText()==null?"":t.getText().toString().trim().toLowerCase(java.util.Locale.ROOT); if(!x.equals("wi-fi")&&!x.equals("wifi")&&!x.equals("bluetooth")&&!x.equals("bt")&&!x.isEmpty()&&x.length()<=4){t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,27f);t.setGravity(Gravity.CENTER);} return; }
+    if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)enlargeWifiTileGlyphs(g.getChildAt(i));}
+  }
+"""
+        m = re.search(r"(?:protected|public)\s+void\s+onResume\s*\(\s*\)\s*\{", src)
+        if m:
+            src = src[:m.start()] + helper + "\n" + src[m.start():]
+    if "enlargeWifiTileIcons(" in src and "enlargeWifiTileIcons(findViewById(android.R.id.content))" not in src:
+        src = re.sub(r"((?:protected|public)\s+void\s+onResume\s*\(\s*\)\s*\{)",
+                     r"\1\n    enlargeWifiTileIcons(findViewById(android.R.id.content));", src, count=1)
     return src
 
 
@@ -2436,6 +2456,7 @@ def patch_home_java():
     for hf in [p for p in ROOT.rglob("Home.java") if "build" not in p.parts]:
         src = hf.read_text(encoding="utf-8", errors="ignore")
         src = inject_home_features(src)
+        src = patch_wifi_bt_fixes(src)
         hf.write_text(src, encoding="utf-8")
 
 
