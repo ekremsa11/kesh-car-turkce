@@ -697,7 +697,7 @@ def inject_home_features(src: str) -> str:
   }
 
   void applyTestCarSpeed(float mps, boolean enableMotion) {
-    simMotionActive = enableMotion && mps > 0.2f;
+    simMotionActive = enableMotion && mps > 0.05f;
     simSpeedMps = simMotionActive ? Math.min(MAX_SANE_SPEED_MPS, mps) : 0f;
     lightUiHandler.removeCallbacks(simMotionRunnable);
     lastMps = simMotionActive ? simSpeedMps : 0f;
@@ -1948,7 +1948,7 @@ def inject_home_features(src: str) -> str:
     float cleanMps = Math.max(0f, Math.min(MAX_SANE_SPEED_MPS, mps));
     smoothedSpeedMps += (cleanMps - smoothedSpeedMps) * 0.45f;
     float driveSpd = Math.max(cleanMps, smoothedSpeedMps);
-    boolean moving = driveSpd > 0.2f;
+    boolean moving = driveSpd > 0.05f;
     if (roadView != null) {
       roadView.setSpeedMps(driveSpd);
       roadView.setHeadlightGlow(moving);
@@ -1962,15 +1962,8 @@ def inject_home_features(src: str) -> str:
     }
     if (carImg != null) {
       carImg.setLayerType(View.LAYER_TYPE_NONE, null);
-      if (moving != carMoving || carImg.getDrawable() == null) {
-        carMoving = moving;
-        applyCarImageState(moving);
-      } else {
-        carImg.setScaleX(1.0f);
-        carImg.setScaleY(1.0f);
-        carImg.setTranslationX(0f);
-        carImg.setTranslationY(0f);
-      }
+      carMoving = moving;
+      applyCarImageState(moving);
     }
   }
 
@@ -2098,7 +2091,7 @@ def inject_home_features(src: str) -> str:
     float effectiveMotionSpeed() {
       float liveMps = Math.max(0f, Math.min(MAX_SANE_SPEED_MPS, lastMps));
       float best = Math.max(speedMps, liveMps);
-      return best > 0.2f ? best : 0f;
+      return best > 0.05f ? best : 0f;
     }
 
     boolean hasContinuousWeatherFx() {
@@ -2206,7 +2199,7 @@ def inject_home_features(src: str) -> str:
       sideWhitePaint.setStrokeWidth(dp(3.4f));
       cv.drawLine(cx - topHalf * 0.98f, topY, cx - botHalf * 0.98f, botY, sideWhitePaint);
       cv.drawLine(cx + topHalf * 0.98f, topY, cx + botHalf * 0.98f, botY, sideWhitePaint);
-      if (effSpeed > 0.2f) {
+      if (effSpeed > 0.05f) {
         int pulseAlpha = Math.min(180, (int) (60f + Math.min(100f, effSpeed * 3.5f)));
         sideWhitePaint.setColor((pulseAlpha << 24) | 0xFFFFFF);
         sideWhitePaint.setStrokeWidth(dp(2.0f));
@@ -2218,7 +2211,7 @@ def inject_home_features(src: str) -> str:
     }
 
     void drawBackwardTaillightStreaks(Canvas cv, float cx, float topY, float botY, float tailStartY, float tailSpread, float effSpeed, float scrollPhase) {
-      if (effSpeed <= 0.2f) return;
+      if (effSpeed <= 0.05f) return;
       float stretchLen = dp(76f) + Math.min(dp(95f), effSpeed * dp(3.6f));
       float endY = Math.min(botY, tailStartY + stretchLen);
 
@@ -2294,7 +2287,7 @@ def inject_home_features(src: str) -> str:
       lastFrame = now;
 
       float effSpeed = effectiveMotionSpeed();
-      boolean drivingFast = effSpeed > 0.2f;
+      boolean drivingFast = effSpeed > 0.05f;
       boolean weatherAnim = hasContinuousWeatherFx();
 
       roadPath.reset();
@@ -2550,6 +2543,15 @@ def inject_home_features(src: str) -> str:
             out.append(f"{indent}}}\n")
         elif "updateCarMotion(lastMps);" in line:
             indent = re.match(r"^[ \t]*", line).group(0)
+            out.insert(-1, f"{indent}for (String sname : new String[]{{\"speedMps\", \"curSpeedMps\", \"gpsSpeedMps\", \"currentSpeedMps\"}}) {{\n")
+            out.insert(-1, f"{indent}  try {{\n")
+            out.insert(-1, f"{indent}    java.lang.reflect.Field sf = Home.class.getDeclaredField(sname);\n")
+            out.insert(-1, f"{indent}    sf.setAccessible(true);\n")
+            out.insert(-1, f"{indent}    float sv = (sf.getType() == float.class) ? sf.getFloat(this)\n")
+            out.insert(-1, f"{indent}        : (sf.getType() == double.class ? (float) sf.getDouble(this) : 0f);\n")
+            out.insert(-1, f"{indent}    if (sv > lastMps && sv <= MAX_SANE_SPEED_MPS) lastMps = sv;\n")
+            out.insert(-1, f"{indent}  }} catch (Exception ignored) {{}}\n")
+            out.insert(-1, f"{indent}}}\n")
             out.append(f"{indent}restoreTripStateFromPrefs();\n")
             out.append(f"{indent}saveTripStateToPrefs(false);\n")
             out.append(f"{indent}updateLiveNavGuidance();\n")
