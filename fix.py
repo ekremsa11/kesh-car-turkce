@@ -1959,6 +1959,7 @@ def inject_home_features(src: str) -> str:
       carLightsView.setScaleY(1.0f);
       carLightsView.setTranslationX(0f);
       carLightsView.setTranslationY(0f);
+      carLightsView.invalidate();
     }
     if (carImg != null) {
       carImg.setLayerType(View.LAYER_TYPE_NONE, null);
@@ -2528,6 +2529,34 @@ def inject_home_features(src: str) -> str:
             indent = re.match(r"^[ \t]*", line).group(0)
             out.append(f"{indent}go.setOnClickListener(v -> openWhereToDialog());\n")
             continue
+        if "updateCarMotion(lastMps);" in line:
+            indent = re.match(r"^[ \t]*", line).group(0)
+            out.append(f"{indent}if (speedNum != null && speedNum.getText() != null) {{\n")
+            out.append(f'{indent}  String rawSpd = speedNum.getText().toString().replaceAll("[^0-9.,]", "").replace(",", ".").trim();\n')
+            out.append(f"{indent}  if (!rawSpd.isEmpty()) {{\n")
+            out.append(f"{indent}    try {{\n")
+            out.append(f"{indent}      float parsedVal = Float.parseFloat(rawSpd);\n")
+            out.append(f"{indent}      float mpsFromUi = parsedVal / 3.6f;\n")
+            out.append(f"{indent}      if (mpsFromUi > 0.05f && mpsFromUi <= MAX_SANE_SPEED_MPS && mpsFromUi > lastMps) {{\n")
+            out.append(f"{indent}        lastMps = mpsFromUi;\n")
+            out.append(f"{indent}      }}\n")
+            out.append(f"{indent}    }} catch (Exception ignored) {{}}\n")
+            out.append(f"{indent}  }}\n")
+            out.append(f"{indent}}}\n")
+            out.append(f'{indent}for (String sname : new String[]{{"speedMps", "curSpeedMps", "gpsSpeedMps", "currentSpeedMps"}}) {{\n')
+            out.append(f"{indent}  try {{\n")
+            out.append(f"{indent}    java.lang.reflect.Field sf = Home.class.getDeclaredField(sname);\n")
+            out.append(f"{indent}    sf.setAccessible(true);\n")
+            out.append(f"{indent}    float sv = (sf.getType() == float.class) ? sf.getFloat(this)\n")
+            out.append(f"{indent}        : (sf.getType() == double.class ? (float) sf.getDouble(this) : 0f);\n")
+            out.append(f"{indent}    if (sv > lastMps && sv <= MAX_SANE_SPEED_MPS) lastMps = sv;\n")
+            out.append(f"{indent}  }} catch (Exception ignored) {{}}\n")
+            out.append(f"{indent}}}\n")
+            out.append(line)
+            out.append(f"{indent}restoreTripStateFromPrefs();\n")
+            out.append(f"{indent}saveTripStateToPrefs(false);\n")
+            out.append(f"{indent}updateLiveNavGuidance();\n")
+            continue
         out.append(line)
         if "wSub.setText(" in line or "wSub.append(" in line:
             indent = re.match(r"^[ \t]*", line).group(0)
@@ -2541,20 +2570,6 @@ def inject_home_features(src: str) -> str:
             out.append(f"{indent}  persistWeatherSnapshot();\n")
             out.append(f"{indent}  refreshIcingAlertStatus();\n")
             out.append(f"{indent}}}\n")
-        elif "updateCarMotion(lastMps);" in line:
-            indent = re.match(r"^[ \t]*", line).group(0)
-            out.insert(-1, f"{indent}for (String sname : new String[]{{\"speedMps\", \"curSpeedMps\", \"gpsSpeedMps\", \"currentSpeedMps\"}}) {{\n")
-            out.insert(-1, f"{indent}  try {{\n")
-            out.insert(-1, f"{indent}    java.lang.reflect.Field sf = Home.class.getDeclaredField(sname);\n")
-            out.insert(-1, f"{indent}    sf.setAccessible(true);\n")
-            out.insert(-1, f"{indent}    float sv = (sf.getType() == float.class) ? sf.getFloat(this)\n")
-            out.insert(-1, f"{indent}        : (sf.getType() == double.class ? (float) sf.getDouble(this) : 0f);\n")
-            out.insert(-1, f"{indent}    if (sv > lastMps && sv <= MAX_SANE_SPEED_MPS) lastMps = sv;\n")
-            out.insert(-1, f"{indent}  }} catch (Exception ignored) {{}}\n")
-            out.insert(-1, f"{indent}}}\n")
-            out.append(f"{indent}restoreTripStateFromPrefs();\n")
-            out.append(f"{indent}saveTripStateToPrefs(false);\n")
-            out.append(f"{indent}updateLiveNavGuidance();\n")
     src = "".join(out)
 
     src = re.sub(
