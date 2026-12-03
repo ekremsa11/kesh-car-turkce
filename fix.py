@@ -2427,7 +2427,9 @@ def inject_home_features(src: str) -> str:
             out.append(f"{indent}restoreTripStateFromPrefs();\n")
             out.append(f"{indent}saveTripStateToPrefs(false);\n")
             out.append(f"{indent}updateLiveNavGuidance();\n")
-        elif "speedNum.setText(" in line:
+        elif re.search(r"\bspeedNum\.setText\s*\(", line) and not re.search(
+            r"\b(?:void|int|float|double|boolean|String|long)\b", line
+        ):
             indent = re.match(r"^[ \t]*", line).group(0)
             out.append(f"{indent}syncCarMotionFromCurrentSpeed();\n")
     src = "".join(out)
@@ -2568,6 +2570,11 @@ def patch_home_java():
         src = inject_home_features(src)
         src = patch_car_motion_direct(src)
         src = patch_wifi_bt_fixes(src)
+        src = re.sub(
+            r"\n[ \t]*syncCarMotionFromCurrentSpeed\(\);\s*\n(?=[ \t]*(?:void|int|float|double|boolean|String|long|private|public|protected|static|@Override|class|\}))",
+            "\n",
+            src,
+        )
         hf.write_text(src, encoding="utf-8")
 
 
