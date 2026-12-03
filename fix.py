@@ -2526,7 +2526,7 @@ def inject_home_features(src: str) -> str:
 
 
 def patch_wifi_bt_voice_fixes(src: str) -> str:
-    """Apply the Wi-Fi/Bluetooth icon and voice-search fixes to existing Home.java files."""
+    """Apply Wi-Fi/Bluetooth icon sizing and a resilient voice-result callback."""
     if "SAHIN_WIFI_BT_ICON_SIZE_V2" not in src:
         helper = r"""
   // SAHIN_WIFI_BT_ICON_SIZE_V2
@@ -2559,32 +2559,84 @@ def patch_wifi_bt_voice_fixes(src: str) -> str:
     if "enlargeWifiTileIcons(" in src and "enlargeWifiTileIcons(findViewById(android.R.id.content))" not in src:
         src = re.sub(r"((?:protected|public)\s+void\s+onResume\s*\(\s*\)\s*\{)",
                      r"\1\n    enlargeWifiTileIcons(findViewById(android.R.id.content));", src, count=1)
-    if "SAHIN_VOICE_SEARCH_RESULT_V2" not in src:
-        voice = r"""
-    // SAHIN_VOICE_SEARCH_RESULT_V2
+
+    # Remove an older generated voice-result block so this patch can repair it in-place.
+    marker = "// SAHIN_VOICE_SEARCH_RESULT_V2"
+    while marker in src:
+        mi = src.index(marker)
+        oi = src.find("if (requestCode == 9401)", mi)
+        if oi < 0:
+            src = src[:mi] + src[mi + len(marker):]
+            continue
+        brace = src.find("{", oi)
+        if brace < 0:
+            break
+        depth = 0
+        close = None
+        for j in range(brace, len(src)):
+            if src[j] == "{": depth += 1
+            elif src[j] == "}":
+                depth -= 1
+                if depth == 0:
+                    close = j + 1
+                    break
+        if close is None:
+            break
+        # Remove marker and the complete if block, leaving the containing method intact.
+        a = mi
+        while a > 0 and src[a-1] in " \t": a -= 1
+        b = close
+        while b < len(src) and src[b] in " \t": b += 1
+        if b < len(src) and src[b] == "\n": b += 1
+        src = src[:a] + src[b:]
+
+    voice = r"""
+    // SAHIN_VOICE_SEARCH_RESULT_V3
     if (requestCode == 9401) {
       if (resultCode == RESULT_OK && data != null) {
-        java.util.ArrayList<String> results = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
-        if (results != null && !results.isEmpty() && results.get(0) != null) {
-          final String recognizedText = results.get(0).trim();
-          if (!recognizedText.isEmpty()) runOnUiThread(() -> {
-            if (activeNavInput != null) { activeNavInput.setText(recognizedText); activeNavInput.setSelection(activeNavInput.length()); activeNavInput.requestFocus(); }
-            applySpokenQueryToInput(recognizedText);
-          });
+        java.util.ArrayList<String> voiceResults = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+        if (voiceResults != null && !voiceResults.isEmpty() && voiceResults.get(0) != null) {
+          final String recognizedText = voiceResults.get(0).trim();
+          if (!recognizedText.isEmpty()) {
+            lastSpokenNavQuery = recognizedText;
+            getSharedPreferences("home", MODE_PRIVATE).edit().putString("last_nav_query", recognizedText).apply();
+            runOnUiThread(() -> {
+              EditText target = activeNavInput;
+              if (target != null && target.getParent() != null) {
+                target.setText(recognizedText);
+                target.setSelection(target.length());
+                target.requestFocus();
+                Toast.makeText(this, "Algılandı: " + recognizedText, Toast.LENGTH_SHORT).show();
+              } else {
+                // Android bazı cihazlarda mikrofon ekranından dönerken Activity/dialog'u yeniden oluşturabilir.
+                activeNavInput = null;
+                openWhereToDialog();
+                Toast.makeText(this, "Algılandı: " + recognizedText, Toast.LENGTH_SHORT).show();
+              }
+            });
+          }
+        } else {
+          Toast.makeText(this, "Google konuşmayı metne çeviremedi", Toast.LENGTH_SHORT).show();
         }
       }
       return;
     }
 """
-        pat = r"((?:public|protected)\s+void\s+onActivityResult\s*\(\s*int\s+requestCode\s*,\s*int\s+resultCode\s*,\s*Intent\s+data\s*\)\s*\{)"
-        if re.search(pat, src):
-            src = re.sub(pat, lambda m: m.group(1) + "\n" + voice, src, count=1)
-        else:
-            d = re.search(r"(?:protected|public)\s+void\s+onDestroy\s*\(\s*\)\s*\{", src)
-            if d:
-                hook = ("  @Override\n  protected void onActivityResult(int requestCode, int resultCode, Intent data) {\n"
-                        + voice + "\n    super.onActivityResult(requestCode, resultCode, data);\n  }\n\n")
-                src = src[:d.start()] + hook + src[d.start():]
+    # Accept annotations, fully-qualified Intent, and arbitrary parameter names.
+    pat = (r"((?:public|protected)\s+void\s+onActivityResult\s*\(\s*int\s+requestCode\s*,"
+           r"\s*int\s+resultCode\s*,\s*(?:(?:@[\w.$]+(?:\([^)]*\))?\s*)*)"
+           r"(?:final\s+)?(?:android\.content\.)?Intent\s+(\w+)\s*\)\s*\{)")
+    m = re.search(pat, src)
+    if m:
+        # The callback's Intent variable may not be named data in the original project.
+        voice_for_param = voice.replace("data.getStringArrayListExtra", m.group(2) + ".getStringArrayListExtra")
+        src = src[:m.end()] + "\n" + voice_for_param + src[m.end():]
+    else:
+        d = re.search(r"(?:protected|public)\s+void\s+onDestroy\s*\(\s*\)\s*\{", src)
+        if d:
+            hook = ("  @Override\n  protected void onActivityResult(int requestCode, int resultCode, Intent data) {\n"
+                    + voice + "\n    super.onActivityResult(requestCode, resultCode, data);\n  }\n\n")
+            src = src[:d.start()] + hook + src[d.start():]
     return src
 
 def patch_home_java():
